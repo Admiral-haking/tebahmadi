@@ -8,6 +8,11 @@ declare global {
       APP_BASE_URL?: string;
       JWT_SECRET: string;
       JWT_TTL_SECONDS?: string;
+      ZIBAL_MERCHANT?: string;
+      ZIBAL_MERCHANT_ID?: string;
+      ZIBAL_BASE_URL?: string;
+      ZIBAL_CALLBACK_PATH?: string;
+      ZIBAL_TIMEOUT_MS?: string;
       ZARINPAL_MERCHANT_ID: string;
       ZARINPAL_SANDBOX?: 'true' | 'false';
       PAYMENT_CALLBACK_PATH?: string;

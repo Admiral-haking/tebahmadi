@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { zCurrency, zObjectIdString, zStringNonEmpty } from '@/lib/z';
 
 const paymentGatewaySchema = z.enum([
+  'zibal',
   'zarinpal',
   'torob',
   'azkivam',
@@ -26,8 +27,12 @@ export const createPaymentSchema = z.object({
 });
 
 export const verifyQuerySchema = z.object({
-  Authority: zStringNonEmpty,
-  Status: z.enum(['OK', 'NOK']),
   invoiceId: zObjectIdString,
   tx: zObjectIdString,
+  gateway: paymentGatewaySchema.optional(),
+  Authority: zStringNonEmpty.optional(),
+  Status: z.enum(['OK', 'NOK']).optional(),
+  trackId: z.string().regex(/^[1-9]\d{0,31}$/u).optional(),
+  success: z.enum(['0', '1']).optional(),
+  status: z.string().trim().max(32).optional(),
 });

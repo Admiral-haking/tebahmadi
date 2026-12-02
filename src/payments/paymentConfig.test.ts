@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getBajetPayCallbackPath, normalizeBajetPayBaseUrl } from './paymentConfig';
+import { getBajetPayCallbackPath, getZibalCallbackPath, normalizeBajetPayBaseUrl } from './paymentConfig';
 
 describe('BajetPay configuration', () => {
   it('normalizes the provider base URL exactly once', () => {
@@ -13,5 +13,6 @@ describe('BajetPay configuration', () => {
 
   it('uses a stable callback path', () => {
     expect(getBajetPayCallbackPath()).toBe('/api/payments/bajetpay/callback');
+    expect(getZibalCallbackPath()).toBe('/api/payments/zibal/callback');
   });
 });

@@ -285,21 +285,29 @@ export default function CartSummary({ show, action }: { show: boolean, action: R
 
   const basePaymentOptions: PaymentOption[] = [
       {
-        value: 'zarinpal',
-        title: 'پرداخت مستقیم',
+        value: 'zibal',
+        title: 'زیبال',
         subtitle: 'پرداخت آنلاین فوری با کارت بانکی',
         badge: 'نقدی',
-        icon: <Box
-          component="img"
-          src="/payment-logos/zarinpal.jpeg"
-          alt="Zarinpal"
-          sx={{
-            width: 44,
-            height: 44,
-            objectFit: 'cover',
-            display: 'block',
-          }}
-        />,
+        icon: (
+          <Box
+            component="span"
+            aria-label="Zibal"
+            sx={{
+              width: 44,
+              height: 44,
+              borderRadius: 2,
+              display: 'grid',
+              placeItems: 'center',
+              bgcolor: 'var(--mui-palette-success-main)',
+              color: 'common.white',
+              fontWeight: 900,
+              fontSize: 16,
+            }}
+          >
+            زی
+          </Box>
+        ),
         accent: 'var(--mui-palette-warning-main)',
         accentCh: 'var(--mui-palette-warning-mainChannel)',
       },

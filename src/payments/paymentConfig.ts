@@ -38,6 +38,12 @@ export function getBajetPayCallbackPath(): string {
   );
 }
 
+export function getZibalCallbackPath(): string {
+  return normalizeCallbackPath(
+    process.env.ZIBAL_CALLBACK_PATH ?? '/api/payments/zibal/callback',
+  );
+}
+
 export function getPaymentCallbackBase() {
   const baseUrl = ensureAppBaseUrl(process.env.APP_BASE_URL);
   const callbackPath = normalizeCallbackPath(process.env.PAYMENT_CALLBACK_PATH);

@@ -220,7 +220,8 @@ export interface OrdersTableInvoice {
 
 function getPaymentMethodLabel(method?: string | null): string {
   const normalized = method?.trim().toLowerCase();
-  if (!normalized) return "زرین پال";
+  if (!normalized) return "زیبال";
+  if (normalized === "zibal") return "زیبال";
   if (normalized === "zarinpal") return "زرین پال";
   if (normalized === "torob") return "ترب پی";
   if (normalized === "azkivam") return "ازکی وام";

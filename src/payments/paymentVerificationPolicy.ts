@@ -9,7 +9,12 @@ export type PaymentVerificationDecision =
 
 export function getPaymentVerificationDecision(
   gateway: PaymentGateway,
+  options?: { allowLegacyZarinpal?: boolean },
 ): PaymentVerificationDecision {
+  if (gateway === 'zarinpal' && options?.allowLegacyZarinpal) {
+    return { allowed: true };
+  }
+
   if (!isPaymentGatewayAllowed(gateway)) {
     return { allowed: false, message: DISABLED_GATEWAY_MESSAGE };
   }

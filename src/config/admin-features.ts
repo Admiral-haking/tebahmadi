@@ -80,7 +80,8 @@ export const MARKETPLACE_INTEGRATIONS_ENABLED =
   ADMIN_FEATURES.digikala || ADMIN_FEATURES.snapp || ADMIN_FEATURES.basalaam;
 
 export const PAYMENT_GATEWAYS_ENABLED = {
-  zarinpal: true,
+  zibal: true,
+  zarinpal: false,
   torob: false,
   digipay: false,
   azkivam: false,
@@ -91,6 +92,7 @@ export const PAYMENT_GATEWAYS_ENABLED = {
 type PaymentGatewayId = keyof typeof PAYMENT_GATEWAYS_ENABLED;
 
 const PAYMENT_CALLBACK_GATEWAY_PREFIXES: ReadonlyArray<readonly [string, PaymentGatewayId]> = [
+  ["/api/payments/zibal", "zibal"],
   ["/api/payments/torob", "torob"],
   ["/api/payments/digipay", "digipay"],
   ["/api/payments/snapppay", "snapppay"],

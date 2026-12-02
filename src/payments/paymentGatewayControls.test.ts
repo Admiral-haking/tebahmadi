@@ -6,9 +6,10 @@ import {
 } from './paymentGatewayControls';
 
 describe('payment gateway controls', () => {
-  it('exposes only configured Zarinpal and forces every other gateway off', () => {
+  it('exposes only configured Zibal and forces every other gateway off', () => {
     const controls = buildPaymentGatewayControls(
       {
+        zibal: true,
         zarinpal: true,
         torob: true,
         digipay: true,
@@ -19,15 +20,15 @@ describe('payment gateway controls', () => {
       {},
     );
 
-    expect(PAYMENT_GATEWAY_META).toHaveLength(6);
-    expect(controls.find((item) => item.gateway === 'zarinpal')).toMatchObject({
+    expect(PAYMENT_GATEWAY_META).toHaveLength(7);
+    expect(controls.find((item) => item.gateway === 'zibal')).toMatchObject({
       configured: true,
       visible: true,
       enabled: true,
     });
-    expect(controls.filter((item) => item.gateway !== 'zarinpal').every((item) => !item.visible && !item.enabled)).toBe(true);
+    expect(controls.filter((item) => item.gateway !== 'zibal').every((item) => !item.visible && !item.enabled)).toBe(true);
     expect(getVisiblePaymentGatewaysFromControls(controls)).toEqual([
-      'zarinpal',
+      'zibal',
     ]);
   });
 
@@ -47,7 +48,7 @@ describe('payment gateway controls', () => {
 
   it('ignores persisted enablement for disabled gateways', () => {
     const controls = buildPaymentGatewayControls(
-      { torob: true, digipay: true, zarinpal: false },
+      { torob: true, digipay: true, zarinpal: false, zibal: false },
       { torob: { visible: true, enabled: true }, digipay: { visible: true, enabled: true } },
     );
 

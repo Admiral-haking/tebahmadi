@@ -4,6 +4,7 @@ import React from "react";
 import { Box, Container, Divider, Stack, Typography } from "@mui/material";
 import Grid from "@mui/material/Grid";
 import Link from "next/link";
+import Script from "next/script";
 
 import Logo from "@/components/logo";
 import { BRAND } from "@/config/brand";
@@ -31,20 +32,6 @@ export default async function Footer() {
   const addresses = siteInfo?.addresses ?? [];
   const socials = siteInfo?.socials ?? [];
   const bio = siteInfo?.bio ?? siteInfo?.description ?? BRAND.bio;
-  const customData = siteInfo?.customData ?? {};
-  const enamadCode = typeof customData.enamad === "string" ? customData.enamad.trim() : "";
-  const enamadLink = typeof customData.enamadLink === "string" ? customData.enamadLink.trim() : "";
-
-  let enamadImageSrc: string | null = null;
-  try {
-    const parsed = new URL(enamadLink);
-    const id = parsed.hostname === "trustseal.enamad.ir" ? parsed.searchParams.get("id") : null;
-    if (id && enamadCode) {
-      enamadImageSrc = `https://trustseal.enamad.ir/logo.aspx?id=${encodeURIComponent(id)}&Code=${encodeURIComponent(enamadCode)}`;
-    }
-  } catch {
-    enamadImageSrc = null;
-  }
 
   return (
     <Box component="footer" sx={{ mt: { xs: 5, md: 8 }, bgcolor: "rgba(42, 90, 68, .055)", borderTop: "1px solid", borderColor: "divider" }}>
@@ -90,19 +77,18 @@ export default async function Footer() {
                   {item.label ? `${item.label}: ` : ""}{item.address}
                 </Typography>
               ))}
-              {enamadImageSrc ? (
-                <Link href={enamadLink} target="_blank" referrerPolicy="origin" aria-label="نماد اعتماد الکترونیکی طب احمدی">
-                  <Box
-                    component="img"
-                    src={enamadImageSrc}
-                    alt="نماد اعتماد الکترونیکی طب احمدی"
-                    width={88}
-                    height={88}
-                    loading="lazy"
-                    sx={{ display: "block", objectFit: "contain", bgcolor: "#fff", borderRadius: 2, p: 0.75 }}
-                  />
-                </Link>
-              ) : null}
+              <Box
+                id="zibal"
+                aria-label="نماد اعتماد پرداخت آنلاین زیبال"
+                sx={{ minHeight: 85, display: "flex", alignItems: "center" }}
+              >
+                <Script
+                  id="zibal-trust-script"
+                  src="https://zibal.ir/trust/scripts/zibal-trust-v4.js"
+                  type="text/javascript"
+                  strategy="afterInteractive"
+                />
+              </Box>
             </Stack>
           </Grid>
         </Grid>

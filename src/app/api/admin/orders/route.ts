@@ -8,7 +8,7 @@ import type { InvoiceProgressState } from "@/orders/constants/progress";
 import { TrackerModel } from "@/tracking";
 
 const PAGE_SIZE = 20;
-const LEGACY_DEFAULT_PAYMENT_METHOD = "zarinpal";
+const LEGACY_DEFAULT_PAYMENT_METHOD = "zibal";
 const PENDING_INVOICE_EXPIRES_MS = 10 * 60 * 1000;
 
 const INVOICE_STATUSES = [

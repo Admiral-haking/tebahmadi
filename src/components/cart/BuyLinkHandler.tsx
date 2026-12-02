@@ -9,7 +9,7 @@ import { requiresCartLogin } from '@/features/cart/cart-auth';
 import { axiosRequest, safeJson } from '@/utils/axios-request';
 import { CHECKOUT_GATEWAY_STORAGE_KEY } from './checkout-session';
 
-const gateways = new Set(['zarinpal', 'snapppay', 'digipay', 'azkivam', 'torob', 'bajetpay']);
+const gateways = new Set(['zibal', 'zarinpal', 'snapppay', 'digipay', 'azkivam', 'torob', 'bajetpay']);
 export const CAMPAIGN_ATTRIBUTION_KEY = 'app:campaign-attribution:v1';
 
 /** Applies a campaign purchase link once, then removes its action parameters. */

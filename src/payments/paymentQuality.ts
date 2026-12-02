@@ -1,7 +1,7 @@
 import { normalizeCallbackPath } from "@/payments/paymentCalc";
 import { getSnappPayClient, type SnappPayEligibility } from "@/payments/snapppayAdapter";
 
-export type PaymentQualityGatewayId = "zarinpal" | "torob" | "digipay" | "azkivam" | "snapppay";
+export type PaymentQualityGatewayId = "zibal" | "zarinpal" | "torob" | "digipay" | "azkivam" | "snapppay";
 export type PaymentQualityStatus = "healthy" | "warning" | "critical";
 export type PaymentQualityCapabilityStatus = "ready" | "manual" | "missing";
 
@@ -54,6 +54,13 @@ type GatewayConfig = {
 
 const GATEWAYS: GatewayConfig[] = [
   {
+    id: "zibal",
+    title: "زیبال",
+    requiredKeys: ["ZIBAL_MERCHANT"],
+    callbackPathKey: "ZIBAL_CALLBACK_PATH",
+    defaultCallbackPath: "/api/payments/zibal/callback",
+  },
+  {
     id: "zarinpal",
     title: "زرین‌پال",
     requiredKeys: ["ZARINPAL_MERCHANT_ID"],
@@ -96,6 +103,10 @@ function readEnv(key: string) {
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : "";
 }
 
+function readConfiguredEnv(key: string) {
+  return readEnv(key) || (key === "ZIBAL_MERCHANT" ? readEnv("ZIBAL_MERCHANT_ID") : "");
+}
+
 function isHttpUrl(value: string) {
   try {
     const url = new URL(value);
@@ -121,7 +132,7 @@ function calculateStatus(score: number): PaymentQualityStatus {
 }
 
 function buildGatewayQuality(config: GatewayConfig): PaymentQualityGateway {
-  const missingKeys = config.requiredKeys.filter((key) => !readEnv(key));
+  const missingKeys = config.requiredKeys.filter((key) => !readConfiguredEnv(key));
   const warnings: string[] = [];
   const callbackPath = normalizeCallbackPath(readEnv(config.callbackPathKey ?? "") || config.defaultCallbackPath);
   const callbackUrl = buildAbsoluteCallbackUrl(callbackPath);

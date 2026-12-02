@@ -13,7 +13,7 @@ interface VerifyPageProps {
 }
 
 type GatewayVerifyInput = {
-  gateway: "zarinpal" | "torob" | "azkivam" | "digipay" | "snapppay" | "bajetpay";
+  gateway: "zibal" | "zarinpal" | "torob" | "azkivam" | "digipay" | "snapppay" | "bajetpay";
   tx: string;
   invoiceId: string;
   authority?: string;
@@ -66,6 +66,7 @@ function parseVerifyInput(searchParams?: Record<string, string | string[] | unde
   const tx = toStringValue(searchParams?.tx) ?? toStringValue(searchParams?.transactionId) ?? toStringValue(searchParams?.paymentTransactionId);
   const invoiceId = toStringValue(searchParams?.invoiceId) ?? toStringValue(searchParams?.invoice_id) ?? toStringValue(searchParams?.orderId);
   const authority = toStringValue(searchParams?.Authority);
+  const zibalTrackId = toStringValue(searchParams?.trackId) ?? toStringValue(searchParams?.trackID);
   const zarinStatus = toStringValue(searchParams?.Status);
   const torobState = toStringValue(searchParams?.state);
   const snappPayState = toStringValue(searchParams?.state);
@@ -75,6 +76,16 @@ function parseVerifyInput(searchParams?: Record<string, string | string[] | unde
   if (!tx || !invoiceId) return null;
   const objectIdRegex = /^[0-9a-fA-F]{24}$/;
   if (!objectIdRegex.test(tx) || !objectIdRegex.test(invoiceId)) return null;
+
+  if (gatewayRaw === "zibal") {
+    return {
+      gateway: "zibal",
+      tx,
+      invoiceId,
+      authority: zibalTrackId,
+      state: toStringValue(searchParams?.success) ?? toStringValue(searchParams?.status),
+    };
+  }
 
   if (gatewayRaw === "torob" || (!gatewayRaw && !!torobState && !authority)) {
     return {
@@ -155,7 +166,9 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
     return <PaymentVerificationView status={false} />;
   }
 
-  const gatewayDecision = getPaymentVerificationDecision(input.gateway);
+  const gatewayDecision = getPaymentVerificationDecision(input.gateway, {
+    allowLegacyZarinpal: input.gateway === "zarinpal",
+  });
   if (!gatewayDecision.allowed) {
     return <PaymentVerificationView status={false} message={gatewayDecision.message} />;
   }
@@ -186,6 +199,39 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
       const message = error instanceof Error ? error.message : "verification_failed";
       await Promise.all([
         markTransactionFailed(input.tx, undefined, "failed", message),
+        cancelPendingInvoice(input.invoiceId),
+      ]);
+      return <PaymentVerificationView status={false} message={message} />;
+    }
+  }
+
+  if (input.gateway === "zibal") {
+    const state = (input.state ?? "").trim().toLowerCase();
+    if (["0", "false", "failed", "cancel", "canceled", "cancelled", "nok"].includes(state)) {
+      await Promise.all([
+        markTransactionFailed(input.tx, input.authority, "canceled", `gateway_status_${state}`),
+        cancelPendingInvoice(input.invoiceId),
+      ]);
+      return <PaymentVerificationView status={false} />;
+    }
+
+    try {
+      const result = await verifyAndFinalize({
+        invoiceId: input.invoiceId,
+        transactionId: input.tx,
+        authority: input.authority,
+      });
+      if (result.ok) {
+        const invoice = await InvoiceModel.findById(input.invoiceId).lean();
+        return <PaymentVerificationView status invoiceNumber={invoice?.number} transactionId={result.refId} />;
+      }
+
+      await cancelPendingInvoice(input.invoiceId);
+      return <PaymentVerificationView status={false} message={result.message} />;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "verification_failed";
+      await Promise.all([
+        markTransactionFailed(input.tx, input.authority, "failed", message),
         cancelPendingInvoice(input.invoiceId),
       ]);
       return <PaymentVerificationView status={false} message={message} />;

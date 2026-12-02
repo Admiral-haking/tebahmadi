@@ -294,32 +294,31 @@ curl 'http://localhost:3000/api/catalog/categories?parentId=6630a2eaa4f3a1bdb0a3
 
 With these building blocks you can manage an extensible catalog with variant-aware pricing, precise validation, and hierarchy-aware category navigation—entirely within the Next.js App Router backend.
 
-## Payments (ZarinPal)
+## Payments (Zibal)
 
-The checkout flow now supports ZarinPal payments using the dedicated `PaymentTransaction` model and service layer. All values remain in **Iranian Toman** (integers).
+The checkout flow uses Zibal for new payments using the dedicated `PaymentTransaction` model and service layer. Application values remain in **Iranian Toman** (integers); the Zibal boundary receives integer **Rials**.
 
 ### Flow Overview
 
 1. **Invoice finalisation** – Create an invoice using the orders module (grand total already computed in Toman).
-2. **Create payment** – Call `createPaymentForInvoice({ invoiceId, userId, amount, ... })`. The service validates the invoice, creates a `PaymentTransaction`, calls ZarinPal's `PaymentRequest`, and returns `{ gatewayUrl, authority, transactionId }`.
+2. **Create payment** – Call `createPaymentForInvoice({ invoiceId, userId, amount, ... })`. The service validates the invoice, creates a `PaymentTransaction`, calls Zibal's `/v1/request`, and returns `{ gatewayUrl, authority, transactionId }`; `authority` contains the provider `trackId` for compatibility with the existing transaction model.
 3. **Redirect customer** – Send the shopper to `gatewayUrl` (or show a button). Optionally call `markRedirected(transactionId)` when rendering the redirect link.
-4. **Gateway interaction** – Customer completes (or cancels) payment on ZarinPal.
-5. **Callback** – ZarinPal redirects back to `APP_BASE_URL + PAYMENT_CALLBACK_PATH` with `Authority`, `Status`, `invoiceId`, and `tx` query params.
+4. **Gateway interaction** – Customer completes (or cancels) payment on Zibal at `https://gateway.zibal.ir/start/{trackId}`.
+5. **Callback** – Zibal sends `success`, `trackId`, and `status` to `APP_BASE_URL + ZIBAL_CALLBACK_PATH` using `GET`. The callback route forwards only bounded identity fields to `/payments/verify`.
 6. **Verification page** – `/payments/verify` parses the query, calls `verifyAndFinalize()`, and renders success or failure. Successful verifications mark the transaction as `paid` and update the linked invoice to `status='paid'`.
 
 ### Transaction lifecycle
 
 `initiated → requested → redirected → paid | failed | canceled`
 
-- `createPaymentForInvoice()` moves a transaction from `initiated` to `requested` after a successful PaymentRequest.
-- `markRedirected()` records that the customer was sent to ZarinPal.
-- `verifyAndFinalize()` marks the record `paid` on ZarinPal codes **100** (success) and **101** (already verified). Any other code records the payload and marks the transaction `failed`.
-- The verify page marks `canceled` when the gateway returns `Status=NOK`.
+- `createPaymentForInvoice()` moves a transaction from `initiated` to `requested` after a successful Zibal request.
+- `markRedirected()` records that the customer was sent to Zibal.
+- `verifyAndFinalize()` calls Zibal `/v1/verify`, requires result **100**, paid status **1**, and an exact Rials amount match before marking the transaction `paid`.
+- The verify page treats an explicit negative callback as canceled, but a positive callback still requires server-side verification.
 
 ### Idempotency
 
-- Re-running verification on the same Authority returns the stored `refId` without double-charging.
-- ZarinPal code **101** is treated as a successful, already-verified payment.
+- Re-running verification on the same `trackId` returns the stored `refId` without double-charging.
 - Transactions are tied to invoices; once an invoice becomes `paid`, subsequent payment attempts for that invoice are rejected as `invoice_already_paid`.
 
 ### Environment configuration
@@ -328,11 +327,12 @@ The checkout flow now supports ZarinPal payments using the dedicated `PaymentTra
 | --- | --- | --- |
 | `MONGO_URI` | ✅ | MongoDB connection string |
 | `APP_BASE_URL` | ✅ | Public site origin (e.g. `https://example.com`) |
-| `PAYMENT_CALLBACK_PATH` | optional | Defaults to `/payments/verify` |
-| `ZARINPAL_MERCHANT_ID` | ✅ | MerchantID from ZarinPal |
-| `ZARINPAL_SANDBOX` | optional | `'true'` (default) for sandbox, `'false'` for production |
+| `ZIBAL_MERCHANT` | ✅ | Merchant key from Zibal (`ZIBAL_MERCHANT_ID` is accepted as a legacy alias) |
+| `ZIBAL_BASE_URL` | optional | Defaults to `https://gateway.zibal.ir` |
+| `ZIBAL_CALLBACK_PATH` | optional | Defaults to `/api/payments/zibal/callback` |
+| `ZIBAL_TIMEOUT_MS` | optional | Provider request timeout; bounded by the adapter |
 
-`callbackURL` is computed as `APP_BASE_URL + PAYMENT_CALLBACK_PATH + '?invoiceId=...&tx=...'`.
+`callbackURL` is computed as `APP_BASE_URL + ZIBAL_CALLBACK_PATH + '?invoiceId=...&tx=...'`.
 
 ### Usage snippets
 
@@ -350,7 +350,7 @@ const { gatewayUrl, transactionId } = await createPaymentForInvoice({
 // Redirect shopper to gatewayUrl
 
 // Verification (already handled in /payments/verify)
-await verifyAndFinalize({ authority, invoiceId, transactionId });
+await verifyAndFinalize({ authority: trackId, invoiceId, transactionId });
 ```
 
 ### Security notes
@@ -358,7 +358,7 @@ await verifyAndFinalize({ authority, invoiceId, transactionId });
 - Always validate the payment amount against the invoice total server-side; never trust client-submitted amounts.
 - Capture and persist `verifyPayload` for audit trails, but do not expose the raw payload to clients.
 - Treat the verification endpoint as the source of truth. Even if you later consume asynchronous webhooks, keep server-side verification in place.
-- Store sensitive configuration (`ZARINPAL_MERCHANT_ID`, `APP_BASE_URL`) in environment variables and avoid bundling them client-side.
+- Store sensitive configuration (`ZIBAL_MERCHANT`, `APP_BASE_URL`) in environment variables and avoid bundling them client-side.
 
 ## Content & SEO Platform
 

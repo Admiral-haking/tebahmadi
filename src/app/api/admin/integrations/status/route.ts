@@ -10,7 +10,10 @@ export async function GET(request: NextRequest) {
     const smsProvider = (process.env.SMS_PROVIDER || (process.env.NODE_ENV === 'production' ? 'sms_ir' : 'mock')).toLowerCase();
     const tapinConfig = getTapinConfigFromEnv();
     return NextResponse.json({
-      payment: { provider: 'existing', configured: Boolean(process.env.ZARINPAL_MERCHANT_ID) },
+      payment: {
+        provider: 'zibal',
+        configured: Boolean(process.env.ZIBAL_MERCHANT?.trim() || process.env.ZIBAL_MERCHANT_ID?.trim()),
+      },
       shipping: { provider: 'tapin', configured: Boolean(tapinConfig.token && tapinConfig.shopId) },
       sms: { provider: smsProvider === 'mock' ? 'mock' : 'sms_ir', configured: smsProvider === 'mock' || Boolean(process.env.SMS_IR_API_KEY && (process.env.SMS_IR_OTP_TEMPLATE_ID || process.env.SMS_IR_TEMPLATE_ID)) },
     }, { headers: { 'Cache-Control': 'no-store' } });

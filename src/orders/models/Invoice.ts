@@ -2,7 +2,7 @@ import mongoose, { InferSchemaType, Schema } from 'mongoose';
 import { INVOICE_PROGRESS_STATES } from '@/orders/constants/progress';
 
 const COLLECTION = 'invoices';
-export const DEFAULT_INVOICE_PAYMENT_METHOD = 'zarinpal';
+export const DEFAULT_INVOICE_PAYMENT_METHOD = 'zibal';
 
 const lineSchema = new Schema(
   {

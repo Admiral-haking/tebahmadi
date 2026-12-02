@@ -190,6 +190,9 @@ function translateCartError(raw: string | null | undefined, fallback: string): s
   if (lower.includes('zarinpal_merchant_id is not configured')) {
     return 'تنظیمات درگاه پرداخت کامل نیست. لطفاً با پشتیبانی تماس بگیرید.';
   }
+  if (lower.includes('zibal_merchant is not configured')) {
+    return 'تنظیمات درگاه پرداخت کامل نیست. لطفاً با پشتیبانی تماس بگیرید.';
+  }
   if (lower.includes('torobpay credentials are not configured')) {
     return 'تنظیمات درگاه ترب‌پی کامل نیست. لطفاً با پشتیبانی تماس بگیرید.';
   }
@@ -560,7 +563,7 @@ export async function getAvailablePaymentGatewaysAction(): Promise<PaymentGatewa
 
 export async function checkoutAndPayAction(
   rawState: CartStateInput,
-  gateway: PaymentGateway = 'zarinpal',
+  gateway: PaymentGateway = 'zibal',
   checkoutAttemptKey?: string,
 ): Promise<CheckoutResult> {
   const parsed = cartStateSchema.parse(rawState);

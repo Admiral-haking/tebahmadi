@@ -226,7 +226,7 @@ export default function PaymentQualityView() {
                   </Typography>
                 </Stack>
                 <Typography color="text.secondary">
-                  وضعیت زرین‌پال، ترب‌پی، دیجی‌پی، ازکی‌وام و اسنپ‌پی از نظر تنظیمات، callback، verify و eligibility.
+                  وضعیت زیبال و درگاه‌های پشتیبان از نظر تنظیمات، callback، verify و eligibility.
                 </Typography>
                 {quality ? (
                   <Typography variant="caption" color="text.secondary">

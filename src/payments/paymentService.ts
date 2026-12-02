@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { connectMongoose } from '@/lib/mongoose';
 import { buildCallbackUrl, ensureAppBaseUrl, normalizeCallbackPath } from '@/payments/paymentCalc';
 import { getZarinpalClient } from '@/payments/zarinpalAdapter';
+import { getZibalClient } from '@/payments/zibalAdapter';
 import { getTorobClient } from '@/payments/torobAdapter';
 import { getAzkivamClient } from '@/payments/azkivamAdapter';
 import { getDigipayClient } from '@/payments/digipayAdapter';
@@ -11,6 +12,7 @@ import {
   buildGatewayCallbackUrl as buildPaymentGatewayCallbackUrl,
   getBajetPayCallbackPath,
   getBajetPayEnv,
+  getZibalCallbackPath,
 } from '@/payments/paymentConfig';
 import { isPaymentGatewayEnabled } from '@/payments/paymentGatewayControls';
 import type { PaymentGateway } from '@/payments/paymentTypes';
@@ -173,6 +175,21 @@ function getZarinpalEnv() {
 
   const sandbox = process.env.ZARINPAL_SANDBOX === 'true' || process.env.NODE_ENV === 'development';
   return { merchantId, sandbox };
+}
+
+function getZibalEnv() {
+  const merchant = process.env.ZIBAL_MERCHANT?.trim() || process.env.ZIBAL_MERCHANT_ID?.trim();
+  if (!merchant) {
+    throw new Error('ZIBAL_MERCHANT is not configured');
+  }
+
+  const configuredTimeout = Number(process.env.ZIBAL_TIMEOUT_MS);
+  const timeoutMs = Number.isFinite(configuredTimeout) ? configuredTimeout : undefined;
+  return {
+    merchant,
+    baseUrl: process.env.ZIBAL_BASE_URL?.trim() || undefined,
+    timeoutMs,
+  };
 }
 
 function getTorobEnv() {
@@ -1101,7 +1118,7 @@ export async function createPaymentForInvoice(input: CreatePaymentInput): Promis
     throw new Error('invoice_user_mismatch');
   }
 
-  const gateway: PaymentGateway = input.gateway ?? 'zarinpal';
+  const gateway: PaymentGateway = input.gateway ?? 'zibal';
   if (!(await isPaymentGatewayEnabled(gateway))) {
     throw new Error('payment_gateway_unavailable');
   }
@@ -1136,6 +1153,13 @@ export async function createPaymentForInvoice(input: CreatePaymentInput): Promis
   const snappPayProviderTransactionId =
     gateway === 'snapppay' ? buildSnappPayProviderTransactionId(transactionId) : undefined;
   const callbackURL = buildCallbackUrl(baseUrl, callbackPath, input.invoiceId, transactionId);
+  const zibalCallbackURL = buildGatewayCallbackUrl({
+    baseUrl,
+    path: getZibalCallbackPath(),
+    invoiceId: input.invoiceId,
+    transactionId,
+    gateway: 'zibal',
+  });
   const torobReturnURL = buildCallbackUrl(baseUrl, getTorobCallbackPath(), input.invoiceId, transactionId);
   const snappPayReturnURL = buildCallbackUrl(baseUrl, getSnappPayCallbackPath(), input.invoiceId, transactionId);
   const digipayCallbackURL = buildGatewayCallbackUrl({
@@ -1181,7 +1205,9 @@ export async function createPaymentForInvoice(input: CreatePaymentInput): Promis
       email: input.email,
       mobile: input.mobile,
       callbackURL:
-        gateway === 'torob'
+        gateway === 'zibal'
+          ? zibalCallbackURL
+          : gateway === 'torob'
           ? torobReturnURL
           : gateway === 'snapppay'
             ? snappPayReturnURL
@@ -1228,7 +1254,9 @@ export async function createPaymentForInvoice(input: CreatePaymentInput): Promis
   await updateInvoicePaymentContext(invoice, gateway, {
     transactionId: transaction._id.toString(),
     callbackURL:
-      gateway === 'torob'
+      gateway === 'zibal'
+        ? zibalCallbackURL
+        : gateway === 'torob'
         ? torobReturnURL
         : gateway === 'snapppay'
           ? snappPayReturnURL
@@ -1248,6 +1276,50 @@ export async function createPaymentForInvoice(input: CreatePaymentInput): Promis
   });
 
   try {
+    if (gateway === 'zibal') {
+      const client = getZibalClient(getZibalEnv());
+      const zibal = await client.requestPayment({
+        amountRial: tomanToRial(transaction.amount),
+        callbackUrl: zibalCallbackURL,
+        description,
+        orderId: invoice.number ?? input.invoiceId,
+        mobile: transaction.mobile ?? invoice.addressSnapshot?.phone ?? undefined,
+      });
+
+      await PaymentTransactionModel.updateOne(
+        { _id: transaction._id },
+        {
+          $set: {
+            authority: zibal.trackId,
+            gatewayUrl: zibal.gatewayUrl,
+            status: 'requested',
+            callbackURL: zibalCallbackURL,
+            meta: {
+              invoiceNumber: invoice.number,
+              trackId: zibal.trackId,
+              amountRial: tomanToRial(transaction.amount),
+              request: zibal.raw,
+            },
+          },
+        },
+      );
+
+      await updateInvoicePaymentContext(invoice, gateway, {
+        authority: zibal.trackId,
+        trackId: zibal.trackId,
+        gatewayUrl: zibal.gatewayUrl,
+        status: 'requested',
+        request: zibal.raw,
+        amountRial: tomanToRial(transaction.amount),
+      });
+
+      return {
+        gatewayUrl: zibal.gatewayUrl,
+        authority: zibal.trackId,
+        transactionId: transaction._id.toString(),
+      };
+    }
+
     if (gateway === 'snapppay') {
       const env = getSnappPayEnv();
       const client = getSnappPayClient(env);
@@ -2103,6 +2175,79 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
   }
   ensureInvoicePayable(invoice, transaction.amount);
 
+  if (transaction.gateway === 'zibal') {
+    const callbackTrackId = input.authority?.trim();
+    const storedTrackId = transaction.authority?.trim();
+    if (callbackTrackId && storedTrackId && callbackTrackId !== storedTrackId) {
+      throw new Error('zibal_track_id_mismatch');
+    }
+
+    const trackId = storedTrackId || callbackTrackId;
+    if (!trackId) {
+      throw new Error('zibal_track_id_missing');
+    }
+    if (!storedTrackId && callbackTrackId) {
+      transaction.authority = callbackTrackId;
+      await transaction.save();
+    }
+
+    const verifyResult = await getZibalClient(getZibalEnv()).verifyPayment({ trackId });
+    const expectedAmountRial = tomanToRial(transaction.amount);
+    if (verifyResult.ok && verifyResult.amountRial !== expectedAmountRial) {
+      const errorMessage = verifyResult.amountRial === undefined
+        ? 'zibal_amount_missing'
+        : 'zibal_amount_mismatch';
+      await setTransactionStatus(transaction._id.toString(), 'failed', {
+        verifyPayload: verifyResult.raw,
+        errorCode: verifyResult.code,
+        errorMessage,
+      });
+      await updateInvoicePaymentContext(invoice, transaction.gateway, {
+        status: 'failed',
+        verify: verifyResult.raw,
+        lastError: {
+          code: verifyResult.code,
+          message: errorMessage,
+        },
+      });
+      return {
+        ok: false,
+        code: verifyResult.code,
+        message: errorMessage,
+      };
+    }
+
+    if (verifyResult.ok) {
+      const refId = verifyResult.refId ?? transaction.refId ?? trackId;
+      await finalizeSuccessfulPayment(transaction, invoice, refId, verifyResult.raw);
+      return {
+        ok: true,
+        code: verifyResult.code,
+        refId,
+      };
+    }
+
+    const errorMessage = verifyResult.message ?? `zibal_verification_failed_${verifyResult.code}`;
+    await setTransactionStatus(transaction._id.toString(), 'failed', {
+      verifyPayload: verifyResult.raw,
+      errorCode: verifyResult.code,
+      errorMessage,
+    });
+    await updateInvoicePaymentContext(invoice, transaction.gateway, {
+      status: 'failed',
+      verify: verifyResult.raw,
+      lastError: {
+        code: verifyResult.code,
+        message: errorMessage,
+      },
+    });
+    return {
+      ok: false,
+      code: verifyResult.code,
+      message: errorMessage,
+    };
+  }
+
   if (transaction.gateway === 'torob') {
     const paymentToken = resolveTorobPaymentToken(transaction);
     if (!paymentToken) {
@@ -2439,6 +2584,10 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
       code: verifyResult.code,
       message: verifyResult.message ?? `bajetpay_verification_failed_${verifyResult.code}`,
     };
+  }
+
+  if (transaction.gateway !== 'zarinpal') {
+    throw new Error(`unsupported_payment_gateway_${transaction.gateway}`);
   }
 
   const env = getZarinpalEnv();

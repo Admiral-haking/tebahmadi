@@ -87,7 +87,7 @@ export default function PaymentGatewayControlsView() {
           <Box>
             <Typography variant="h4" fontWeight={900}>مدیریت درگاه‌های پرداخت</Typography>
             <Typography color="text.secondary" sx={{ mt: 0.75 }}>
-              در وضعیت فعلی فقط زرین‌پال قابل استفاده و نمایش به مشتری است؛ سایر درگاه‌ها غیرفعال هستند.
+              در وضعیت فعلی فقط زیبال برای پرداخت‌های جدید قابل استفاده و نمایش به مشتری است؛ سایر درگاه‌ها غیرفعال هستند.
             </Typography>
           </Box>
           <Stack direction="row" spacing={1}>
@@ -111,7 +111,7 @@ export default function PaymentGatewayControlsView() {
                     <Typography variant="h6" fontWeight={800}>{item.label}</Typography>
                     <Stack direction="row" spacing={1} sx={{ mt: 0.75 }}>
                       <Chip size="small" label={item.configured ? 'تنظیمات موجود است' : 'کلیدها ناقص است'} color={item.configured ? 'success' : 'warning'} />
-                      {item.gateway === 'zarinpal' ? <Chip size="small" label="درگاه مجاز" color="success" variant="outlined" /> : null}
+                      {item.gateway === 'zibal' ? <Chip size="small" label="درگاه مجاز" color="success" variant="outlined" /> : null}
                     </Stack>
                   </Box>
                   <Stack direction="row" divider={<Divider orientation="vertical" flexItem />}>

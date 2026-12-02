@@ -1172,7 +1172,7 @@ async function executeInvoiceCreation(
     discountTotal: pricing.discountTotal,
     shippingTotal: pricing.shippingTotal,
     grandTotal: pricing.grandTotal,
-    paymentMethod: input.paymentMethod?.trim() || 'zarinpal',
+    paymentMethod: input.paymentMethod?.trim() || 'zibal',
     paymentMethodData: undefined,
     torobClid: input.torobClid || undefined,
     attribution: input.attribution,

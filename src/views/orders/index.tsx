@@ -209,6 +209,7 @@ function getLineImageSrc(line: InvoiceLine) {
 }
 
 const paymentMethodLabels: Record<string, string> = {
+  zibal: 'زیبال',
   zarinpal: 'زرین‌پال',
   torob: 'ترب‌پی',
   torobpay: 'ترب‌پی',

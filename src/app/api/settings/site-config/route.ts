@@ -18,6 +18,11 @@ type EnvSummaryItem = (typeof ENV_REQUIREMENTS)[number] & {
 };
 
 const ENV_GROUPS: Record<string, { label: string; requiredKeys: string[]; optionalKeys?: string[] }> = {
+  zibal: {
+    label: 'زیبال',
+    requiredKeys: ['ZIBAL_MERCHANT'],
+    optionalKeys: ['ZIBAL_BASE_URL', 'ZIBAL_CALLBACK_PATH'],
+  },
   zarinpal: {
     label: 'زرین‌پال',
     requiredKeys: ['ZARINPAL_MERCHANT_ID'],
@@ -252,8 +257,14 @@ function validateEnvValue(requirement: (typeof ENV_REQUIREMENTS)[number], rawVal
 function buildGroupIssues() {
   return Object.entries(ENV_GROUPS).flatMap(([groupKey, group]) => {
     const keys = [...group.requiredKeys, ...(group.optionalKeys ?? [])];
-    const presentKeys = keys.filter((key) => readEnvValue(key));
-    const missingRequiredKeys = group.requiredKeys.filter((key) => !readEnvValue(key));
+    const presentKeys = keys.filter((key) => {
+      const requirement = ENV_REQUIREMENTS.find((item) => item.key === key);
+      return requirement ? Boolean(readRequirementValue(requirement).value) : Boolean(readEnvValue(key));
+    });
+    const missingRequiredKeys = group.requiredKeys.filter((key) => {
+      const requirement = ENV_REQUIREMENTS.find((item) => item.key === key);
+      return requirement ? !readRequirementValue(requirement).value : !readEnvValue(key);
+    });
 
     if (presentKeys.length === 0 || missingRequiredKeys.length === 0) {
       return [];

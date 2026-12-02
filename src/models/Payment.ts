@@ -13,7 +13,7 @@ const paymentSchema = new Schema(
     email: { type: String },
     mobile: { type: String },
     callbackURL: { type: String, required: true },
-    gateway: { type: String, required: true, enum: ['zarinpal', 'torob', 'azkivam', 'digipay', 'snapppay', 'bajetpay'], default: 'zarinpal' },
+    gateway: { type: String, required: true, enum: ['zibal', 'zarinpal', 'torob', 'azkivam', 'digipay', 'snapppay', 'bajetpay'], default: 'zibal' },
     requestKey: { type: String, trim: true, maxlength: 128 },
     gatewayUrl: { type: String },
     status: {

@@ -17,6 +17,7 @@ export type PaymentGatewayControlMap = Partial<
 >;
 
 export const PAYMENT_GATEWAY_META: Array<{ gateway: PaymentGateway; label: string }> = [
+  { gateway: 'zibal', label: 'زیبال' },
   { gateway: 'zarinpal', label: 'زرین‌پال' },
   { gateway: 'torob', label: 'ترب‌پی' },
   { gateway: 'digipay', label: 'دیجی‌پی' },
@@ -41,6 +42,10 @@ function hasEnv(...keys: string[]) {
 
 export function isGatewayConfigured(gateway: PaymentGateway): boolean {
   switch (gateway) {
+    case 'zibal':
+      return Boolean(
+        process.env.ZIBAL_MERCHANT?.trim() || process.env.ZIBAL_MERCHANT_ID?.trim(),
+      );
     case 'zarinpal':
       return hasEnv('ZARINPAL_MERCHANT_ID');
     case 'torob':
