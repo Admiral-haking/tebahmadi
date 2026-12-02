@@ -32,6 +32,20 @@ export default async function Footer() {
   const addresses = siteInfo?.addresses ?? [];
   const socials = siteInfo?.socials ?? [];
   const bio = siteInfo?.bio ?? siteInfo?.description ?? BRAND.bio;
+  const customData = siteInfo?.customData ?? {};
+  const enamadCode = typeof customData.enamad === "string" ? customData.enamad.trim() : "";
+  const enamadLink = typeof customData.enamadLink === "string" ? customData.enamadLink.trim() : "";
+
+  let enamadImageSrc: string | null = null;
+  try {
+    const parsed = new URL(enamadLink);
+    const id = parsed.hostname === "trustseal.enamad.ir" ? parsed.searchParams.get("id") : null;
+    if (id && enamadCode) {
+      enamadImageSrc = `https://trustseal.enamad.ir/logo.aspx?id=${encodeURIComponent(id)}&Code=${encodeURIComponent(enamadCode)}`;
+    }
+  } catch {
+    enamadImageSrc = null;
+  }
 
   return (
     <Box component="footer" sx={{ mt: { xs: 5, md: 8 }, bgcolor: "rgba(42, 90, 68, .055)", borderTop: "1px solid", borderColor: "divider" }}>
@@ -77,18 +91,7 @@ export default async function Footer() {
                   {item.label ? `${item.label}: ` : ""}{item.address}
                 </Typography>
               ))}
-              <Box
-                id="zibal"
-                aria-label="نماد اعتماد پرداخت آنلاین زیبال"
-                sx={{ minHeight: 85, display: "flex", alignItems: "center" }}
-              >
-                <Script
-                  id="zibal-trust-script"
-                  src="https://zibal.ir/trust/scripts/zibal-trust-v4.js"
-                  type="text/javascript"
-                  strategy="afterInteractive"
-                />
-              </Box>
+              <TrustBadges enamadImageSrc={enamadImageSrc} enamadLink={enamadLink} />
             </Stack>
           </Grid>
         </Grid>
@@ -103,6 +106,92 @@ export default async function Footer() {
           </Typography>
         </Stack>
       </Container>
+    </Box>
+  );
+}
+
+function TrustBadges({ enamadImageSrc, enamadLink }: { enamadImageSrc: string | null; enamadLink: string }) {
+  const badgeFrameSx = {
+    width: 96,
+    height: 96,
+    flex: "0 0 96px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+    borderRadius: 2,
+    bgcolor: "#fff",
+    border: "1px solid",
+    borderColor: "divider",
+    p: 0.5,
+    "& img": {
+      display: "block",
+      width: "88px",
+      height: "88px",
+      maxWidth: "100%",
+      maxHeight: "100%",
+      objectFit: "contain",
+    },
+  } as const;
+
+  return (
+    <Box
+      component="section"
+      aria-label="نمادهای اعتماد و پرداخت"
+      sx={{
+        width: "100%",
+        mt: 1,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "flex-start",
+        gap: 1.5,
+        flexWrap: "wrap",
+        minWidth: 0,
+      }}
+    >
+      {enamadImageSrc ? (
+        <Box sx={badgeFrameSx}>
+          <Link href={enamadLink} target="_blank" referrerPolicy="origin" aria-label="نماد اعتماد الکترونیکی طب احمدی">
+            <Box
+              component="img"
+              src={enamadImageSrc}
+              alt="نماد اعتماد الکترونیکی طب احمدی"
+              width={88}
+              height={88}
+              loading="lazy"
+            />
+          </Link>
+        </Box>
+      ) : null}
+
+      <Box
+        id="zibal"
+        aria-label="نماد اعتماد پرداخت آنلاین زیبال"
+        sx={{
+          ...badgeFrameSx,
+          "& > a": {
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            maxWidth: "100%",
+            maxHeight: "100%",
+          },
+          "& > a img": {
+            width: "auto",
+            height: "85px",
+            maxWidth: "100%",
+            maxHeight: "88px",
+            objectFit: "contain",
+          },
+        }}
+      >
+        <Script
+          id="zibal-trust-script"
+          src="https://zibal.ir/trust/scripts/zibal-trust-v4.js"
+          type="text/javascript"
+          strategy="afterInteractive"
+        />
+      </Box>
     </Box>
   );
 }
