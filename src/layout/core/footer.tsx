@@ -4,12 +4,12 @@ import React from "react";
 import { Box, Container, Divider, Stack, Typography } from "@mui/material";
 import Grid from "@mui/material/Grid";
 import Link from "next/link";
-import Script from "next/script";
 
 import Logo from "@/components/logo";
 import { BRAND } from "@/config/brand";
 import { loadSiteInfo } from "@/lib/cache";
 import Socials from "../components/socials";
+import ZibalTrustBadge from "./zibal-trust-badge";
 
 const quickLinks = [
   { href: "/store", label: "فروشگاه" },
@@ -164,34 +164,7 @@ function TrustBadges({ enamadImageSrc, enamadLink }: { enamadImageSrc: string | 
         </Box>
       ) : null}
 
-      <Box
-        id="zibal"
-        aria-label="نماد اعتماد پرداخت آنلاین زیبال"
-        sx={{
-          ...badgeFrameSx,
-          "& > a": {
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            maxWidth: "100%",
-            maxHeight: "100%",
-          },
-          "& > a img": {
-            width: "auto",
-            height: "85px",
-            maxWidth: "100%",
-            maxHeight: "88px",
-            objectFit: "contain",
-          },
-        }}
-      >
-        <Script
-          id="zibal-trust-script"
-          src="https://zibal.ir/trust/scripts/zibal-trust-v4.js"
-          type="text/javascript"
-          strategy="afterInteractive"
-        />
-      </Box>
+      <ZibalTrustBadge />
     </Box>
   );
 }
