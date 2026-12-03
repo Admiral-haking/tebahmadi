@@ -118,11 +118,20 @@ export const criticalLayoutCss = `
   .teb-announcement__inner {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: space-between;
     width: 100%;
     min-width: 0;
     gap: 8px;
-    padding: 6px 0;
+    min-height: 36px;
+    padding: 4px 0;
+  }
+  .teb-announcement__content {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 8px;
   }
   .teb-announcement__text {
     flex: 1 1 auto;
@@ -135,6 +144,7 @@ export const criticalLayoutCss = `
     line-height: 1.6;
   }
   .teb-announcement__link {
+    display: none;
     flex: 0 0 auto;
     padding: 3px 10px;
     border: 1px solid rgba(255, 255, 255, .35);
@@ -143,6 +153,19 @@ export const criticalLayoutCss = `
     font-size: 11px;
     font-weight: 700;
     white-space: nowrap;
+  }
+  .teb-announcement__close {
+    display: grid;
+    place-items: center;
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: rgba(255,255,255,.78);
   }
 
   .teb-app-shell { min-height: 100vh; min-width: 0; overflow-x: hidden; }
@@ -163,5 +186,6 @@ export const criticalLayoutCss = `
     .teb-desktop-header { display: block; }
     .teb-mobile-header, .teb-mobile-bottom-nav { display: none; }
     .teb-app-main { padding-bottom: 32px; }
+    .teb-announcement__link { display: inline-flex; }
   }
 `;

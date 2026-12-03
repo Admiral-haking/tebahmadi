@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { AnnouncementBar, MobileBottomNav } from "./storefront-chrome";
+import { AnnouncementBar as LiveAnnouncementBar } from "@/components/ui/AnnouncementBar";
 import { criticalLayoutCss } from "../critical-layout-css";
 
 describe("storefront chrome", () => {
@@ -12,6 +13,15 @@ describe("storefront chrome", () => {
     expect(markup).toContain("پیشنهادهای تازه طب احمدی");
     expect(markup).toContain('href="/store"');
     expect(markup).toContain("teb-announcement");
+  });
+
+  it("keeps the active announcement markup covered by the critical stylesheet", () => {
+    const markup = renderToStaticMarkup(<LiveAnnouncementBar />);
+
+    expect(markup).toContain("teb-announcement");
+    expect(markup).toContain("teb-announcement__inner");
+    expect(markup).toContain("teb-announcement__close");
+    expect(criticalLayoutCss).toContain(".teb-announcement__close");
   });
 
   it("provides the four primary mobile destinations", () => {

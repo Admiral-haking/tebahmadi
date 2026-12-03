@@ -23,6 +23,7 @@ export function AnnouncementBar({
 
     return (
         <Box
+            className="teb-announcement"
             role="region"
             aria-label="اعلان فروشگاه"
             sx={{
@@ -31,8 +32,9 @@ export function AnnouncementBar({
                 borderBottom: "1px solid rgba(255,255,255,0.1)",
             }}
         >
-            <Container maxWidth="lg" sx={{ px: { xs: 1.5, sm: 2.5 } }}>
+            <Container className="teb-announcement__container" maxWidth="lg" sx={{ px: { xs: 1.5, sm: 2.5 } }}>
                 <Stack
+                    className="teb-announcement__inner"
                     direction="row"
                     alignItems="center"
                     justifyContent="space-between"
@@ -40,6 +42,7 @@ export function AnnouncementBar({
                     sx={{ minHeight: 36, py: 0.5 }}
                 >
                     <Stack
+                        className="teb-announcement__content"
                         direction="row"
                         alignItems="center"
                         justifyContent="center"
@@ -48,6 +51,7 @@ export function AnnouncementBar({
                     >
                         <Truck size={15} strokeWidth={2} style={{ flexShrink: 0, color: TEB_COLORS.gold }} />
                         <Typography
+                            className="teb-announcement__text"
                             variant="caption"
                             noWrap
                             sx={{
@@ -61,6 +65,7 @@ export function AnnouncementBar({
                         {href && (
                             <Box
                                 component={Link}
+                                className="teb-announcement__link"
                                 href={href}
                                 sx={{
                                     display: { xs: "none", md: "inline-flex" },
@@ -78,6 +83,7 @@ export function AnnouncementBar({
                     </Stack>
 
                     <IconButton
+                        className="teb-announcement__close"
                         size="small"
                         onClick={() => setDismissed(true)}
                         aria-label="بستن اعلان"
