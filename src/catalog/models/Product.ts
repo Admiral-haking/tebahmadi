@@ -55,6 +55,8 @@ export interface VariantSchema {
   tapinProductId?: number;
   tapinCategoryId?: string;
   tapinSyncedAt?: Date;
+  tapinPriceRial?: number;
+  tapinCatalogTitle?: string;
   tapinMappings?: Array<{
     shopId: string;
     productId: number;
@@ -155,6 +157,8 @@ const variantSchema = new Schema<VariantSchema>(
     tapinProductId: { type: Number, min: 1 },
     tapinCategoryId: { type: String, trim: true },
     tapinSyncedAt: { type: Date },
+    tapinPriceRial: { type: Number, min: 0 },
+    tapinCatalogTitle: { type: String, trim: true },
     tapinMappings: {
       type: [
         new Schema(

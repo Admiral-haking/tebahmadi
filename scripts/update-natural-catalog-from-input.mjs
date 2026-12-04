@@ -2,7 +2,10 @@ import mongoose from 'mongoose';
 import fs from 'node:fs';
 
 import { naturalCatalogInput } from './natural-catalog-input.mjs';
-import { getMissingNaturalProductFields } from './natural-product-readiness.mjs';
+import {
+  getMissingNaturalProductFields,
+  getNaturalVariantDefinitions,
+} from './natural-product-readiness.mjs';
 
 const allowProduction = process.argv.includes('--allow-production');
 const dryRun = process.argv.includes('--dry-run');
@@ -69,12 +72,18 @@ function findTargetProduct(products, item) {
 function assertInputIntegrity() {
   const slugs = new Set();
   const skus = new Set();
+  const variantSkus = new Set();
   for (const item of naturalCatalogInput) {
     if (!item.slug || !item.sku) throw new Error('هر کالای ورودی باید slug و SKU داشته باشد.');
     if (slugs.has(item.slug)) throw new Error(`slug تکراری در ورودی: ${item.slug}`);
     if (skus.has(item.sku)) throw new Error(`SKU تکراری در ورودی: ${item.sku}`);
     slugs.add(item.slug);
     skus.add(item.sku);
+    for (const variant of getNaturalVariantDefinitions(item)) {
+      if (!variant?.sku) throw new Error(`هر تنوع ${item.slug} باید SKU داشته باشد.`);
+      if (variantSkus.has(variant.sku)) throw new Error(`SKU تنوع تکراری در ورودی: ${variant.sku}`);
+      variantSkus.add(variant.sku);
+    }
   }
 }
 
@@ -124,11 +133,15 @@ async function upsertCategory(categories, item, productTypeId, now) {
   return document;
 }
 
-function variantForInsert(item, now) {
-  return {
-    _id: new mongoose.Types.ObjectId(),
+function variantForInsert(item, now, definition) {
+  const variant = definition ?? {
     sku: item.sku,
     attributeValues: item.variantAttributeValues ?? [],
+  };
+  return {
+    _id: new mongoose.Types.ObjectId(),
+    sku: variant.sku,
+    attributeValues: variant.attributeValues ?? [],
     price: { model: 'fixed', amount: 0, unitOfMeasure: 'unit' },
     inventory: { trackingUnit: 'unit', quantity: 0, lowStockThreshold: 0, frozen: true },
     active: false,
@@ -266,7 +279,7 @@ async function main() {
           _id: new mongoose.Types.ObjectId(),
           ...common,
           attrs: { ...attrs, ...statusMetadata },
-          variants: [variantForInsert(item, now)],
+          variants: getNaturalVariantDefinitions(item).map((variant) => variantForInsert(item, now, variant)),
           status: 'draft',
           showInCart: false,
           createdAt: now,
@@ -276,25 +289,44 @@ async function main() {
       }
 
       const deactivate = shouldDeactivate(item, missingFields, product);
+      const definitions = getNaturalVariantDefinitions(item);
       const set = {
         ...common,
         attrs: { ...attrs, ...statusMetadata },
-        'variants.$[variant].attributeValues': item.variantAttributeValues ?? [],
       };
+      const arrayFilters = [];
+      for (const [index, variant] of definitions.entries()) {
+        if (!(product.variants ?? []).some((current) => current?.sku === variant.sku)) continue;
+        const identifier = `variant${index}`;
+        set[`variants.$[${identifier}].attributeValues`] = variant.attributeValues ?? [];
+        arrayFilters.push({ [`${identifier}.sku`]: variant.sku });
+        if (deactivate) {
+          set[`variants.$[${identifier}].active`] = false;
+          set[`variants.$[${identifier}].inventory.frozen`] = true;
+        }
+      }
       if (deactivate) {
         set.status = 'draft';
         set.showInCart = false;
-        set['variants.$[variant].active'] = false;
-        set['variants.$[variant].inventory.frozen'] = true;
       }
 
       const result = await products.updateOne(
         { _id: product._id, 'variants.sku': item.sku },
         { $set: set },
-        { arrayFilters: [{ 'variant.sku': item.sku }] },
+        { arrayFilters },
       );
       if (result.matchedCount !== 1) {
         throw new Error(`به‌روزرسانی ${item.slug} کامل نشد.`);
+      }
+      for (const variant of definitions) {
+        if ((product.variants ?? []).some((current) => current?.sku === variant.sku)) continue;
+        const variantResult = await products.updateOne(
+          { _id: product._id, 'variants.sku': { $ne: variant.sku } },
+          { $push: { variants: variantForInsert(item, now, variant) } },
+        );
+        if (variantResult.matchedCount !== 1) {
+          throw new Error(`تنوع ${variant.sku} برای ${item.slug} ساخته نشد.`);
+        }
       }
       updated += 1;
       if (deactivate) deactivated += 1;

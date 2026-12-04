@@ -9,6 +9,18 @@ function readAttribute(attributes, key) {
   return attributes.find((attribute) => attribute?.key === key)?.value;
 }
 
+export function getNaturalVariantDefinitions(product) {
+  if (Array.isArray(product?.variantDefinitions) && product.variantDefinitions.length > 0) {
+    return product.variantDefinitions;
+  }
+
+  return [{
+    sku: product?.sku,
+    attributeValues: product?.variantAttributeValues ?? [],
+    title: product?.title,
+  }];
+}
+
 /**
  * Returns the required data groups that are still absent from the supplier
  * input. Each measurement group is an OR group: volume OR weight is enough
@@ -17,16 +29,16 @@ function readAttribute(attributes, key) {
 export function getMissingNaturalProductFields(product) {
   const missing = [];
   const attrs = product?.attrs && typeof product.attrs === 'object' ? product.attrs : {};
-  const variantAttributes = product?.variantAttributeValues;
 
   if (!hasValue(product?.title)) missing.push('title');
   if (!hasValue(product?.description)) missing.push('description');
 
   const measurementKeys = Array.isArray(product?.measurementKeys) ? product.measurementKeys : [];
   if (measurementKeys.length > 0) {
-    const hasMeasurement = measurementKeys.some((key) =>
-      hasValue(attrs[key]) || hasValue(readAttribute(variantAttributes, key)),
-    );
+    const variants = getNaturalVariantDefinitions(product);
+    const hasMeasurement = variants.length > 0 && variants.every((variant) => measurementKeys.some((key) =>
+      hasValue(attrs[key]) || hasValue(readAttribute(variant.attributeValues, key)),
+    ));
     if (!hasMeasurement) missing.push(measurementKeys.join(' or '));
   }
 

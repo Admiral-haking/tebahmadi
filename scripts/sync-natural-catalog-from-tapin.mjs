@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import mongoose from 'mongoose';
 
 import { naturalCatalogInput } from './natural-catalog-input.mjs';
+import { getNaturalVariantDefinitions } from './natural-product-readiness.mjs';
 import { findTapinMatches, mergeVariantAttributes } from './tapin-catalog-reconciliation.mjs';
 
 const allowProduction = process.argv.includes('--allow-production');
@@ -97,66 +98,155 @@ function locateProduct(products, item) {
   return matches.length === 1 ? matches[0] : null;
 }
 
-function buildUpdate(item, product, matches, shopId, now) {
-  const variantIndex = product.variants.findIndex((variant) => variant?.sku === item.sku);
-  if (variantIndex < 0) return { action: 'local-variant-missing' };
+function attributeValuesToObject(attributeValues) {
+  return Object.fromEntries(
+    (Array.isArray(attributeValues) ? attributeValues : [])
+      .filter((attribute) => attribute?.key)
+      .map((attribute) => [attribute.key, attribute.value]),
+  );
+}
 
-  const currentVariant = product.variants[variantIndex];
+function remoteWeight(remote) {
+  const weight = Number(remote?.weight);
+  return Number.isFinite(weight) && weight > 0 ? Math.round(weight) : null;
+}
+
+function buildUpdate(item, product, tapinProducts, shopId, now) {
   const currentAttrs = asPlainObject(product.attrs);
-  const remote = matches.length === 1 ? matches[0] : null;
-  const variantAttributes = remote
-    ? mergeVariantAttributes(currentVariant.attributeValues, { weightGrams: Math.round(Number(remote.weight)) })
-    : Array.isArray(currentVariant.attributeValues) ? currentVariant.attributeValues : [];
-  const status = measurementStatus(item, variantAttributes, currentAttrs);
+  const definitions = getNaturalVariantDefinitions(item);
+  const variantsBySku = new Map((product.variants ?? []).map((variant) => [variant?.sku, variant]));
+  const missingLocalVariants = definitions
+    .filter((definition) => !variantsBySku.has(definition.sku))
+    .map((definition) => definition.sku);
+  if (missingLocalVariants.length > 0) {
+    return {
+      action: 'local-variant-missing',
+      missingLocalVariants,
+      variantReports: [],
+    };
+  }
+
+  const variantPlans = definitions.map((definition) => {
+    const currentVariant = variantsBySku.get(definition.sku);
+    const sourceTitle = definition.title ?? item.title;
+    const matches = findTapinMatches({ ...item, title: sourceTitle }, tapinProducts);
+    const remote = matches.length === 1 && remoteWeight(matches[0]) !== null ? matches[0] : null;
+    const localDefinitionAttributes = attributeValuesToObject(definition.attributeValues);
+    const variantAttributes = mergeVariantAttributes(currentVariant.attributeValues, localDefinitionAttributes);
+    if (remote) {
+      variantAttributes.splice(0, variantAttributes.length, ...mergeVariantAttributes(variantAttributes, {
+        weightGrams: remoteWeight(remote),
+      }));
+    }
+    const status = measurementStatus(item, variantAttributes, currentAttrs);
+    return {
+      definition,
+      currentVariant,
+      matches,
+      remote,
+      variantAttributes,
+      status,
+      report: {
+        sku: definition.sku,
+        sourceTitle,
+        tapinMatches: matches.map((match) => ({
+          id: match.product_id,
+          title: match.title,
+          weightGrams: match.weight,
+          priceRial: match.price,
+        })),
+        action: remote
+          ? 'matched'
+          : matches.length > 1
+            ? 'ambiguous-tapin-match'
+            : matches.length === 1
+              ? 'tapin-measurement-invalid'
+              : 'no-tapin-match',
+        missing: status.missing,
+      },
+    };
+  });
+
+  const allComplete = variantPlans.every((plan) => plan.status.complete);
   const requiresSafetyReview = item.requiresSafetyReview === true;
-  const shouldDeactivate = requiresSafetyReview || !status.complete;
+  const shouldDeactivate = requiresSafetyReview || !allComplete || item.forceInactive === true || item.preserveExistingActivation !== true;
+  const tapinVariants = variantPlans
+    .filter((plan) => plan.remote)
+    .map((plan) => ({
+      sku: plan.definition.sku,
+      productId: Number(plan.remote.product_id),
+      categoryId: String(plan.remote.category_id),
+      weightGrams: remoteWeight(plan.remote),
+      priceRial: Number(plan.remote.price),
+      title: plan.remote.title,
+      syncedAt: now,
+    }));
   const nextAttrs = {
     ...currentAttrs,
-    catalogDataStatus: status.complete ? 'complete' : 'incomplete',
-    missingRequiredFields: status.missing,
+    catalogDataStatus: allComplete ? 'complete' : 'incomplete',
+    missingRequiredFields: allComplete ? [] : [item.measurementKeys.join(' or ')],
     safetyReviewRequired: requiresSafetyReview,
     dataSource: 'supplier-input-2026-12-04+tapin',
   };
 
   const set = {
     attrs: nextAttrs,
-    'variants.$[variant].attributeValues': variantAttributes,
   };
+  const arrayFilters = [];
 
-  if (remote) {
-    const tapinWeight = Math.round(Number(remote.weight));
-    const mappings = (currentVariant.tapinMappings ?? [])
-      .filter((mapping) => mapping?.shopId !== shopId)
-      .concat({
-        shopId,
-        productId: Number(remote.product_id),
-        categoryId: String(remote.category_id),
-        syncedAt: now,
-      });
-    nextAttrs.tapinProductId = Number(remote.product_id);
-    nextAttrs.tapinCategoryId = String(remote.category_id);
-    nextAttrs.tapinWeightGrams = tapinWeight;
-    nextAttrs.tapinPriceRial = Number(remote.price);
-    nextAttrs.tapinCatalogTitle = remote.title;
-    nextAttrs.tapinSyncedAt = now;
-    set['variants.$[variant].tapinProductId'] = Number(remote.product_id);
-    set['variants.$[variant].tapinCategoryId'] = String(remote.category_id);
-    set['variants.$[variant].tapinSyncedAt'] = now;
-    set['variants.$[variant].tapinMappings'] = mappings;
+  for (const [index, plan] of variantPlans.entries()) {
+    const identifier = `variant${index}`;
+    arrayFilters.push({ [`${identifier}.sku`]: plan.definition.sku });
+    set[`variants.$[${identifier}].attributeValues`] = plan.variantAttributes;
+    if (plan.remote) {
+      const mappings = (plan.currentVariant.tapinMappings ?? [])
+        .filter((mapping) => mapping?.shopId !== shopId)
+        .concat({
+          shopId,
+          productId: Number(plan.remote.product_id),
+          categoryId: String(plan.remote.category_id),
+          syncedAt: now,
+        });
+      set[`variants.$[${identifier}].tapinProductId`] = Number(plan.remote.product_id);
+      set[`variants.$[${identifier}].tapinCategoryId`] = String(plan.remote.category_id);
+      set[`variants.$[${identifier}].tapinSyncedAt`] = now;
+      set[`variants.$[${identifier}].tapinPriceRial`] = Number(plan.remote.price);
+      set[`variants.$[${identifier}].tapinCatalogTitle`] = plan.remote.title;
+      set[`variants.$[${identifier}].tapinMappings`] = mappings;
+    }
+    if (shouldDeactivate) {
+      set[`variants.$[${identifier}].active`] = false;
+      set[`variants.$[${identifier}].inventory.frozen`] = true;
+    }
+  }
+
+  if (tapinVariants.length === 1) {
+    const [variant] = tapinVariants;
+    nextAttrs.tapinProductId = variant.productId;
+    nextAttrs.tapinCategoryId = variant.categoryId;
+    nextAttrs.tapinWeightGrams = variant.weightGrams;
+    nextAttrs.tapinPriceRial = variant.priceRial;
+    nextAttrs.tapinCatalogTitle = variant.title;
+    nextAttrs.tapinSyncedAt = variant.syncedAt;
+  } else if (tapinVariants.length > 1) {
+    nextAttrs.tapinVariants = tapinVariants;
+    nextAttrs.tapinVariantCount = tapinVariants.length;
+    for (const key of ['tapinProductId', 'tapinCategoryId', 'tapinWeightGrams', 'tapinPriceRial', 'tapinCatalogTitle', 'tapinSyncedAt']) {
+      delete nextAttrs[key];
+    }
   }
 
   if (shouldDeactivate) {
     set.status = 'draft';
     set.showInCart = false;
-    set['variants.$[variant].active'] = false;
-    set['variants.$[variant].inventory.frozen'] = true;
   }
 
   return {
     action: shouldDeactivate ? 'update-and-deactivate' : 'update-catalog-data',
-    remote,
-    missing: status.missing,
+    missing: allComplete ? [] : [item.measurementKeys.join(' or ')],
+    variantReports: variantPlans.map((plan) => plan.report),
     set,
+    arrayFilters,
   };
 }
 
@@ -204,19 +294,13 @@ async function main() {
         continue;
       }
 
-      const matches = findTapinMatches(item, tapinProducts);
-      const update = buildUpdate(item, product, matches, shopId, now);
-      const matchSummary = matches.map((match) => ({
-        id: match.product_id,
-        title: match.title,
-        weightGrams: match.weight,
-        priceRial: match.price,
-      }));
+      const update = buildUpdate(item, product, tapinProducts, shopId, now);
       report.push({
         slug: item.slug,
         title: item.title,
         currentStatus: product.status,
-        tapinMatches: matchSummary,
+        variantReports: update.variantReports,
+        missingLocalVariants: update.missingLocalVariants ?? [],
         action: update.action,
         missing: update.missing ?? [],
       });
@@ -225,7 +309,7 @@ async function main() {
       const result = await products.updateOne(
         { _id: product._id, 'variants.sku': item.sku },
         { $set: update.set },
-        { arrayFilters: [{ 'variant.sku': item.sku }] },
+        { arrayFilters: update.arrayFilters },
       );
       if (result.matchedCount !== 1) throw new Error(`به‌روزرسانی ${item.slug} کامل نشد.`);
       updated += 1;

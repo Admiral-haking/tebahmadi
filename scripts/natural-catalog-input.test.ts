@@ -25,9 +25,17 @@ describe('supplier natural catalog input', () => {
       | { requiresSafetyReview?: boolean }
       | undefined;
     const delayCapsules = naturalCatalogInput.find((item) => item.slug === 'men-delay-herbal-capsules');
+    const capsuleVariants = (delayCapsules as unknown as {
+      variantDefinitions?: Array<{ sku: string }>;
+    } | undefined)?.variantDefinitions;
 
     expect(unwantedHairOil?.requiresSafetyReview).toBe(true);
     expect(delayCapsules?.measurementKeys).toEqual(['count', 'weightGrams', 'volumeMl']);
-    expect(getMissingNaturalProductFields(delayCapsules)).toEqual(['count or weightGrams or volumeMl']);
+    expect(capsuleVariants).toHaveLength(2);
+    expect(capsuleVariants?.map((variant) => variant.sku)).toEqual([
+      'TA-MEN-DELAY-HERBAL-CAPSULES',
+      'TA-MEN-DELAY-HERBAL-CAPSULES-10',
+    ]);
+    expect(getMissingNaturalProductFields(delayCapsules)).toEqual([]);
   });
 });

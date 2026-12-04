@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { naturalCatalogInput } from './natural-catalog-input.mjs';
 import {
   findTapinMatches,
   mergeVariantAttributes,
@@ -60,5 +61,16 @@ describe('Tapin catalog reconciliation', () => {
       { key: 'volumeMl', value: 60 },
       { key: 'weightGrams', value: 73 },
     ]);
+  });
+
+  it('resolves both capsule package variants independently', () => {
+    const item = naturalCatalogInput.find((candidate) => candidate.slug === 'men-delay-herbal-capsules');
+    const variants = (item as unknown as { variantDefinitions: Array<{ title: string }> }).variantDefinitions;
+    const matches = variants.map((variant) =>
+      findTapinMatches({ title: variant.title }, products)
+        .map((product: { product_id: number }) => product.product_id),
+    );
+
+    expect(matches).toEqual([[27293], [27292]]);
   });
 });
