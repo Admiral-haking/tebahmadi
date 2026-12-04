@@ -43,6 +43,10 @@ function scoreMatch(sourceTitle, candidateTitle) {
   return overlap / candidateTokens.size;
 }
 
+function numericTokens(value) {
+  return new Set(normalizeCatalogText(value).split(' ').filter((token) => /^\d+$/.test(token)));
+}
+
 /**
  * Returns only the best candidates. A tie is intentional: callers must not
  * choose a package/count variant without an explicit source value.
@@ -57,6 +61,12 @@ export function findTapinMatches(item, products) {
   const scored = products
     .map((product, index) => ({ product, score: scoreMatch(item.title, product?.title), index }))
     .filter(({ score }) => score >= 0.6)
+    .filter(({ product }) => {
+      const sourceNumbers = numericTokens(item.title);
+      if (!sourceNumbers.size) return true;
+      const candidateNumbers = numericTokens(product?.title);
+      return [...sourceNumbers].some((number) => candidateNumbers.has(number));
+    })
     .sort((left, right) => right.score - left.score || left.index - right.index);
   if (!scored.length) return [];
 

@@ -38,6 +38,15 @@ describe('Tapin catalog reconciliation', () => {
     expect(matches.map((item: { product_id: number }) => item.product_id)).toEqual([27293, 27292]);
   });
 
+  it('does not map a package size to a Tapin title without the same size', () => {
+    const matches = findTapinMatches(
+      { slug: 'tab-ahmadi-deodorant-powder', title: 'پودر عرق‌گیر طب احمدی – ۲۰ گرم' },
+      products,
+    );
+
+    expect(matches).toEqual([]);
+  });
+
   it('keeps existing variant dimensions while replacing the synced weight', () => {
     expect(
       mergeVariantAttributes(
