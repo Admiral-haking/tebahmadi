@@ -52,11 +52,17 @@ export function isMongoObjectId(value: string): boolean {
 }
 
 /**
- * Older browser carts sometimes persisted a SKU in variantId. Those lines are
- * only stale when their product already has a persistent Mongo id; preview
- * catalog lines intentionally use stable non-Mongo ids and must be preserved.
+ * Older browser carts sometimes persisted a SKU or preview identifier. Local
+ * preview mode keeps those deterministic identifiers; a Mongo-backed checkout
+ * can only accept real product and variant ObjectIds.
  */
-export function isStaleCartLine(line: Pick<CartLine, 'productId' | 'variantId'>): boolean {
+export function isStaleCartLine(
+  line: Pick<CartLine, 'productId' | 'variantId'>,
+  requirePersistentIds = false,
+): boolean {
+  if (requirePersistentIds && (!isMongoObjectId(line.productId) || !isMongoObjectId(line.variantId))) {
+    return true;
+  }
   return isMongoObjectId(line.productId) && !isMongoObjectId(line.variantId);
 }
 

@@ -269,7 +269,7 @@ type StoredCartState = {
   removedLegacyLines: number;
 };
 
-function readStoredState(): StoredCartState {
+function readStoredState(requirePersistentIds: boolean): StoredCartState {
   if (typeof window === 'undefined') return { state: defaultState, removedLegacyLines: 0 };
   try {
     const stored = window.localStorage.getItem(CART_STORAGE_KEY);
@@ -297,8 +297,8 @@ function readStoredState(): StoredCartState {
           })
           .filter((line): line is CartLine => Boolean(line))
       : [];
-    const lines = parsedLines.filter((line) => !isStaleCartLine(line));
-    const savedLines = parsedSavedLines.filter((line) => !isStaleCartLine(line));
+    const lines = parsedLines.filter((line) => !isStaleCartLine(line, requirePersistentIds));
+    const savedLines = parsedSavedLines.filter((line) => !isStaleCartLine(line, requirePersistentIds));
     const shippingPaymentMethod: ShippingPaymentMethod =
       parsed.shippingPaymentMethod === 'on_delivery' ? 'on_delivery' : 'online';
 
@@ -349,9 +349,15 @@ type CartContextValue = {
 
 const CartContext = createContext<CartContextValue | undefined>(undefined);
 
-export function CartProvider({ children }: { children: ReactNode }) {
+export function CartProvider({
+  children,
+  requirePersistentIds = false,
+}: {
+  children: ReactNode;
+  requirePersistentIds?: boolean;
+}) {
   const [hydrated, setHydrated] = useState(false);
-  const [restoredCart] = useState(() => readStoredState());
+  const [restoredCart] = useState(() => readStoredState(requirePersistentIds));
   const [state, dispatch] = useReducer(cartReducer, restoredCart.state);
   const staleNoticeShown = useRef(false);
 

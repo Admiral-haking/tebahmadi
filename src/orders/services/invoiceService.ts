@@ -328,7 +328,11 @@ function assert(condition: unknown, message: string): asserts condition {
 }
 
 function toObjectId(id: string): Types.ObjectId {
-  return new Types.ObjectId(id);
+  const normalized = id.trim();
+  if (!/^[a-f\d]{24}$/i.test(normalized)) {
+    throw new Error('invalid_object_id');
+  }
+  return new Types.ObjectId(normalized);
 }
 
 function sanitizeTrackingCode(value?: string | null): string | undefined {

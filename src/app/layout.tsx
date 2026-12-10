@@ -12,6 +12,7 @@ import JsonLd from "@/components/seo/json-ld";
 import ChunkLoadRecovery from "@/components/chunk-load-recovery-client";
 import { BRAND } from "@/config/brand";
 import { criticalLayoutCss } from "@/layout/critical-layout-css";
+import { isMongoConfigured } from "@/lib/preview-fallback";
 
 const ProgressBar = dynamic(() => import("@/components/progress"))
 
@@ -127,7 +128,7 @@ export default async function RootLayout({
             <AuthProvider>
               <LoginProvider>
                 <LoginDialogProvider>
-                  <CartProvider>
+                  <CartProvider requirePersistentIds={isMongoConfigured()}>
                     <Layout>
                       {children}
                     </Layout>

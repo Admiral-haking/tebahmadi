@@ -75,6 +75,12 @@ function generateSlugFromTitle(title: string): string {
 
 
 const PRODUCT_COLLECTION_PATHS = ['/products', '/store'];
+const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
+
+function asProductObjectId(id: string): Types.ObjectId | null {
+  const normalized = id.trim();
+  return OBJECT_ID_PATTERN.test(normalized) ? new Types.ObjectId(normalized) : null;
+}
 
 function syncStockInBackground(
   variants: Array<{ barcode?: string; inventory?: { quantity?: number } }>,
@@ -652,14 +658,20 @@ export async function createProduct(payload: unknown): Promise<ProductDocument> 
 }
 
 export async function getProduct(id: string): Promise<ProductDocument | null> {
-  return ProductModel.findById(id).exec();
+  const normalized = id.trim();
+  if (!normalized || normalized.length > 120) return null;
+  const objectId = asProductObjectId(normalized);
+  if (objectId) return ProductModel.findById(objectId).exec();
+  return ProductModel.findOne({ slug: normalized }).exec();
 }
 
 export async function updateProduct(
   id: string,
   payload: unknown,
 ): Promise<ProductDocument | null> {
-  const product = await ProductModel.findById(id).exec();
+  const objectId = asProductObjectId(id);
+  if (!objectId) return null;
+  const product = await ProductModel.findById(objectId).exec();
   if (!product) {
     return null;
   }
@@ -736,7 +748,7 @@ export async function updateProduct(
   };
 
 
-  const updated = await ProductModel.findByIdAndUpdate(id, update, { new: true, runValidators: true }).exec();
+  const updated = await ProductModel.findByIdAndUpdate(objectId, update, { new: true, runValidators: true }).exec();
   if (updated) {
     syncStockInBackground(updated.variants);
     const categoryIds = (updated.categories ?? []).map((value) => new Types.ObjectId(value));
@@ -752,8 +764,10 @@ export async function updateProduct(
 }
 
 export async function archiveProduct(id: string): Promise<ProductDocument | null> {
+  const objectId = asProductObjectId(id);
+  if (!objectId) return null;
   const updated = await ProductModel.findByIdAndUpdate(
-    id,
+    objectId,
     { status: 'archived' },
     { new: true, runValidators: true },
   ).exec();

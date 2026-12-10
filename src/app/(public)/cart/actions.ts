@@ -134,6 +134,9 @@ function translateCartError(raw: string | null | undefined, fallback: string): s
   if (lower === 'auth_required' || lower.includes('authentication required')) {
     return 'برای ادامه، لطفاً وارد حساب کاربری شوید.';
   }
+  if (lower.includes('invalid_object_id') || lower.includes('bsonerror') || lower.includes('cast to objectid')) {
+    return 'سبد خرید شما شامل کالای قدیمی است. لطفاً صفحه را تازه‌سازی کنید و کالا را دوباره به سبد بیفزایید.';
+  }
   if (lower.includes('guest_phone_invalid')) {
     return 'برای ثبت سفارش مهمان، شماره موبایل معتبر وارد کنید.';
   }

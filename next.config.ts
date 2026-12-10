@@ -1,6 +1,23 @@
 import type { NextConfig } from "next";
+import { execFileSync } from "node:child_process";
+
+function getDeploymentId(): string {
+    const configured = process.env.NEXT_DEPLOYMENT_ID?.trim();
+    if (configured) return configured;
+    try {
+        return execFileSync("git", ["rev-parse", "--short=12", "HEAD"], {
+            cwd: process.cwd(),
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "ignore"],
+        }).trim() || "local";
+    } catch {
+        return "local";
+    }
+}
 
 const nextConfig: NextConfig = {
+    // Version static assets and detect stale clients after a new self-hosted build.
+    deploymentId: getDeploymentId(),
     serverExternalPackages: ['node-fetch'],
 
     // Keep Turbopack anchored to this project when another lockfile exists in the home directory.
