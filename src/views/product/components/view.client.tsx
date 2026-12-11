@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState, useEffect, useCallback, useRef } from "react";
+import { keyframes } from "@emotion/react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import OptimizedImage from "@/components/image";
 import {
     Box,
@@ -35,6 +37,15 @@ import Link from "next/link";
 
 const FALLBACK_IMAGE = "/product-placeholder.svg";
 const FORMATTER = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 0 });
+const IMAGE_COUNT_FORMATTER = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 0 });
+const galleryEnterFromRight = keyframes`
+    from { opacity: .68; transform: translateX(18px) scale(.99); }
+    to { opacity: 1; transform: translateX(0) scale(1); }
+`;
+const galleryEnterFromLeft = keyframes`
+    from { opacity: .68; transform: translateX(-18px) scale(.99); }
+    to { opacity: 1; transform: translateX(0) scale(1); }
+`;
 
 const formatPrice = (value: number) => `${FORMATTER.format(Math.max(0, Math.floor(value)))} تومان`;
 const QUANTITY_FORMATTER = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 2, minimumFractionDigits: 0 });
@@ -198,8 +209,10 @@ export default function ProductDetailClient({
     const [quantity, setQuantity] = useState<number>(1);
     const [requestedQty, setRequestedQty] = useState<number>(1);
     const [activeImage, setActiveImage] = useState<string>(() => resolveVariantImage(product.variants[0]));
+    const [imageDirection, setImageDirection] = useState<"next" | "previous">("next");
     const [selectionErrors, setSelectionErrors] = useState<SelectionError[]>([]);
     const initializedVariantRef = useRef<string | null>(null);
+    const imagePointerStartRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
 
     const [showSuc, setShowSuc] = useState(false);
 
@@ -306,6 +319,7 @@ export default function ProductDetailClient({
     }, [effectiveVariant?.id, isPerUnit, minOrder]);
 
     useEffect(() => {
+        setImageDirection("next");
         setActiveImage(resolveVariantImage(displayVariant));
     }, [displayVariant?.id]);
 
@@ -339,6 +353,25 @@ export default function ProductDetailClient({
     }
 
     const thumbnails = displayVariant?.media ?? [];
+    const activeImageIndex = thumbnails.findIndex(
+        (media) => (media.fullUrl ?? media.previewUrl ?? FALLBACK_IMAGE) === activeImage,
+    );
+    const safeActiveImageIndex = activeImageIndex >= 0 ? activeImageIndex : 0;
+
+    const selectImageAt = (index: number) => {
+        const media = thumbnails[index];
+        if (!media) return;
+        if (index !== safeActiveImageIndex) {
+            setImageDirection(index > safeActiveImageIndex ? "next" : "previous");
+        }
+        setActiveImage(media.fullUrl ?? media.previewUrl ?? FALLBACK_IMAGE);
+    };
+
+    const moveActiveImage = (direction: -1 | 1) => {
+        const nextIndex = safeActiveImageIndex + direction;
+        if (nextIndex < 0 || nextIndex >= thumbnails.length) return;
+        selectImageAt(nextIndex);
+    };
 
     const cartVariantMessages = useMemo(
         () =>
@@ -453,8 +486,12 @@ export default function ProductDetailClient({
     };
 
     const handleThumbnailClick = (media: ProductVariantMedia) => {
-        const nextImage = media.fullUrl ?? media.previewUrl ?? FALLBACK_IMAGE;
-        setActiveImage(nextImage);
+        const imageIndex = thumbnails.indexOf(media);
+        if (imageIndex >= 0) {
+            selectImageAt(imageIndex);
+            return;
+        }
+        setActiveImage(media.fullUrl ?? media.previewUrl ?? FALLBACK_IMAGE);
     };
 
     const handleAddToCart = () => {
@@ -866,6 +903,49 @@ export default function ProductDetailClient({
                     }
                     <Stack spacing={1.5} alignItems="center">
                         <Box
+                            role="group"
+                            aria-label="گالری تصاویر محصول"
+                            tabIndex={thumbnails.length > 1 ? 0 : -1}
+                            onPointerDown={(event) => {
+                                if (
+                                    thumbnails.length < 2 ||
+                                    event.button !== 0 ||
+                                    (event.target as HTMLElement).closest?.("button")
+                                ) {
+                                    return;
+                                }
+                                imagePointerStartRef.current = {
+                                    pointerId: event.pointerId,
+                                    x: event.clientX,
+                                    y: event.clientY,
+                                };
+                                event.currentTarget.setPointerCapture(event.pointerId);
+                            }}
+                            onPointerUp={(event) => {
+                                const start = imagePointerStartRef.current;
+                                imagePointerStartRef.current = null;
+                                if (!start || start.pointerId !== event.pointerId) return;
+
+                                const deltaX = event.clientX - start.x;
+                                const deltaY = event.clientY - start.y;
+                                if (Math.abs(deltaX) < 44 || Math.abs(deltaX) < Math.abs(deltaY) * 1.2) return;
+
+                                moveActiveImage(deltaX < 0 ? 1 : -1);
+                            }}
+                            onPointerCancel={() => {
+                                imagePointerStartRef.current = null;
+                            }}
+                            onKeyDown={(event) => {
+                                if (event.target !== event.currentTarget || thumbnails.length < 2) return;
+                                if (event.key === "ArrowLeft") {
+                                    event.preventDefault();
+                                    moveActiveImage(1);
+                                } else if (event.key === "ArrowRight") {
+                                    event.preventDefault();
+                                    moveActiveImage(-1);
+                                }
+                            }}
+                            onDragStart={(event) => event.preventDefault()}
                             sx={{
                                 position: "relative",
                                 width: "100%",
@@ -877,23 +957,123 @@ export default function ProductDetailClient({
                                 borderRadius: { xs: 2, md: 3 },
                                 overflow: "hidden",
                                 bgcolor: "rgba(42, 90, 68, .045)",
+                                touchAction: "pan-y",
+                                userSelect: "none",
+                                cursor: thumbnails.length > 1 ? "grab" : "default",
+                                "&:active": { cursor: thumbnails.length > 1 ? "grabbing" : "default" },
+                                "&:focus-visible": {
+                                    outline: "3px solid",
+                                    outlineColor: "primary.main",
+                                    outlineOffset: -3,
+                                },
                                 '&  *': {
                                     backgroundColor: 'transparent !important'
                                 }
                             }}
                         >
+                            <Box
+                                key={activeImage}
+                                sx={{
+                                    position: "absolute",
+                                    inset: 0,
+                                    animation: `${imageDirection === "next" ? galleryEnterFromLeft : galleryEnterFromRight} 220ms cubic-bezier(.2,.8,.2,1) both`,
+                                    "@media (prefers-reduced-motion: reduce)": { animation: "none" },
+                                }}
+                            >
+                                <OptimizedImage
+                                    alt={product.title}
+                                    src={activeImage}
+                                    fallbackSrc={FALLBACK_IMAGE}
+                                    fill
+                                    priority
+                                    transparentBackground
+                                    sizes="(max-width: 600px) 92vw, (max-width: 900px) 48vw, 540px"
+                                    style={{ objectFit: "contain", padding: isMobile ? "4%" : "2%" }}
+                                    containerStyle={{ width: "100%", height: "100%", backgroundColor: "transparent" }}
+                                />
+                            </Box>
 
-                            <OptimizedImage
-                                alt={product.title}
-                                src={activeImage}
-                                fallbackSrc={FALLBACK_IMAGE}
-                                fill
-                                priority
-                                transparentBackground
-                                sizes="(max-width: 600px) 92vw, (max-width: 900px) 48vw, 540px"
-                                style={{ objectFit: "contain", padding: isMobile ? "4%" : "2%" }}
-                                containerStyle={{ width: "100%", height: "100%", backgroundColor: "transparent" }}
-                            />
+                            {thumbnails.length > 1 && (
+                                <>
+                                    <IconButton
+                                        type="button"
+                                        aria-label="تصویر بعدی"
+                                        disabled={safeActiveImageIndex >= thumbnails.length - 1}
+                                        onClick={() => moveActiveImage(1)}
+                                        onPointerDown={(event) => event.stopPropagation()}
+                                        sx={{
+                                            position: "absolute",
+                                            zIndex: 2,
+                                            left: { xs: 8, sm: 12 },
+                                            top: "50%",
+                                            transform: "translateY(-50%)",
+                                            width: { xs: 36, sm: 42 },
+                                            height: { xs: 36, sm: 42 },
+                                            color: "text.primary",
+                                            bgcolor: "rgba(255,255,255,.86)",
+                                            border: "1px solid",
+                                            borderColor: "divider",
+                                            boxShadow: "0 4px 16px rgba(20,35,27,.12)",
+                                            backdropFilter: "blur(8px)",
+                                            "&:hover": { bgcolor: "background.paper" },
+                                            "&.Mui-disabled": { opacity: 0.38 },
+                                        }}
+                                    >
+                                        <ChevronLeft size={20} aria-hidden="true" />
+                                    </IconButton>
+                                    <IconButton
+                                        type="button"
+                                        aria-label="تصویر قبلی"
+                                        disabled={safeActiveImageIndex === 0}
+                                        onClick={() => moveActiveImage(-1)}
+                                        onPointerDown={(event) => event.stopPropagation()}
+                                        sx={{
+                                            position: "absolute",
+                                            zIndex: 2,
+                                            right: { xs: 8, sm: 12 },
+                                            top: "50%",
+                                            transform: "translateY(-50%)",
+                                            width: { xs: 36, sm: 42 },
+                                            height: { xs: 36, sm: 42 },
+                                            color: "text.primary",
+                                            bgcolor: "rgba(255,255,255,.86)",
+                                            border: "1px solid",
+                                            borderColor: "divider",
+                                            boxShadow: "0 4px 16px rgba(20,35,27,.12)",
+                                            backdropFilter: "blur(8px)",
+                                            "&:hover": { bgcolor: "background.paper" },
+                                            "&.Mui-disabled": { opacity: 0.38 },
+                                        }}
+                                    >
+                                        <ChevronRight size={20} aria-hidden="true" />
+                                    </IconButton>
+                                    <Box
+                                        component="span"
+                                        role="status"
+                                        aria-live="polite"
+                                        dir="rtl"
+                                        sx={{
+                                            position: "absolute",
+                                            zIndex: 2,
+                                            right: 12,
+                                            bottom: 12,
+                                            px: 1.1,
+                                            py: 0.45,
+                                            borderRadius: 99,
+                                            color: "text.primary",
+                                            bgcolor: "rgba(255,255,255,.88)",
+                                            border: "1px solid",
+                                            borderColor: "divider",
+                                            backdropFilter: "blur(8px)",
+                                            fontSize: 12,
+                                            lineHeight: 1.4,
+                                            pointerEvents: "none",
+                                        }}
+                                    >
+                                        {IMAGE_COUNT_FORMATTER.format(safeActiveImageIndex + 1)} از {IMAGE_COUNT_FORMATTER.format(thumbnails.length)}
+                                    </Box>
+                                </>
+                            )}
                         </Box>
 
                         {thumbnails.length > 1 && (
@@ -917,10 +1097,17 @@ export default function ProductDetailClient({
                                     return (
                                         <Box
                                             key={`${media.id}-${index}`}
+                                            component="button"
+                                            type="button"
+                                            aria-label={`نمایش تصویر ${IMAGE_COUNT_FORMATTER.format(index + 1)}`}
+                                            aria-pressed={isActive}
                                             onClick={() => handleThumbnailClick(media)}
                                             sx={{
                                                 width: { xs: 58, sm: 68, md: 72 },
                                                 height: { xs: 58, sm: 68, md: 72 },
+                                                p: 0,
+                                                appearance: "none",
+                                                font: "inherit",
                                                 borderRadius: { xs: 1.5, md: 2.5 },
                                                 flexShrink: 0,
                                                 overflow: "hidden",
