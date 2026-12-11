@@ -1,113 +1,88 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Box, Container, Grid, Pagination, Stack, Typography } from "@mui/material";
+import { useCallback, useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Box, Container, Grid, LinearProgress, Pagination, Stack, Typography } from "@mui/material";
+import PaginationItem from "@mui/material/PaginationItem";
 import { Search } from "lucide-react";
-import { toast } from "sonner";
-import { type ProductSearchItem, loadProducts } from "./loaders";
-import ProductCard from "@/components/product";
+import ProductCard, { type ProductCardProps } from "@/components/product";
 import { SearchField } from "@/components/ui/SearchField";
-import { EmptyState, LoadingState } from "@/components/ui/States";
+import { EmptyState } from "@/components/ui/States";
 import { TEB_COLORS, TEB_RADII } from "@/theme/tokens";
-import { formatFaNumber } from "@/lib/format";
+import { formatFaNumber, normalizePersianText } from "@/lib/format";
 
-export default function SearchView() {
-    const searchParams = useSearchParams();
+type SearchViewProps = {
+    query: string;
+    page: number;
+    pages: number;
+    total: number;
+    products: ProductCardProps[];
+};
+
+export default function SearchView({ query: initialQuery, page, pages, total, products }: SearchViewProps) {
     const router = useRouter();
+    const [query, setQuery] = useState(initialQuery);
+    const [isPending, startTransition] = useTransition();
 
-    const q = searchParams?.get("q") || "";
-    const [loading, setLoading] = useState(false);
-    const [products, setProducts] = useState<ProductSearchItem[]>([]);
-    const [page, setPage] = useState(1);
-    const [pages, setPages] = useState(1);
-    const [total, setTotal] = useState(0);
+    useEffect(() => setQuery(initialQuery), [initialQuery]);
 
-    useEffect(() => {
-        setPage(1);
-    }, [q]);
+    const pushQuery = useCallback((value: string) => {
+        const normalized = normalizePersianText(value).replace(/[ \t]+/g, " ").trim().slice(0, 100);
+        if (normalized === initialQuery) return;
+        const href = normalized ? "/search?q=" + encodeURIComponent(normalized) : "/search";
+        startTransition(() => router.push(href, { scroll: false }));
+    }, [initialQuery, router]);
 
-    useEffect(() => {
-        if (!q.trim()) {
-            setProducts([]);
-            setTotal(0);
-            setPages(1);
-            return;
-        }
-        let cancelled = false;
-        setLoading(true);
-        loadProducts(q, page)
-            .then((result) => {
-                if (cancelled) return;
-                setProducts(result.products);
-                setTotal(result.total);
-                setPages(Math.max(1, Math.ceil(result.total / 20)));
-            })
-            .catch(() => {
-                if (!cancelled) {
-                    toast.error("در دریافت نتایج جست‌وجو خطایی رخ داد.");
-                }
-            })
-            .finally(() => {
-                if (!cancelled) setLoading(false);
-            });
-        return () => {
-            cancelled = true;
-        };
-    }, [q, page]);
-
-    const pushQuery = (value: string) => {
-        const trimmed = value.trim();
-        if (trimmed === q) return;
-        router.push(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : "/search");
-    };
+    const pushPage = useCallback((nextPage: number) => {
+        const params = new URLSearchParams();
+        if (initialQuery) params.set("q", initialQuery);
+        if (nextPage > 1) params.set("page", String(nextPage));
+        const queryString = params.toString();
+        startTransition(() => router.push(queryString ? "/search?" + queryString : "/search", { scroll: false }));
+    }, [initialQuery, router]);
 
     return (
-        <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 }, px: { xs: 1.5, sm: 2.5 } }}>
+        <Container maxWidth="lg" sx={{ py: { xs: 2.5, sm: 3.5, md: 5 }, px: { xs: 1.5, sm: 2.5 } }}>
             <Box
+                component="section"
+                aria-labelledby="search-title"
                 sx={{
-                    p: { xs: 2.5, md: 3.5 },
-                    mb: 3,
+                    p: { xs: 2, sm: 2.75, md: 3.5 },
+                    mb: { xs: 2.5, md: 3.5 },
                     borderRadius: `${TEB_RADII.lg}px`,
                     bgcolor: TEB_COLORS.softSurface,
                     border: `1px solid ${TEB_COLORS.border}`,
                 }}
             >
-                <Typography variant="h3" fontWeight={800} sx={{ mb: 1.5, fontSize: { xs: "20px", md: "26px" } }}>
+                <Typography id="search-title" component="h1" variant="h3" sx={{ mb: 1.5, fontSize: { xs: "21px", sm: "24px", md: "28px" } }}>
                     جست‌وجو در فروشگاه طب احمدی
                 </Typography>
                 <SearchField
-                    defaultValue={q}
-                    placeholder="نام گیاه دارویی، دمنوش، روغن یا عسل مورد نظر را وارد کنید..."
+                    value={query}
+                    onChange={setQuery}
+                    placeholder="نام محصول، گیاه دارویی، دمنوش یا روغن را وارد کنید"
                     debounceMs={400}
                     onDebouncedChange={pushQuery}
                     onSubmit={pushQuery}
                 />
-                {q && !loading && (
-                    <Typography variant="caption" sx={{ display: "block", mt: 1.5, color: TEB_COLORS.textSecondary, fontWeight: 600 }}>
-                        {total > 0
-                            ? `${formatFaNumber(total)} نتیجه برای «${q}» یافت شد`
-                            : `نتیجه‌ای برای «${q}» پیدا نشد`}
+                {initialQuery && (
+                    <Typography component="p" variant="body2" aria-live="polite" sx={{ mt: 1.5, color: TEB_COLORS.textSecondary, fontWeight: 600 }}>
+                        {formatFaNumber(total)} نتیجه برای «{initialQuery}»
                     </Typography>
                 )}
             </Box>
 
-            {loading ? (
-                <LoadingState rows={4} height={96} />
-            ) : products.length > 0 ? (
-                <Stack spacing={4}>
+            {isPending && <LinearProgress aria-label="در حال جست‌وجو" sx={{ mb: 2, borderRadius: 999 }} />}
+
+            {products.length > 0 ? (
+                <Stack spacing={3.5} aria-busy={isPending}>
                     <Grid container spacing={{ xs: 1.5, sm: 2, md: 2.5 }}>
-                        {products.map((item) => (
+                        {products.map((item, index) => (
                             <Grid key={item.id} size={{ xs: 6, sm: 4, md: 3 }}>
                                 <ProductCard
-                                    id={item.id}
-                                    slug={item.slug}
-                                    title={item.title}
-                                    variantSubtitle={item.productTypeName}
-                                    finalPrice={item.minPrice ?? 0}
-                                    inStock={item.inventoryTotal > 0}
-                                    stockCount={item.inventoryTotal}
-                                    imageUrl={item.images?.[0]}
+                                    {...item}
+                                    imageSizes="(max-width: 600px) 46vw, (max-width: 900px) 30vw, 260px"
+                                    priorityImage={index < 4}
                                 />
                             </Grid>
                         ))}
@@ -115,23 +90,41 @@ export default function SearchView() {
 
                     {pages > 1 && (
                         <Stack alignItems="center">
-                            <Pagination page={page} count={pages} onChange={(_, p) => setPage(p)} />
+                            <Pagination
+                                page={page}
+                                count={pages}
+                                onChange={(_, nextPage) => pushPage(nextPage)}
+                                aria-label="صفحه‌های نتایج جست‌وجو"
+                                getItemAriaLabel={(type, itemPage, selected) => {
+                                    if (type === "page") return "صفحه " + formatFaNumber(itemPage ?? 1) + (selected ? "، صفحهٔ جاری" : "");
+                                    if (type === "first") return "رفتن به صفحهٔ نخست";
+                                    if (type === "last") return "رفتن به صفحهٔ پایانی";
+                                    if (type === "next") return "رفتن به صفحهٔ بعد";
+                                    if (type === "previous") return "رفتن به صفحهٔ قبل";
+                                    return "صفحه";
+                                }}
+                                renderItem={(item) => (
+                                    <PaginationItem {...item}>
+                                        {typeof item.page === "number" ? formatFaNumber(item.page) : undefined}
+                                    </PaginationItem>
+                                )}
+                            />
                         </Stack>
                     )}
                 </Stack>
-            ) : q ? (
+            ) : initialQuery ? (
                 <EmptyState
                     icon={<Search size={26} />}
-                    title={`نتیجه‌ای برای «${q}» پیدا نشد`}
-                    description="عبارت دیگری را امتحان کنید یا از دسته‌بندی‌های فروشگاه طب احمدی دیدن کنید."
-                    actionLabel="مشاهده همه محصولات"
+                    title={`نتیجه‌ای برای «${initialQuery}» پیدا نشد`}
+                    description="نام کوتاه‌تر یا املای دیگری را امتحان کنید."
+                    actionLabel="مشاهدهٔ همهٔ محصولات"
                     actionHref="/store"
                 />
             ) : (
                 <EmptyState
                     icon={<Search size={26} />}
-                    title="چه محصول طبیعی نیاز دارید؟"
-                    description="نام دمنوش، گیاه دارویی، روغن گیاهی یا عسل کوهستان را جست‌وجو کنید."
+                    title="محصول موردنظرتان را پیدا کنید"
+                    description="نام محصول، گیاه دارویی، دمنوش یا روغن را جست‌وجو کنید."
                     actionLabel="ورود به فروشگاه"
                     actionHref="/store"
                 />

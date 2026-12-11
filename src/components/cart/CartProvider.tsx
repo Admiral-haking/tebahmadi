@@ -251,6 +251,7 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       return { ...state, transportId: action.transportId };
     }
     case 'SET_ADDRESS': {
+      if (JSON.stringify(state.address) === JSON.stringify(action.address)) return state;
       return { ...state, address: action.address };
     }
     case 'SET_SHIPPING_PAYMENT_METHOD': {

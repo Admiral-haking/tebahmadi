@@ -52,8 +52,40 @@ export function normalizeDigits(input: string): string {
         .replace(/[٠-٩]/g, (ch) => String(ch.charCodeAt(0) - 0x0660));
 }
 
+/** Normalize Persian writing without changing identifiers or product names. */
+export function normalizePersianText(input: string): string {
+    return input
+        .normalize("NFC")
+        .replace(/[يى]/g, "ی")
+        .replace(/ك/g, "ک")
+        .replace(/ـ/g, "")
+        .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "")
+        .replace(/\u00A0/g, " ");
+}
+
+const COMMERCE_UNIT_LABELS: Record<string, string> = {
+    unit: "عدد",
+    piece: "عدد",
+    pieces: "عدد",
+    pair: "جفت",
+    kg: "کیلوگرم",
+    g: "گرم",
+    lb: "پوند",
+    oz: "اونس",
+    l: "لیتر",
+    ml: "میلی‌لیتر",
+};
+
+export function formatCommerceUnit(unit?: string | null): string {
+    if (!unit) return "";
+    const normalized = normalizePersianText(unit).trim();
+    return COMMERCE_UNIT_LABELS[normalized.toLowerCase()] ?? normalized;
+}
+
 export function normalizeIranPhone(input: string): string {
-    const digits = normalizeDigits(input).replace(/\D/g, "");
+    const normalized = normalizeDigits(input).trim();
+    if (!/^[+\d\s().-]+$/.test(normalized)) return "";
+    const digits = normalized.replace(/\D/g, "");
     if (digits.startsWith("98") && digits.length === 12) {
         return `0${digits.slice(2)}`;
     }
@@ -68,5 +100,7 @@ export function isValidIranMobile(input: string): boolean {
 }
 
 export function isValidIranPostalCode(input: string): boolean {
-    return /^\d{10}$/.test(normalizeDigits(input).replace(/\D/g, ""));
+    const normalized = normalizeDigits(input).trim();
+    if (!/^[\d\s-]+$/.test(normalized)) return false;
+    return /^\d{10}$/.test(normalized.replace(/[\s-]/g, ""));
 }

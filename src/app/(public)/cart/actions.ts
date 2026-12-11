@@ -24,6 +24,7 @@ import {
   type PaymentGateway,
 } from '@/payments/paymentService';
 import { getVisiblePaymentGateways } from '@/payments/paymentGatewayControls';
+import { normalizeAndValidateShippingAddress } from '@/orders/validation/shipping-address';
 
 const cartLineSchema = z.object({
   productId: z.string().min(1),
@@ -292,34 +293,6 @@ function normalizeLines(lines: CartStateInput['lines']) {
     .filter(Boolean) as Array<{ productId: string; variantId: string; qty?: number; requestedQty?: number; requestedUnit?: string }>;
 }
 
-function isAddressComplete(address: CartStateInput['address']): address is {
-  fname: string;
-  lname: string;
-  phone: string;
-  state?: string;
-  city?: string;
-  address?: string;
-  postalCode?: string;
-} {
-  if (!address) return false;
-  const { fname, lname, phone } = address;
-  return Boolean(fname && fname.trim() && lname && lname.trim() && phone && phone.trim());
-}
-
-function normalizeAddress(address: CartStateInput['address']) {
-  if (!address) return undefined;
-  const { fname, lname, phone, state, city, address: addr, postalCode } = address;
-  return {
-    fname: fname?.trim() ?? '',
-    lname: lname?.trim() ?? '',
-    phone: phone?.trim() ?? '',
-    state: state?.trim() || undefined,
-    city: city?.trim() || undefined,
-    address: addr?.trim() || undefined,
-    postalCode: postalCode?.trim() || undefined,
-  };
-}
-
 async function getAuthUserId(): Promise<string | null> {
   const token = (await cookies()).get(AUTH_COOKIE_NAME)?.value;
   if (!token) return null;
@@ -471,12 +444,12 @@ export async function priceCartAction(rawState: CartStateInput): Promise<PriceCa
     return { status: 'empty', estimate };
   }
 
-  const addressComplete = isAddressComplete(parsed.address);
-  if (!parsed.transportId || !addressComplete) {
+  const shippingAddress = normalizeAndValidateShippingAddress(parsed.address);
+  if (!parsed.transportId || !shippingAddress.success) {
     return {
       status: 'incomplete',
       estimate,
-      message: 'برای محاسبه هزینه ارسال، روش ارسال و آدرس را تکمیل کنید.',
+      message: !shippingAddress.success ? shippingAddress.error : 'روش ارسال را انتخاب کنید.',
     };
   }
 
@@ -486,7 +459,7 @@ export async function priceCartAction(rawState: CartStateInput): Promise<PriceCa
     userId: userId ?? undefined,
     lines: normalizedLines,
     transportId: parsed.transportId,
-    address: normalizeAddress(parsed.address)!,
+    address: shippingAddress.data,
     offerCode: parsed.offerCode?.trim() ? parsed.offerCode.trim().toUpperCase() : undefined,
     shippingPaymentMethod: parsed.shippingPaymentMethod,
     attribution: parsed.attribution,
@@ -584,9 +557,8 @@ export async function checkoutAndPayAction(
     return { ok: false, error: 'لطفاً روش ارسال را انتخاب کنید.' };
   }
 
-  if (!isAddressComplete(parsed.address)) {
-    return { ok: false, error: 'لطفاً اطلاعات آدرس را تکمیل کنید.' };
-  }
+  const shippingAddress = normalizeAndValidateShippingAddress(parsed.address);
+  if (!shippingAddress.success) return { ok: false, error: shippingAddress.error };
 
   const preflight = await preflightCheckoutInventoryAction(parsed);
   if (!preflight.ok) return { ok: false, error: preflight.error };
@@ -594,7 +566,7 @@ export async function checkoutAndPayAction(
   let userId: string;
   try {
     await connectMongoose();
-    userId = (await resolveCheckoutUser(parsed.address)).userId;
+    userId = (await resolveCheckoutUser(shippingAddress.data)).userId;
   } catch (error) {
     return {
       ok: false,
@@ -606,7 +578,7 @@ export async function checkoutAndPayAction(
     userId,
     lines: normalizedLines,
     transportId: parsed.transportId,
-    address: normalizeAddress(parsed.address)!,
+    address: shippingAddress.data,
     offerCode: parsed.offerCode?.trim() ? parsed.offerCode.trim().toUpperCase() : undefined,
     shippingPaymentMethod: parsed.shippingPaymentMethod,
     checkoutAttemptKey: checkoutAttemptKey?.trim() || undefined,

@@ -10,6 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
     defaults: {
       title: "سفارش‌های من",
       description: "سفارش‌های خود را دنبال کنید، وضعیت ارسال را ببینید و رسید پرداخت را مرور کنید.",
+      noindex: true,
     },
   });
   return metadata;

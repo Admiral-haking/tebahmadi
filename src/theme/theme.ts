@@ -92,6 +92,7 @@ const useCreateTheme = (defaultColorScheme: SupportedColorScheme = "light") =>
                     html: {
                         overflowX: "clip",
                         backgroundColor: TEB_COLORS.background,
+                        WebkitTextSizeAdjust: "100%",
                     },
                     body: {
                         WebkitFontSmoothing: "antialiased",
@@ -101,6 +102,7 @@ const useCreateTheme = (defaultColorScheme: SupportedColorScheme = "light") =>
                         backgroundColor: TEB_COLORS.background,
                         color: TEB_COLORS.textPrimary,
                         overflowX: "clip",
+                        minWidth: 320,
                         fontFeatureSettings: '"tnum" on',
                     },
                     a: {
@@ -157,7 +159,7 @@ const useCreateTheme = (defaultColorScheme: SupportedColorScheme = "light") =>
                         transition: "background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease",
                     },
                     sizeSmall: {
-                        minHeight: 38,
+                        minHeight: 42,
                         paddingInline: 14,
                         fontSize: `${TEB_FONT_SIZES.xs}px`,
                     },
@@ -206,8 +208,13 @@ const useCreateTheme = (defaultColorScheme: SupportedColorScheme = "light") =>
             MuiOutlinedInput: {
                 styleOverrides: {
                     root: {
+                        minHeight: 48,
                         borderRadius: TEB_RADII.md,
                         backgroundColor: TEB_COLORS.surface,
+                        "&.MuiInputBase-multiline": {
+                            minHeight: 112,
+                            alignItems: "flex-start",
+                        },
                         "& .MuiOutlinedInput-notchedOutline": {
                             borderColor: TEB_COLORS.border,
                         },
@@ -218,6 +225,58 @@ const useCreateTheme = (defaultColorScheme: SupportedColorScheme = "light") =>
                             borderColor: TEB_COLORS.primary,
                             borderWidth: "1.5px",
                         },
+                    },
+                    input: {
+                        fontSize: 16,
+                        lineHeight: 1.5,
+                        "&::placeholder": {
+                            opacity: 0.8,
+                        },
+                    },
+                },
+            },
+            MuiInputBase: {
+                styleOverrides: {
+                    root: {
+                        fontSize: 16,
+                        lineHeight: 1.5,
+                    },
+                },
+            },
+            MuiInputLabel: {
+                styleOverrides: {
+                    root: {
+                        fontSize: 14,
+                        lineHeight: 1.5,
+                    },
+                },
+            },
+            MuiFormHelperText: {
+                styleOverrides: {
+                    root: {
+                        marginInline: 2,
+                        fontSize: 13,
+                        lineHeight: 1.5,
+                    },
+                },
+            },
+            MuiIconButton: {
+                styleOverrides: {
+                    root: {
+                        minWidth: 44,
+                        minHeight: 44,
+                    },
+                    sizeSmall: {
+                        minWidth: 40,
+                        minHeight: 40,
+                    },
+                },
+            },
+            MuiPaginationItem: {
+                styleOverrides: {
+                    root: {
+                        minWidth: 40,
+                        minHeight: 40,
                     },
                 },
             },

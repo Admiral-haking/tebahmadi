@@ -13,13 +13,14 @@ import ChunkLoadRecovery from "@/components/chunk-load-recovery-client";
 import { BRAND } from "@/config/brand";
 import { criticalLayoutCss } from "@/layout/critical-layout-css";
 import { isMongoConfigured } from "@/lib/preview-fallback";
+import { normalizePersianText } from "@/lib/format";
 
 const ProgressBar = dynamic(() => import("@/components/progress"))
 
 export async function generateMetadata(): Promise<Metadata> {
   const info = await loadSiteInfo();
-  const title = info?.appName && info.appName !== BRAND.name ? info.appName : BRAND.title;
-  const description = info?.description ?? BRAND.description;
+  const title = normalizePersianText(info?.appName && info.appName !== BRAND.name ? info.appName : BRAND.title).trim();
+  const description = normalizePersianText(info?.description ?? BRAND.description).trim();
   const base = resolveSiteBaseUrl();
   const logoId = info?.logo?.thumbId ?? info?.logo?.mobileId ?? info?.logo?.originalId;
   const logoUrl = logoId ? buildMediaUrl(String(logoId), base ?? undefined) : undefined;
@@ -83,8 +84,8 @@ export default async function RootLayout({
   const info = await loadSiteInfo();
   const baseUrl = ((await resolveSiteBaseUrl())?.toString() || "https://tebahmadi.ir").replace(/\/+$/, '');
 
-  const appName = info?.appName ?? BRAND.name;
-  const description = info?.description ?? BRAND.description;
+  const appName = normalizePersianText(info?.appName ?? BRAND.name).trim();
+  const description = normalizePersianText(info?.description ?? BRAND.description).trim();
   const configuredPhones = info?.phones?.map((phone) => phone.number?.trim()).filter(Boolean) ?? [];
   const publisherTelephone = configuredPhones.length === 1 ? configuredPhones[0] : configuredPhones;
 

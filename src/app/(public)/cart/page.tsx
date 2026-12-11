@@ -7,7 +7,7 @@ import { generatePageMetadata } from "@/seo/services/metadataGenerator";
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
-    const { metadata } = await generatePageMetadata({ slug: "/cart" });
+    const { metadata } = await generatePageMetadata({ slug: "/cart", defaults: { noindex: true } });
     return metadata;
 }
 

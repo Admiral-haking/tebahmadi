@@ -5,6 +5,7 @@ import { loadSiteInfo } from '@/lib/cache';
 import { resolveSeoForRoute, type Seo } from './metaResolve';
 import { buildMediaUrl, resolveSiteBaseUrl, toAbsoluteUrl } from '@/seo/utils/url';
 import { BRAND } from '@/config/brand';
+import { normalizePersianText } from '@/lib/format';
 
 type MediaLike = {
   id?: Types.ObjectId | string | null;
@@ -66,7 +67,7 @@ function normalizeOtherMeta(other?: Record<string, string | undefined | null>) {
     ([key, value]) => Boolean(key) && typeof value === 'string' && value.trim().length > 0,
   ) as Array<[string, string]>;
   if (!entries.length) return undefined;
-  return Object.fromEntries(entries);
+  return Object.fromEntries(entries.map(([key, value]) => [key, normalizePersianText(value).trim()]));
 }
 
 export async function generatePageMetadata({
@@ -86,9 +87,9 @@ export async function generatePageMetadata({
   const baseUrl = resolveSiteBaseUrl();
   const [siteInfo, resolvedSeo] = await Promise.all([siteInfoPromise, seoPromise]);
 
-  const rawTitle = coalesce(resolvedSeo.title, defaults?.title) ?? BRAND.title;
+  const rawTitle = normalizePersianText(coalesce(resolvedSeo.title, defaults?.title) ?? BRAND.title).trim();
   const title = rawTitle.includes(BRAND.name) ? rawTitle : `${rawTitle} | ${BRAND.name}`;
-  const description = coalesce(resolvedSeo.description, defaults?.description) ?? BRAND.description;
+  const description = normalizePersianText(coalesce(resolvedSeo.description, defaults?.description) ?? BRAND.description).trim();
   // Every route gets its own canonical by default. Without this fallback,
   // child pages inherit the root layout canonical and look like duplicates of
   // the homepage to search engines.
@@ -96,7 +97,7 @@ export async function generatePageMetadata({
     coalesce(resolvedSeo.canonical, defaults?.canonical, slug),
     baseUrl,
   );
-  const noindex = coalesce(resolvedSeo.noindex, defaults?.noindex);
+  const noindex = defaults?.noindex === true ? true : coalesce(resolvedSeo.noindex, defaults?.noindex);
 
   const resolvedImageId = coalesce(toStringId(resolvedSeo.ogImageId), toStringId(defaults?.image?.id));
   const resolvedImageUrl = coalesce(

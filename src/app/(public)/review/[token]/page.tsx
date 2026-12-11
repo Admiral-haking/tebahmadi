@@ -12,6 +12,7 @@ export function generateMetadata(): Metadata {
     return {
         title: "ثبت نظر خرید",
         description: "امتیاز و تجربه خود را از خریدتان ثبت کنید.",
+        robots: { index: false, follow: false },
     };
 }
 

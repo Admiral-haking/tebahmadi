@@ -15,6 +15,7 @@ import {
 import { BookmarkPlus, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import { TEB_COLORS, TEB_RADII } from '@/theme/tokens';
 import { roundInventoryQuantity } from '@/lib/inventory-state';
+import { formatCommerceUnit } from '@/lib/format';
 import OptimizedImage from '@/components/image';
 import { useCart, type CartLine } from './useCart';
 import type { CartAvailabilityRow } from './cart-availability';
@@ -103,7 +104,7 @@ export default function CartLineItem({ line, mode = 'cart', availability }: Cart
     }
     const unitLabel =
       line.priceModel === 'per_unit' && (line.requestedUnit ?? line.unitOfMeasure)
-        ? ` ${line.requestedUnit ?? line.unitOfMeasure}`
+        ? ` ${formatCommerceUnit(line.requestedUnit ?? line.unitOfMeasure)}`
         : '';
     if (min && max) {
       return `حداقل ${formatQuantity(min)} و حداکثر ${formatQuantity(max)} در هر سفارش${unitLabel}`;
@@ -177,7 +178,7 @@ export default function CartLineItem({ line, mode = 'cart', availability }: Cart
 
   const qtyDisplay = line.priceModel === 'per_unit' ? line.requestedQty ?? 0 : line.qty ?? 1;
   const qtyStep = line.priceModel === 'per_unit' ? 0.001 : 1;
-  const unitLabel = line.priceModel === 'per_unit' ? (line.requestedUnit ?? line.unitOfMeasure ?? '') : '';
+  const unitLabel = line.priceModel === 'per_unit' ? formatCommerceUnit(line.requestedUnit ?? line.unitOfMeasure) : '';
   const canDecrease =
     line.priceModel === 'per_unit'
       ? qtyDisplay > (min ?? 0)
@@ -185,7 +186,7 @@ export default function CartLineItem({ line, mode = 'cart', availability }: Cart
   const canIncrease = max === undefined || qtyDisplay < max;
   const stockNotice = (() => {
     if (mode !== 'cart' || !availability) return null;
-    const unit = line.priceModel === 'per_unit' ? (line.requestedUnit ?? line.unitOfMeasure ?? '') : 'عدد';
+    const unit = line.priceModel === 'per_unit' ? formatCommerceUnit(line.requestedUnit ?? line.unitOfMeasure) : 'عدد';
     if (!availability.sellable || availability.available <= 0) {
       return { color: TEB_COLORS.error, text: 'این کالا در حال حاضر موجود نیست.' };
     }

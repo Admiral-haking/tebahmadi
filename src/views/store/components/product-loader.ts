@@ -9,6 +9,7 @@ import type { ProductCardProps } from "@/components/product";
 import { Types, type PipelineStage } from "mongoose";
 import type { RawSearchParams } from "./search-params";
 import { isMongoConfigured, queryPreviewStoreProducts } from "@/lib/preview-fallback";
+import { normalizePersianText } from "@/lib/format";
 
 const STORE_PAGE_SIZE = 24;
 
@@ -107,7 +108,8 @@ function buildQuery(
     query.categories = { $in: categoryIds };
   }
 
-  const searchTerm = singleValue(searchParams.q)?.trim();
+  const rawSearchTerm = singleValue(searchParams.q)?.trim();
+  const searchTerm = rawSearchTerm ? normalizePersianText(rawSearchTerm).replace(/[ \t]+/g, " ").trim() : undefined;
   if (searchTerm) {
     query.$text = { $search: searchTerm };
   }
@@ -323,9 +325,9 @@ export async function formatFinalProduct(
   const attrs = toPlainAttrs(product.attrs);
   const sizesRaw = attrs.size;
   const sizes: string[] = Array.isArray(sizesRaw)
-    ? sizesRaw.map((item) => `${item}`).filter((item) => item.length > 0)
+    ? sizesRaw.map((item) => normalizePersianText(`${item}`).trim()).filter((item) => item.length > 0)
     : typeof sizesRaw === "string"
-      ? [sizesRaw]
+      ? [normalizePersianText(sizesRaw).trim()]
       : [];
 
   const colorEntries = variants
@@ -354,7 +356,7 @@ export async function formatFinalProduct(
   return {
     id: product._id.toString(),
     slug: product.slug,
-    title: product.title,
+    title: normalizePersianText(product.title).trim(),
     finalPrice: selectedFinalPrice,
     originalPrice:
       selectedBasePrice && selectedFinalPrice < selectedBasePrice
@@ -407,14 +409,16 @@ export async function loadStoreProducts(
   const { activeCategoryId, productTypeIds } = context;
   let categoryIds: Types.ObjectId[] | undefined;
   let invalidCategory = false;
-  if (Types.ObjectId.isValid(activeCategoryId)) {
-    try {
-      categoryIds = await subtreeIds(activeCategoryId);
-    } catch {
+  if (activeCategoryId.trim()) {
+    if (Types.ObjectId.isValid(activeCategoryId)) {
+      try {
+        categoryIds = await subtreeIds(activeCategoryId);
+      } catch {
+        invalidCategory = true;
+      }
+    } else {
       invalidCategory = true;
     }
-  } else {
-    invalidCategory = true;
   }
 
   const productTypeObjectIds = Array.isArray(productTypeIds)

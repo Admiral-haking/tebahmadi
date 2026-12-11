@@ -38,6 +38,8 @@ import { logCartRecommendationEvents } from "./cart-suggestions.api";
 import CartUpsellCard, { type CartUpsellProduct } from "./CartUpsellCard";
 import { useAuth, useLoginDialog } from "@/auth";
 import { requiresCartLogin } from "@/features/cart/cart-auth";
+import { normalizeAndValidateShippingAddress } from "@/orders/validation/shipping-address";
+import { isCityInProvince } from "@/utils/location";
 
 export type UpsellProduct = CartUpsellProduct & {
   algo?: "copurchase" | "category" | "curated" | "explicit_bundle";
@@ -346,16 +348,28 @@ export default function CartPageContent() {
   const steps = ["سبد خرید", "آدرس و ارسال", "پرداخت"];
   const [activeStep, setActiveStep] = React.useState(0);
   const [stepMessage, setStepMessage] = React.useState<string | null>(null);
+  const [addressValidationAttempt, setAddressValidationAttempt] = React.useState(0);
+  const checkoutStepRestoredRef = React.useRef(false);
 
-  const hasAddressForCheckout = Boolean(
-    state.address?.fname?.trim() &&
-    state.address?.lname?.trim() &&
-    state.address?.phone?.trim(),
+  const addressValidation = React.useMemo(
+    () => normalizeAndValidateShippingAddress(state.address),
+    [state.address],
   );
+  const addressValidationMessage = !addressValidation.success
+    ? addressValidation.error
+    : !isCityInProvince(addressValidation.data.city, addressValidation.data.state)
+      ? "شهر انتخاب‌شده با استان هم‌خوانی ندارد. شهر را دوباره انتخاب کنید."
+      : null;
+  const hasAddressForCheckout = addressValidationMessage === null;
 
   const addressSummary = React.useMemo(
     () =>
-      [state.address?.state, state.address?.city, state.address?.address]
+      [
+        state.address?.state,
+        state.address?.city,
+        state.address?.address,
+        state.address?.postalCode ? `کد پستی ${state.address.postalCode}` : "",
+      ]
         .filter((value): value is string => Boolean(value?.trim()))
         .join("، "),
     [state.address],
@@ -367,13 +381,15 @@ export default function CartPageContent() {
     : "روش ارسال انتخاب نشده است.";
 
   React.useEffect(() => {
+    if (checkoutStepRestoredRef.current || lines.length === 0) return;
+    checkoutStepRestoredRef.current = true;
     const storedStep = Number(window.sessionStorage.getItem(CHECKOUT_STEP_STORAGE_KEY));
     if (storedStep >= 2 && lines.length > 0 && hasAddressForCheckout && state.transportId) {
       setActiveStep(2);
     } else if (storedStep >= 1 && lines.length > 0) {
       setActiveStep(1);
     }
-  }, []);
+  }, [hasAddressForCheckout, lines.length, state.transportId]);
 
   React.useEffect(() => {
     if (!lines.length) {
@@ -390,7 +406,8 @@ export default function CartPageContent() {
       return;
     }
     if (activeStep === 1 && !hasAddressForCheckout) {
-      setStepMessage("لطفاً نام، نام خانوادگی و شماره تماس گیرنده را کامل کنید.");
+      setAddressValidationAttempt((attempt) => attempt + 1);
+      setStepMessage(addressValidationMessage ?? "اطلاعات گیرنده و نشانی را کامل کنید.");
       return;
     }
     if (activeStep === 1 && !state.transportId) {
@@ -676,10 +693,10 @@ export default function CartPageContent() {
                       اطلاعات گیرنده و آدرس تحویل
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      تکمیل نام، نام خانوادگی، شماره تماس و انتخاب استان و شهر برای محاسبه ارسال الزامی است.
+                      نام، نام خانوادگی، شماره تماس، استان، شهر، نشانی کامل و کد پستی ۱۰ رقمی را وارد کنید.
                     </Typography>
                   </Stack>
-                  <AddressForm />
+                  <AddressForm validationAttempt={addressValidationAttempt} />
                   <Divider sx={{ borderColor: TEB_COLORS.border }} />
                   <CarrierSelect />
                 </Stack>

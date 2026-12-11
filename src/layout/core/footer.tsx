@@ -10,6 +10,7 @@ import { BRAND } from "@/config/brand";
 import { loadSiteInfo } from "@/lib/cache";
 import Socials from "../components/socials";
 import ZibalTrustBadge from "./zibal-trust-badge";
+import { normalizePersianText } from "@/lib/format";
 
 const quickLinks = [
   { href: "/store", label: "فروشگاه" },
@@ -27,11 +28,11 @@ const contentLinks = [
 
 export default async function Footer() {
   const siteInfo = await loadSiteInfo();
-  const appName = siteInfo?.appName ?? BRAND.name;
+  const appName = normalizePersianText(siteInfo?.appName ?? BRAND.name).trim();
   const phones = siteInfo?.phones?.filter((phone) => phone.number?.trim()) ?? [];
   const addresses = siteInfo?.addresses ?? [];
   const socials = siteInfo?.socials ?? [];
-  const bio = siteInfo?.bio ?? siteInfo?.description ?? BRAND.bio;
+  const bio = normalizePersianText(siteInfo?.bio ?? siteInfo?.description ?? BRAND.bio).trim();
   const customData = siteInfo?.customData ?? {};
   const enamadCode = typeof customData.enamad === "string" ? customData.enamad.trim() : "";
   const enamadLink = typeof customData.enamadLink === "string" ? customData.enamadLink.trim() : "";

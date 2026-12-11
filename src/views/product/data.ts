@@ -9,6 +9,7 @@ import { effectiveUnitPrice } from "@/catalog/services/productService";
 import { Types } from "mongoose";
 import { ProductReviewModel } from "@/reviews/models/ProductReview";
 import { getPreviewProductDetail } from "@/lib/preview-fallback";
+import { normalizePersianText } from "@/lib/format";
 
 const ALLOWED_UNITS = ['unit', 'pair', 'kg', 'g', 'lb', 'oz', 'l', 'ml'] as const;
 export type Unit = typeof ALLOWED_UNITS[number];
@@ -143,22 +144,92 @@ const PRODUCT_FACT_LABELS: Record<string, string> = {
     expiry: 'مدت ماندگاری',
 };
 
+const VARIANT_ATTRIBUTE_LABELS: Record<string, string> = {
+    color: "رنگ",
+    size: "اندازه",
+    volume: "حجم",
+    weight: "وزن",
+    capacity: "گنجایش",
+    packaging: "نوع بسته‌بندی",
+    package: "بسته‌بندی",
+    count: "تعداد در بسته",
+    quantity: "تعداد",
+    unit: "واحد",
+    unit_of_measure: "واحد اندازه‌گیری",
+    model: "مدل",
+    type: "نوع",
+    scent: "رایحه",
+    flavor: "طعم",
+    skin_type: "نوع پوست",
+    hair_type: "نوع مو",
+    gender: "گروه مصرف",
+};
+
+const KNOWN_ATTRIBUTE_VALUES: Record<string, string> = {
+    true: "بله",
+    false: "خیر",
+    yes: "بله",
+    no: "خیر",
+    available: "موجود",
+    unavailable: "ناموجود",
+    in_stock: "موجود",
+    out_of_stock: "ناموجود",
+    black: "مشکی",
+    white: "سفید",
+    red: "قرمز",
+    green: "سبز",
+    blue: "آبی",
+    yellow: "زرد",
+    brown: "قهوه‌ای",
+    orange: "نارنجی",
+    purple: "بنفش",
+    pink: "صورتی",
+    gray: "خاکستری",
+    grey: "خاکستری",
+    gold: "طلایی",
+    silver: "نقره‌ای",
+    unit: "عدد",
+    piece: "عدد",
+    pieces: "عدد",
+    pair: "جفت",
+    kg: "کیلوگرم",
+    g: "گرم",
+    lb: "پوند",
+    oz: "اونس",
+    l: "لیتر",
+    ml: "میلی‌لیتر",
+};
+
+function attributeKeyLabel(key: string): string {
+    return key.replace(/([a-z])([A-Z])/g, "$1_$2").replace(/[\s-]+/g, "_").toLowerCase();
+}
+
+function resolveAttributeLabel(key: string, label?: string | null): string {
+    const normalizedLabel = normalizePersianText(label ?? "").trim();
+    if (/[\u0600-\u06FF]/.test(normalizedLabel)) return normalizedLabel;
+    return VARIANT_ATTRIBUTE_LABELS[attributeKeyLabel(key)] ?? "مشخصات محصول";
+}
+
 function formatAttributeValue(value: unknown): string | undefined {
     if (value === null || value === undefined) return undefined;
     if (typeof value === "object") {
         if (Array.isArray(value)) {
-            return value.map((item) => `${item}`).join("، ");
+            return value
+                .map((item) => formatAttributeValue(item))
+                .filter((item): item is string => Boolean(item))
+                .join("، ") || undefined;
         }
-        const maybeColor = value as { name?: string; key?: string };
-        if (maybeColor?.name) {
-            return maybeColor.name;
+        const record = value as Record<string, unknown>;
+        for (const candidate of [record.rtlName, record.label, record.name, record.value, record.key]) {
+            const formatted = formatAttributeValue(candidate);
+            if (formatted) return formatted;
         }
-        if (maybeColor?.key) {
-            return maybeColor.key;
-        }
-        return JSON.stringify(value);
+        return undefined;
     }
-    return `${value}`;
+    if (typeof value === "boolean") return value ? "بله" : "خیر";
+    const normalized = normalizePersianText(String(value)).trim();
+    if (!normalized) return undefined;
+    return KNOWN_ATTRIBUTE_VALUES[normalized.toLowerCase()] ?? normalized;
 }
 
 function collectColorSwatches(...sources: unknown[]): string[] {
@@ -222,7 +293,7 @@ function buildAttributeEntries(
         .map(({ key, value }) => {
             const formatted = formatAttributeValue(value);
             if (!formatted) return undefined;
-            const label = labelMap.get(key) ?? key;
+            const label = resolveAttributeLabel(key, labelMap.get(key));
             return { label, value: formatted };
         })
         .filter((entry): entry is { label: string; value: string } => entry !== undefined);
@@ -496,7 +567,7 @@ export async function loadProductDetail(slug: string): Promise<ProductDetailData
             const options = Array.from(attributeOptionMaps.get(attr.key)?.values() ?? []);
             return {
                 key: attr.key,
-                label: attr.label ?? attr.key,
+                label: resolveAttributeLabel(attr.key, attr.label),
                 kind: attr.kind,
                 isColor: attr.kind === 'color',
                 options,
@@ -547,8 +618,8 @@ export async function loadProductDetail(slug: string): Promise<ProductDetailData
         return {
             id: toStringId(product._id) ?? "",
             slug: product.slug ?? slug,
-            title: product.title ?? "بدون عنوان",
-            description: product.description ?? undefined,
+            title: normalizePersianText(product.title ?? "بدون عنوان").trim(),
+            description: product.description ? normalizePersianText(product.description) : undefined,
             seoTitle: typeof product.seoTitle === "string" ? product.seoTitle : undefined,
             seoDescription: typeof product.seoDescription === "string" ? product.seoDescription : undefined,
             brand: product.brand ?? undefined,
@@ -559,8 +630,8 @@ export async function loadProductDetail(slug: string): Promise<ProductDetailData
             variants,
             activeVariantCount: variants.length,
             hasInventory,
-            colorAttributeLabel: colorAttribute?.label,
-            sizeAttributeLabel: sizeAttribute?.label ?? sizeAttribute?.key,
+            colorAttributeLabel: colorAttribute ? resolveAttributeLabel(colorAttribute.key, colorAttribute.label) : undefined,
+            sizeAttributeLabel: sizeAttribute ? resolveAttributeLabel(sizeAttribute.key, sizeAttribute.label) : undefined,
             variantAttributes,
             reviews,
             reviewStats: {

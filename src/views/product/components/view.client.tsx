@@ -33,6 +33,7 @@ import type {
     VariantAttributeDefinition,
 } from "../data";
 import Link from "next/link";
+import { formatCommerceUnit } from "@/lib/format";
 
 
 const FALLBACK_IMAGE = "/product-placeholder.svg";
@@ -297,7 +298,9 @@ export default function ProductDetailClient({
         if (!minOrder && !maxOrder) {
             return undefined;
         }
-        const unitLabel = isPerUnit && effectiveVariant?.unitOfMeasure ? ` ${effectiveVariant.unitOfMeasure}` : "";
+        const unitLabel = isPerUnit && effectiveVariant?.unitOfMeasure
+            ? ` ${formatCommerceUnit(effectiveVariant.unitOfMeasure)}`
+            : "";
         if (minOrder && maxOrder) {
             return `حداقل ${formatQuantity(minOrder)} و حداکثر ${formatQuantity(maxOrder)} در هر سفارش${unitLabel}`;
         }
@@ -534,7 +537,7 @@ export default function ProductDetailClient({
         const qtyLabel = selectedVariant.priceModel === "per_unit" ? "مقدار" : "تعداد";
         const unitSuffix =
             selectedVariant.priceModel === "per_unit" && selectedVariant.unitOfMeasure
-                ? ` ${selectedVariant.unitOfMeasure}`
+                ? ` ${formatCommerceUnit(selectedVariant.unitOfMeasure)}`
                 : "";
 
         if (selectedVariant.priceModel === "per_unit") {
@@ -1220,7 +1223,7 @@ export default function ProductDetailClient({
                                     </Typography>
                                     {isPerUnit && effectiveVariant?.unitOfMeasure ? (
                                         <Typography variant="caption" color="text.secondary">
-                                            / هر {effectiveVariant.unitOfMeasure}
+                                            / هر {formatCommerceUnit(effectiveVariant.unitOfMeasure)}
                                         </Typography>
                                     ) : null}
                                 </Stack>

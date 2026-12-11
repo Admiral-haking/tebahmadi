@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import ProductView from "@/views/product";
 import { generatePageMetadata } from "@/seo/services/metadataGenerator";
 import type { ProductDetailData } from "@/views/product/data";
-import { loadProductDetail } from "@/views/product/data";
+import { getProductDetail } from "@/views/product/cached-data";
 
 type ProductPageProps = {
     params: Promise<{ slug: string }>;
@@ -81,7 +81,7 @@ export async function generateMetadata({ params }: Pick<ProductPageProps, "param
         notFound();
     }
 
-    const product = await loadProductDetail(slug);
+    const product = await getProductDetail(slug);
     if (!product) {
         notFound();
     }

@@ -178,7 +178,7 @@ export function ProductCard({
                     title={title}
                     sx={{
                         color: TEB_COLORS.textPrimary,
-                        fontSize: { xs: "13px", sm: "14px" },
+                        fontSize: { xs: "14px", sm: "15px" },
                         fontWeight: 700,
                         lineHeight: 1.6,
                         display: "-webkit-box",
@@ -199,7 +199,7 @@ export function ProductCard({
                     noWrap
                     sx={{
                         color: TEB_COLORS.textSecondary,
-                        fontSize: "12px",
+                        fontSize: "13px",
                         lineHeight: 1.4,
                     }}
                 >
@@ -222,7 +222,7 @@ export function ProductCard({
                 <Typography
                     variant="caption"
                     sx={{
-                        fontSize: "11.5px",
+                        fontSize: "12.5px",
                         fontWeight: 600,
                         color: !inStock
                             ? TEB_COLORS.textSecondary
@@ -252,7 +252,7 @@ export function ProductCard({
                         alignItems: "center",
                         justifyContent: "center",
                         gap: 0.75,
-                        fontSize: { xs: "12.5px", sm: "13px" },
+                        fontSize: { xs: "13px", sm: "14px" },
                         fontWeight: 700,
                         textDecoration: "none",
                         userSelect: "none",

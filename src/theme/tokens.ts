@@ -26,7 +26,7 @@ export const TEB_RADII = {
 } as const;
 
 export const TEB_FONT_SIZES = {
-    xs: 12,
+    xs: 13,
     sm: 14,
     base: 16,
     lg: 18,

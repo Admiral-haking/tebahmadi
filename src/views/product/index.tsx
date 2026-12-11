@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import ProductDetailView from "./components/view";
 import SimilarProducts from "./components/similar";
 import type { ProductDetailData } from "./data";
-import { loadProductDetail } from "./data";
+import { getProductDetail } from "./cached-data";
 import { resolveSiteBaseUrl, toAbsoluteUrl } from "@/seo/utils/url";
 
 const PRICE_CURRENCY = "IRR";
@@ -62,7 +62,8 @@ function buildOfferEntries(product: ProductDetailData, productUrl: string): Offe
             return;
         }
         const normalizedPrice = Math.max(0, priceValue);
-        const priceString = formatPriceValue(normalizedPrice);
+        // The catalog stores toman; schema.org IRR prices must be expressed in rial.
+        const priceString = formatPriceValue(Math.round(normalizedPrice * 10));
         const inventoryQuantity = Number(variant.inventoryQuantity);
         const inStock = Number.isFinite(inventoryQuantity) ? inventoryQuantity > 0 : false;
 
@@ -108,9 +109,9 @@ function createOffersSchema(entries: OfferEntry[]): unknown {
         return entries[0].offer;
     }
 
-    const prices = entries.map((entry) => entry.price);
-    const lowPrice = Math.min(...prices);
-    const highPrice = Math.max(...prices);
+    const pricesInRial = entries.map((entry) => Math.round(entry.price * 10));
+    const lowPrice = Math.min(...pricesInRial);
+    const highPrice = Math.max(...pricesInRial);
     const hasStock = entries.some((entry) => entry.inStock);
 
     return {
@@ -131,7 +132,7 @@ export default async function ProductView({
     slug: string;
     searchParams?: Record<string, string | string[] | undefined>;
 }) {
-    const product = await loadProductDetail(slug);
+    const product = await getProductDetail(slug);
     if (!product) {
         notFound();
     }

@@ -399,7 +399,7 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const { metadata } = await generatePageMetadata({ slug: "/payments/verify" });
+  const { metadata } = await generatePageMetadata({ slug: "/payments/verify", defaults: { noindex: true } });
   return metadata;
 }
 

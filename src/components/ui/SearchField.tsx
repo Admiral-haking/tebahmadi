@@ -64,7 +64,7 @@ export function SearchField({
         onSubmit?.(internalValue.trim());
     };
 
-    const minHeight = size === "sm" ? 42 : 48;
+    const minHeight = size === "sm" ? 44 : 48;
 
     return (
         <Box
@@ -94,8 +94,8 @@ export function SearchField({
                 size="small"
                 aria-label="اجرای جست‌وجو"
                 sx={{
-                    width: 36,
-                    height: 36,
+                    width: 44,
+                    height: 44,
                     color: TEB_COLORS.primary,
                 }}
             >
@@ -110,7 +110,7 @@ export function SearchField({
                 sx={{
                     flex: 1,
                     px: 1,
-                    fontSize: size === "sm" ? "13px" : "14px",
+                    fontSize: size === "sm" ? "15px" : "16px",
                     color: TEB_COLORS.textPrimary,
                     "& input::placeholder": {
                         color: TEB_COLORS.textSecondary,
@@ -125,8 +125,8 @@ export function SearchField({
                     onClick={handleClear}
                     aria-label="پاک کردن جست‌وجو"
                     sx={{
-                        width: 32,
-                        height: 32,
+                        width: 44,
+                        height: 44,
                         color: TEB_COLORS.textSecondary,
                     }}
                 >

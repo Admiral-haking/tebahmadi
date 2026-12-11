@@ -6,6 +6,7 @@ import Footer from "./core/footer";
 import { AppShell } from "@/components/ui/AppShell";
 import { loadSiteInfo } from "@/lib/cache";
 import { BRAND } from "@/config/brand";
+import { normalizePersianText } from "@/lib/format";
 
 export default async function Layout({ children }: ChildrenProps) {
     const siteInfo = await loadSiteInfo();
@@ -13,7 +14,7 @@ export default async function Layout({ children }: ChildrenProps) {
     return (
         <AppShell
             desktopHeader={<HeaderDesktop />}
-            mobileHeader={<HeaderMobile title={siteInfo?.appName || BRAND.name} />}
+            mobileHeader={<HeaderMobile title={normalizePersianText(siteInfo?.appName || BRAND.name).trim()} />}
             footer={<Footer />}
         >
             {children}
