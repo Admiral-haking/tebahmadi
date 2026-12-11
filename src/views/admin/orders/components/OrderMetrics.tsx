@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, CardContent, Grid, LinearProgress, Stack, Typography } from '@mui/material';
+import { Box, Card, CardContent, LinearProgress, Stack, Typography } from '@mui/material';
 import PaidRoundedIcon from '@mui/icons-material/PaidRounded';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 
@@ -19,38 +19,52 @@ interface OrderMetricsProps {
 
 export default function OrderMetrics({ totalCount, metrics }: OrderMetricsProps) {
   return (
-    <Grid container spacing={2}>
-
-
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: {
+          xs: 'minmax(0, 1fr)',
+          sm: 'repeat(2, minmax(0, 1fr))',
+          lg: 'repeat(5, minmax(0, 1fr))',
+        },
+        gap: { xs: 1, sm: 1.25 },
+      }}
+    >
       {metrics.map((metric) => {
         const { bg, color, border } = STATUS_COLORS[metric.status];
         const share = totalCount > 0 ? Math.round((metric.count / totalCount) * 100) : 0;
         return (
-          <Grid key={metric.status} size={{ xs: 12, sm: 6, md: 4 }}>
+          <Box key={metric.status} sx={{ minWidth: 0 }}>
             <Card
               variant="outlined"
               sx={{
                 height: '100%',
                 borderColor: border,
                 bgcolor: bg,
+                borderRadius: 2,
               }}
             >
-              <CardContent>
-                <Stack spacing={1.5}>
-                  <Typography variant="subtitle1" sx={{ color, fontWeight: 700 }}>
-                    {STATUS_LABELS[metric.status]}
-                  </Typography>
-                  <Typography variant="h5" sx={{ fontWeight: 800, color }}>
-                    {metric.count.toLocaleString('fa-IR')} سفارش
-                  </Typography>
-                  <Typography variant="body2" sx={{ color: `${color}CC` }}>
+              <CardContent sx={{ p: { xs: 1.5, lg: 1.75 }, '&:last-child': { pb: { xs: 1.5, lg: 1.75 } } }}>
+                <Stack spacing={1.1}>
+                  <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={1}>
+                    <Typography
+                      variant="body2"
+                      sx={{ color, fontWeight: 750, minWidth: 0, overflowWrap: 'anywhere' }}
+                    >
+                      {STATUS_LABELS[metric.status]}
+                    </Typography>
+                    <Typography variant="h6" sx={{ fontWeight: 850, color, flexShrink: 0 }}>
+                      {metric.count.toLocaleString('fa-IR')}
+                    </Typography>
+                  </Stack>
+                  <Typography variant="caption" sx={{ color: `${color}CC` }}>
                     {formatToman(metric.revenue)}
                   </Typography>
                   <LinearProgress
                     variant="determinate"
                     value={share}
                     sx={{
-                      height: 6,
+                      height: 4,
                       borderRadius: 999,
                       bgcolor: `${color}22`,
                       '& .MuiLinearProgress-bar': {
@@ -59,15 +73,15 @@ export default function OrderMetrics({ totalCount, metrics }: OrderMetricsProps)
                       },
                     }}
                   />
-                  <Typography variant="caption" sx={{ color: `${color}99` }}>
-                    سهم {share}% از کل سفارش‌ها
+                  <Typography variant="caption" sx={{ color: `${color}CC` }}>
+                    {`سهم ${share.toLocaleString('fa-IR')}٪ از سفارش‌ها`}
                   </Typography>
                 </Stack>
               </CardContent>
             </Card>
-          </Grid>
+          </Box>
         );
       })}
-    </Grid>
+    </Box>
   );
 }

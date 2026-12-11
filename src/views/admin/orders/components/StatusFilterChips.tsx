@@ -8,6 +8,8 @@ import { STATUS_COLORS, STATUS_FILTERS, STATUS_LABELS, type InvoiceStatus } from
 interface StatusFilterChipsProps {
   currentStatus: 'all' | InvoiceStatus;
   query?: string;
+  counts?: Partial<Record<InvoiceStatus, number>>;
+  totalCount?: number;
 }
 
 function buildHref(status: 'all' | InvoiceStatus, query?: string) {
@@ -23,20 +25,25 @@ function buildHref(status: 'all' | InvoiceStatus, query?: string) {
   return queryString ? `/admin/orders?${queryString}` : '/admin/orders';
 }
 
-export default function StatusFilterChips({ currentStatus, query }: StatusFilterChipsProps) {
+export default function StatusFilterChips({ currentStatus, query, counts, totalCount }: StatusFilterChipsProps) {
   return (
-    <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+    <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ minWidth: 0 }}>
       {STATUS_FILTERS.map((option) => {
+        const count = option.value === 'all' ? totalCount : counts?.[option.value];
+        const label = count === undefined
+          ? option.label
+          : `${option.label} (${count.toLocaleString('fa-IR')})`;
         if (option.value === 'all') {
           return (
             <Chip
               key={option.value}
-              label={option.label}
+              label={label}
               component={Link}
               href={buildHref(option.value, query)}
               clickable
               color={currentStatus === 'all' ? 'primary' : 'default'}
               variant={currentStatus === 'all' ? 'filled' : 'outlined'}
+              sx={{ height: 36, fontWeight: currentStatus === 'all' ? 800 : 600 }}
             />
           );
         }
@@ -47,7 +54,7 @@ export default function StatusFilterChips({ currentStatus, query }: StatusFilter
         return (
           <Chip
             key={option.value}
-            label={STATUS_LABELS[option.value]}
+            label={label}
             component={Link}
             href={buildHref(option.value, query)}
             clickable
@@ -57,6 +64,7 @@ export default function StatusFilterChips({ currentStatus, query }: StatusFilter
               border: '1px solid',
               borderColor: active ? color : border,
               fontWeight: active ? 700 : 500,
+              height: 36,
             }}
           />
         );

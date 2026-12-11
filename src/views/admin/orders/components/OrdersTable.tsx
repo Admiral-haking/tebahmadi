@@ -481,7 +481,7 @@ export default function OrdersTable({
       variant="outlined"
       sx={{
         maxWidth: "100%",
-        borderRadius: 1.5,
+        borderRadius: 2,
         overflow: "hidden",
         borderColor: "rgba(var(--mui-palette-text-secondaryChannel) / 0.24)",
       }}
@@ -528,14 +528,14 @@ export default function OrdersTable({
           sx={{
             display: "grid",
             gridTemplateColumns: {
-              xs: "auto 1fr",
-              md: "42px minmax(120px, 1fr) minmax(150px, 1.25fr) minmax(120px, 0.85fr) minmax(120px, 0.9fr) minmax(120px, 0.9fr) 84px",
+              xs: "36px minmax(0, 1fr)",
+              lg: "44px minmax(145px, 1fr) minmax(150px, 1.1fr) minmax(135px, 0.95fr) minmax(135px, 0.95fr) minmax(165px, 1.1fr) minmax(144px, auto)",
             },
             gap: { xs: 0.75, md: 1.25 },
             alignItems: "center",
             px: { xs: 1, md: 1.5 },
-            py: 0.75,
-            bgcolor: "rgba(var(--mui-palette-text-secondaryChannel) / 0.08)",
+            py: { xs: 0.75, lg: 1.1 },
+            bgcolor: "action.hover",
             borderBottom: 1,
             borderColor: "divider",
           }}
@@ -556,28 +556,28 @@ export default function OrdersTable({
           <Typography
             variant="caption"
             color="text.secondary"
-            sx={{ display: { xs: "none", md: "block" }, fontWeight: 800 }}
+            sx={{ display: { xs: "none", lg: "block" }, fontWeight: 800 }}
           >
             مشتری
           </Typography>
           <Typography
             variant="caption"
             color="text.secondary"
-            sx={{ display: { xs: "none", md: "block" }, fontWeight: 800 }}
+            sx={{ display: { xs: "none", lg: "block" }, fontWeight: 800 }}
           >
             مبلغ
           </Typography>
           <Typography
             variant="caption"
             color="text.secondary"
-            sx={{ display: { xs: "none", md: "block" }, fontWeight: 800 }}
+            sx={{ display: { xs: "none", lg: "block" }, fontWeight: 800 }}
           >
             پرداخت
           </Typography>
           <Typography
             variant="caption"
             color="text.secondary"
-            sx={{ display: { xs: "none", md: "block" }, fontWeight: 800 }}
+            sx={{ display: { xs: "none", lg: "block" }, fontWeight: 800 }}
           >
             جریان سفارش
           </Typography>
@@ -585,7 +585,7 @@ export default function OrdersTable({
             variant="caption"
             color="text.secondary"
             sx={{
-              display: { xs: "none", md: "block" },
+              display: { xs: "none", lg: "block" },
               fontWeight: 800,
               textAlign: "center",
             }}
@@ -624,25 +624,24 @@ export default function OrdersTable({
               return (
                 <Box
                   key={invoice.id}
-                  component={Link}
-                  href={`/admin/orders/${invoice.id}`}
+                  component="article"
                   sx={{
                     display: "grid",
                     gridTemplateColumns: {
-                      xs: "auto minmax(0, 1fr) auto",
-                      md: "42px minmax(120px, 1fr) minmax(150px, 1.25fr) minmax(120px, 0.85fr) minmax(120px, 0.9fr) minmax(120px, 0.9fr) 84px",
+                      xs: "36px minmax(0, 1fr) auto",
+                      lg: "44px minmax(145px, 1fr) minmax(150px, 1.1fr) minmax(135px, 0.95fr) minmax(135px, 0.95fr) minmax(165px, 1.1fr) minmax(144px, auto)",
                     },
                     gap: { xs: 0.75, md: 1.25 },
                     alignItems: "center",
                     minWidth: 0,
                     px: { xs: 1, md: 1.5 },
-                    py: { xs: 1, md: 1.05 },
+                    py: { xs: 1.25, lg: 1.15 },
                     color: "text.primary",
-                    textDecoration: "none",
                     borderInlineStart: "3px solid",
                     borderInlineStartColor: statusPalette.color,
                     transition: "background-color 120ms ease",
                     "&:hover": { bgcolor: "action.hover" },
+                    "&:focus-within": { bgcolor: "action.hover" },
                   }}
                 >
                   <Checkbox
@@ -661,7 +660,16 @@ export default function OrdersTable({
                     >
                       <Typography
                         variant="subtitle2"
-                        sx={{ fontWeight: 850, lineHeight: 1.2 }}
+                        component={Link}
+                        href={`/admin/orders/${invoice.id}`}
+                        sx={{
+                          fontWeight: 850,
+                          lineHeight: 1.35,
+                          color: "primary.main",
+                          textDecoration: "none",
+                          overflowWrap: "anywhere",
+                          "&:hover": { textDecoration: "underline" },
+                        }}
                       >
                         #{invoice.number}
                       </Typography>
@@ -679,7 +687,7 @@ export default function OrdersTable({
                     <Typography
                       variant="caption"
                       color="text.secondary"
-                      sx={{ display: { xs: "block", md: "none" } }}
+                      sx={{ display: { xs: "block", lg: "none" } }}
                     >
                       {formatDateTime(invoice.createdAt)}
                     </Typography>
@@ -687,7 +695,7 @@ export default function OrdersTable({
 
                   <Stack
                     spacing={0.35}
-                    sx={{ minWidth: 0, display: { xs: "none", md: "flex" } }}
+                    sx={{ minWidth: 0, display: { xs: "none", lg: "flex" } }}
                   >
                     <EllipsisText>
                       {invoice.customerName || "مشخص نشده"}
@@ -699,7 +707,7 @@ export default function OrdersTable({
 
                   <Stack
                     spacing={0.35}
-                    sx={{ minWidth: 0, display: { xs: "none", md: "flex" } }}
+                    sx={{ minWidth: 0, display: { xs: "none", lg: "flex" } }}
                   >
                     <Typography
                       variant="body2"
@@ -717,7 +725,7 @@ export default function OrdersTable({
                     gap={0.6}
                     alignItems="center"
                     flexWrap="wrap"
-                    sx={{ minWidth: 0, display: { xs: "none", md: "flex" } }}
+                    sx={{ minWidth: 0, display: { xs: "none", lg: "flex" } }}
                   >
                     <Chip
                       label={getPaymentMethodLabel(invoice.paymentMethod)}
@@ -748,7 +756,7 @@ export default function OrdersTable({
 
                   <Stack
                     spacing={0.35}
-                    sx={{ minWidth: 0, display: { xs: "none", md: "flex" } }}
+                    sx={{ minWidth: 0, display: { xs: "none", lg: "flex" } }}
                   >
                     <Stack direction="row" gap={0.6} alignItems="center" flexWrap="wrap">
                       <Chip
@@ -771,7 +779,12 @@ export default function OrdersTable({
                     <Typography
                       variant="caption"
                       color={flow?.issue ? "warning.main" : "text.secondary"}
-                      sx={{ whiteSpace: "nowrap" }}
+                      sx={{
+                        maxWidth: "100%",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
                     >
                       {flow?.issue ??
                         (flow?.trackingCode
@@ -805,13 +818,20 @@ export default function OrdersTable({
                       <IconButton
                         size="small"
                         onClick={(event) => handleCopy(invoice, event)}
-                        sx={{ width: 32, height: 32 }}
+                        aria-label={`کپی اطلاعات ارسال سفارش ${invoice.number}`}
+                        sx={{ width: 36, height: 36 }}
                       >
                         <ContentCopyRoundedIcon fontSize="small" />
                       </IconButton>
                     </Tooltip>
                     <Tooltip title="نمایش سفارش">
-                      <IconButton size="small" sx={{ width: 32, height: 32 }}>
+                      <IconButton
+                        component={Link}
+                        href={`/admin/orders/${invoice.id}`}
+                        size="small"
+                        aria-label={`نمایش سفارش ${invoice.number}`}
+                        sx={{ width: 36, height: 36 }}
+                      >
                         <OpenInNewRoundedIcon fontSize="small" />
                       </IconButton>
                     </Tooltip>
@@ -820,7 +840,7 @@ export default function OrdersTable({
                   <Box
                     sx={{
                       gridColumn: "2 / 4",
-                      display: { xs: "grid", md: "none" },
+                      display: { xs: "grid", lg: "none" },
                       gridTemplateColumns: "minmax(0, 1fr) auto",
                       gap: 0.75,
                       alignItems: "center",
@@ -858,6 +878,15 @@ export default function OrdersTable({
                           variant="outlined"
                           sx={{ height: 22 }}
                         />
+                        {paymentStatusLabel ? (
+                          <Chip
+                            label={paymentStatusLabel}
+                            size="small"
+                            color={getPaymentStatusColor(invoice.paymentStatus)}
+                            variant="outlined"
+                            sx={{ height: 22 }}
+                          />
+                        ) : null}
                         <Chip
                           label={flowTitle}
                           size="small"
@@ -866,6 +895,15 @@ export default function OrdersTable({
                           sx={{ height: 22 }}
                         />
                       </Stack>
+                      {flow?.issue ? (
+                        <Typography
+                          variant="caption"
+                          color="warning.main"
+                          sx={{ maxWidth: 210, textAlign: "right" }}
+                        >
+                          {flow.issue}
+                        </Typography>
+                      ) : null}
                     </Stack>
                   </Box>
                 </Box>

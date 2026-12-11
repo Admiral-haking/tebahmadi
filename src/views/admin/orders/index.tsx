@@ -101,6 +101,9 @@ export default function OrdersAdminView({ page = 1, status, q }: OrdersAdminView
   const invoices = data?.invoices ?? [];
   const pages = data?.pages ?? 1;
   const resolvedStatus = data?.currentStatus ?? currentStatus;
+  const statusCounts = Object.fromEntries(
+    metrics.map((metric) => [metric.status, metric.count]),
+  ) as Partial<Record<InvoiceStatus, number>>;
   const operationMetrics = data?.operationMetrics ?? {
     paidWithoutProgress: 0,
     packagedWithoutTracking: 0,
@@ -171,32 +174,38 @@ export default function OrdersAdminView({ page = 1, status, q }: OrdersAdminView
             p: { xs: 1.25, md: 1.5 },
           }}
         >
-          <Stack spacing={2}>
+          <Stack spacing={1.5}>
               <Stack
-                direction={{ xs: 'column', md: 'row' }}
-                spacing={2}
-                alignItems={{ xs: 'flex-start', md: 'center' }}
-                justifyContent="space-between"
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1.25}
+                alignItems={{ xs: 'stretch', sm: 'center' }}
               >
                 <SearchBox
+                  boxSx={{ flex: 1, maxWidth: 'none', minWidth: 0 }}
                   onSearchUrl="/admin/orders"
                   initialQuery={q ?? ''}
                   preserveQueryParams
-                  placeholder="جستجو بر اساس کد سفارش، نام، تلفن یا کد تراکنش"
+                  placeholder="جستجو با شماره سفارش، نام مشتری، تلفن یا شناسه پرداخت"
                 />
-                <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" justifyContent={{ xs: 'flex-start', md: 'flex-end' }}>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    startIcon={isLoading ? <CircularProgress size={14} /> : <RefreshRoundedIcon />}
-                    onClick={() => void mutate()}
-                    disabled={isLoading}
-                  >
-                    {isLoading ? "در حال بارگیری…" : "بروزرسانی"}
-                  </Button>
-                  <StatusFilterChips currentStatus={resolvedStatus} query={q ?? undefined} />
-                </Stack>
+                <Button
+                  size="medium"
+                  variant="outlined"
+                  startIcon={isLoading ? <CircularProgress size={16} /> : <RefreshRoundedIcon />}
+                  onClick={() => void mutate()}
+                  disabled={isLoading}
+                  sx={{ minHeight: 44, flexShrink: 0, alignSelf: { xs: 'stretch', sm: 'center' } }}
+                >
+                  {isLoading ? "در حال بارگیری…" : "به‌روزرسانی"}
+                </Button>
               </Stack>
+              <Box sx={{ minWidth: 0, overflowX: 'auto', pb: 0.25 }}>
+                <StatusFilterChips
+                  currentStatus={resolvedStatus}
+                  query={q ?? undefined}
+                  counts={statusCounts}
+                  totalCount={totalCount}
+                />
+              </Box>
               <Divider />
               <Fade in={!isLoading} timeout={250}>
                 <Box>

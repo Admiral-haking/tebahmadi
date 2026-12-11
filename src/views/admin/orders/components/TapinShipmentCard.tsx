@@ -1,13 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Alert,
+  Box,
   Button,
   Card,
   CardContent,
   Chip,
-  Divider,
   FormControlLabel,
   MenuItem,
   Stack,
@@ -15,6 +18,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { toast } from 'sonner';
 
 import type { InvoiceLineView } from './InvoiceLinesTable';
@@ -47,6 +51,78 @@ type Props = {
   invoice: TapinInvoiceView;
   onChanged: () => void;
 };
+
+function ShipmentSection({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Box
+      component="section"
+      sx={{
+        minWidth: 0,
+        p: { xs: 1.25, sm: 1.75 },
+        border: 1,
+        borderColor: 'divider',
+        borderRadius: 2,
+        bgcolor: 'background.paper',
+      }}
+    >
+      <Stack spacing={0.35} sx={{ mb: 1.5 }}>
+        <Typography variant="subtitle1" fontWeight={800}>
+          {title}
+        </Typography>
+        {description ? (
+          <Typography variant="body2" color="text.secondary">
+            {description}
+          </Typography>
+        ) : null}
+      </Stack>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' },
+          gap: 1.25,
+          '& > .shipment-full-width': { gridColumn: { xs: 'auto', sm: '1 / -1' } },
+          '& .MuiFormControl-root': { minWidth: 0 },
+        }}
+      >
+        {children}
+      </Box>
+    </Box>
+  );
+}
+
+function ShipmentInfo({
+  label,
+  value,
+  dir,
+}: {
+  label: string;
+  value: string;
+  dir?: 'ltr' | 'rtl';
+}) {
+  return (
+    <Box component="div" sx={{ minWidth: 0 }}>
+      <Typography component="dt" variant="caption" color="text.secondary">
+        {label}
+      </Typography>
+      <Typography
+        component="dd"
+        variant="body2"
+        dir={dir}
+        sx={{ m: 0, mt: 0.35, fontWeight: 700, overflowWrap: 'anywhere' }}
+      >
+        {value || 'ثبت نشده'}
+      </Typography>
+    </Box>
+  );
+}
 
 function normalize(value: string) {
   return value.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, '').trim().toLowerCase();
@@ -105,9 +181,6 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
         const next = result.data;
         setOptions(next);
         if (!next) return;
-        if (next.warnings?.length) {
-          setOptionsError(`بخشی از تنظیمات تاپین در دسترس نیست: ${next.warnings.join('، ')}`);
-        }
 
         // Destination codes come from the customer's saved order address. The
         // admin still sees and can correct the selections before registering.
@@ -302,52 +375,77 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
 
   if (tapinShipment) {
     return (
-      <Card variant="outlined" sx={{ borderRadius: 2 }}>
-        <CardContent>
-          <Stack spacing={1.5}>
-            <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={1}>
-              <Typography variant="h6">مرسولهٔ تاپین</Typography>
-              <Chip color="primary" label={STATUS_LABELS[tapinShipment.status] ?? `وضعیت ${tapinShipment.status}`} />
+      <Card variant="outlined" sx={{ borderRadius: 3, minWidth: 0 }}>
+        <CardContent sx={{ p: { xs: 1.5, sm: 2.5 } }}>
+          <Stack spacing={2}>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              justifyContent="space-between"
+              alignItems={{ xs: 'flex-start', sm: 'center' }}
+              gap={1}
+            >
+              <Box>
+                <Typography variant="h6" fontWeight={850}>مرسولهٔ ثبت‌شده</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  اطلاعات و اقدامات این مرسوله از تاپین دریافت شده‌اند.
+                </Typography>
+              </Box>
+              <Chip
+                color="primary"
+                label={STATUS_LABELS[tapinShipment.status] ?? `وضعیت ${tapinShipment.status}`}
+                sx={{ fontWeight: 750 }}
+              />
             </Stack>
-            <Typography variant="body2">
-              شناسهٔ تاپین: <span dir="ltr">{tapinShipment.orderId}</span>
-            </Typography>
-            <Typography variant="body2">
-              بارکد: <span dir="ltr">{tapinShipment.barcode || 'در پاسخ تاپین صادر نشده'}</span>
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              هزینهٔ ارسال: {formatPrice(tapinShipment.sendPrice)} — مبلغ کل تاپین: {formatPrice(tapinShipment.totalPrice)}
-            </Typography>
-            <Alert severity="info">
-              اقدام باقی‌مانده: لیبل واقعی را دریافت و چاپ کنید، روی بسته بچسبانید و طبق روش جمع‌آوری تحویل دهید.
+
+            <Box
+              component="dl"
+              sx={{
+                m: 0,
+                p: { xs: 1.25, sm: 1.75 },
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, minmax(0, 1fr))' },
+                gap: { xs: 1.5, sm: 2 },
+                bgcolor: 'action.hover',
+                borderRadius: 2,
+              }}
+            >
+              <ShipmentInfo label="شناسهٔ تاپین" value={String(tapinShipment.orderId ?? '—')} dir="ltr" />
+              <ShipmentInfo label="بارکد رهگیری" value={tapinShipment.barcode || 'هنوز صادر نشده'} dir="ltr" />
+              <ShipmentInfo label="هزینهٔ ارسال" value={formatPrice(tapinShipment.sendPrice)} />
+              <ShipmentInfo label="مبلغ کل تاپین" value={formatPrice(tapinShipment.totalPrice)} />
+            </Box>
+
+            <Alert severity="info" sx={{ borderRadius: 2 }}>
+              لیبل مرسوله را دریافت و چاپ کنید؛ سپس آن را روی بسته بچسبانید.
             </Alert>
-            <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} flexWrap="wrap">
+
+            <Stack direction="row" gap={1} flexWrap="wrap" useFlexGap>
               <Button disabled={loading} variant="outlined" onClick={() => syncOrStatus()}>
                 به‌روزرسانی وضعیت
               </Button>
               {[0, 1, 100, -1].includes(tapinShipment.status) && tapinShipment.provinceCode ? (
                 <Button disabled={loading} variant="outlined" onClick={updateShipment}>
-                  ارسال ویرایش‌ها به تاپین
+                  همگام‌سازی ویرایش‌ها
                 </Button>
               ) : null}
               {tapinShipment.id ? (
-                <Button component="a" target="_blank" href={`/api/admin/tapin/shipments/${invoice.id}/label`}>
-                  دریافت لیبل واقعی
+                <Button component="a" target="_blank" rel="noopener noreferrer" href={`/api/admin/tapin/shipments/${invoice.id}/label`}>
+                  دریافت و چاپ لیبل
                 </Button>
               ) : null}
               {tapinShipment.orderId ? (
-                <Button component="a" target="_blank" href={`/api/admin/tapin/shipments/${invoice.id}/invoice`}>
+                <Button component="a" target="_blank" rel="noopener noreferrer" href={`/api/admin/tapin/shipments/${invoice.id}/invoice`}>
                   فاکتور تاپین
                 </Button>
               ) : null}
               {tapinShipment.status === 0 ? (
                 <Button disabled={loading} onClick={() => syncOrStatus(1)}>
-                  آماده چاپ
+                  آمادهٔ چاپ
                 </Button>
               ) : null}
               {tapinShipment.status === 1 ? (
                 <Button disabled={loading} onClick={() => syncOrStatus(2)}>
-                  آماده ارسال
+                  آمادهٔ ارسال
                 </Button>
               ) : null}
               {[0, 1, 3].includes(tapinShipment.status) ? (
@@ -369,413 +467,351 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
   const customerName = [invoice.addressSnapshot?.fname, invoice.addressSnapshot?.lname]
     .filter(Boolean)
     .join(' ');
+  const missingRequiredFields = [
+    !shopId && 'فروشگاه تاپین',
+    !provinceCode && 'استان',
+    !cityCode && 'شهر',
+    !boxId && 'جعبهٔ مناسب',
+    packageWeight === '' && 'وزن بسته‌بندی',
+    orderType === '' && 'نوع سرویس',
+    packetType === '' && 'نوع بسته‌بندی',
+    contentType === '' && 'محتوای مرسوله',
+    hasInsurance === null && 'وضعیت بیمه',
+    registerType === '' && 'وضعیت ثبت',
+    productWeight <= 0 && 'وزن کالاها',
+  ].filter((field): field is string => Boolean(field));
 
   return (
-    <Card variant="outlined" sx={{ borderRadius: 2 }}>
-      <CardContent>
-        <Stack spacing={2}>
+    <Card variant="outlined" sx={{ borderRadius: 3, minWidth: 0 }}>
+      <CardContent sx={{ p: { xs: 1.25, sm: 2.5 } }}>
+        <Stack spacing={{ xs: 1.5, sm: 2 }}>
           <Stack spacing={0.5}>
-            <Typography variant="h6">آماده‌سازی دستی مرسولهٔ تاپین</Typography>
+            <Typography variant="h6" fontWeight={850}>آماده‌سازی مرسوله</Typography>
             <Typography variant="body2" color="text.secondary">
-              اطلاعات مشتری و سفارش از فاکتور خوانده شده است؛ مشخصات بسته‌بندی را شما وارد کنید.
+              اطلاعات گیرنده از سفارش آمده است؛ مشخصات بسته و سرویس را بررسی و تکمیل کنید.
             </Typography>
           </Stack>
 
-          <Alert severity="info">
-            بازکردن سفارش یا پرداخت موفق، هیچ مرسوله‌ای در تاپین ثبت نمی‌کند. ثبت فقط بعد از تکمیل فرم و تأیید شما انجام می‌شود.
+          <Box
+            component="dl"
+            sx={{
+              m: 0,
+              p: { xs: 1.25, sm: 1.75 },
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, minmax(0, 1fr))' },
+              gap: { xs: 1.25, sm: 1.75 },
+              bgcolor: 'action.hover',
+              borderRadius: 2,
+              '& > :last-child': { gridColumn: { xs: '1 / -1', sm: '1 / -1' } },
+            }}
+          >
+            <ShipmentInfo label="شمارهٔ سفارش" value={invoice.number} dir="ltr" />
+            <ShipmentInfo label="گیرنده" value={customerName} />
+            <ShipmentInfo label="شمارهٔ تماس" value={String(invoice.addressSnapshot?.phone ?? '')} dir="ltr" />
+            <ShipmentInfo
+              label="استان و شهر"
+              value={[invoice.addressSnapshot?.state, invoice.addressSnapshot?.city].filter(Boolean).join('، ')}
+            />
+            <ShipmentInfo label="کدپستی" value={String(invoice.addressSnapshot?.postalCode ?? '')} dir="ltr" />
+            <ShipmentInfo
+              label="نشانی"
+              value={String(invoice.addressSnapshot?.address ?? '')}
+            />
+            <Box sx={{ gridColumn: '1 / -1' }}>
+              <Typography variant="caption" color="text.secondary">
+                {invoice.lines.length.toLocaleString('fa-IR')} ردیف کالا در این سفارش
+              </Typography>
+            </Box>
+          </Box>
+
+          <Alert severity="info" sx={{ borderRadius: 2 }}>
+            مرسوله فقط پس از تکمیل فرم، استعلام هزینه و تأیید شما در تاپین ثبت می‌شود.
           </Alert>
 
-          <Stack spacing={0.5} sx={{ p: 1.5, bgcolor: 'action.hover', borderRadius: 1 }}>
-            <Typography variant="subtitle2">اطلاعات خواندنی سفارش</Typography>
-            <Typography variant="body2">گیرنده: {customerName || '—'}</Typography>
-            <Typography variant="body2">تلفن: {invoice.addressSnapshot?.phone || '—'}</Typography>
-            <Typography variant="body2">
-              نشانی: {[invoice.addressSnapshot?.state, invoice.addressSnapshot?.city, invoice.addressSnapshot?.address]
-                .filter(Boolean)
-                .join('، ') || '—'}
-            </Typography>
-            <Typography variant="body2">تعداد ردیف کالا: {invoice.lines.length.toLocaleString('fa-IR')}</Typography>
-          </Stack>
-
-          {optionsError ? <Alert severity="error">{optionsError}</Alert> : null}
+          {optionsError ? <Alert severity="error" sx={{ borderRadius: 2 }}>{optionsError}</Alert> : null}
           {options?.warnings?.length ? (
-            <Alert severity="warning">{options.warnings.join('، ')}</Alert>
+            <Alert severity="warning" sx={{ borderRadius: 2 }}>{options.warnings.join('، ')}</Alert>
           ) : null}
 
-          <TextField
-            select
-            size="small"
-            label="فروشگاه تاپین *"
-            value={shopId}
-            onChange={(event) => {
-              setShopId(event.target.value);
-              clearQuote();
-            }}
-            helperText="فروشگاه باید توسط ادمین انتخاب شود."
+          <ShipmentSection
+            title="فروشگاه تاپین"
+            description="فروشگاهی را انتخاب کنید که این مرسوله از طرف آن ثبت می‌شود."
           >
-            <MenuItem value="">انتخاب کنید</MenuItem>
-            {options?.shops.map((item) => (
-              <MenuItem key={item.id} value={item.id}>
-                {item.title}
-              </MenuItem>
-            ))}
-          </TextField>
+            <TextField
+              className="shipment-full-width"
+              select
+              fullWidth
+              size="small"
+              label="فروشگاه *"
+              value={shopId}
+              onChange={(event) => {
+                setShopId(event.target.value);
+                clearQuote();
+              }}
+            >
+              <MenuItem value="">انتخاب فروشگاه</MenuItem>
+              {options?.shops.map((item) => (
+                <MenuItem key={item.id} value={item.id}>{item.title}</MenuItem>
+              ))}
+            </TextField>
+          </ShipmentSection>
 
-          <Stack
-            spacing={1}
-            sx={{ p: 1.25, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}
+          <ShipmentSection
+            title="وزن اقلام"
+            description="وزن هر عدد را وارد کنید؛ مجموع وزن کالاها در استعلام به‌کار می‌رود."
           >
-            <Typography variant="subtitle2" fontWeight={800}>
-              وزن کالاها
-            </Typography>
-            {invoice.lines.map((line) => {
-              const key = line.variantId ?? line.sku;
-              const count = Math.max(1, line.quantity ?? line.requestedQty ?? 1);
-              const weight = key ? itemWeights[key] ?? line.weightGrams ?? 0 : line.weightGrams ?? 0;
-              return (
-                <Stack
-                  key={key || line.id}
-                  direction={{ xs: 'column', sm: 'row' }}
-                  gap={1}
-                  alignItems={{ xs: 'stretch', sm: 'center' }}
-                >
-                  <Stack sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography variant="body2" fontWeight={700} noWrap title={line.title}>
-                      {line.title}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      تعداد: {count.toLocaleString('fa-IR')} — وزن ردیف: {formatGrams(weight * count)}
-                    </Typography>
-                  </Stack>
-                  <TextField
-                    size="small"
-                    type="number"
-                    label="وزن هر عدد (گرم)"
-                    value={weight}
-                    onChange={(event) => {
-                      if (!key) return;
-                      setItemWeights((previous) => ({
-                        ...previous,
-                        [key]: Math.max(0, Math.round(Number(event.target.value) || 0)),
-                      }));
-                      clearQuote();
+            <Stack className="shipment-full-width" spacing={1}>
+              {invoice.lines.map((line) => {
+                const key = line.variantId ?? line.sku;
+                const count = Math.max(1, line.quantity ?? line.requestedQty ?? 1);
+                const weight = key ? itemWeights[key] ?? line.weightGrams ?? 0 : line.weightGrams ?? 0;
+                return (
+                  <Box
+                    key={key || line.id}
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'minmax(0, 1fr) 190px' },
+                      gap: 1.25,
+                      alignItems: 'center',
+                      p: 1.25,
+                      border: 1,
+                      borderColor: weight > 0 ? 'divider' : 'warning.light',
+                      borderRadius: 1.5,
+                      bgcolor: weight > 0 ? 'background.paper' : 'rgba(var(--mui-palette-warning-mainChannel) / 0.045)',
                     }}
-                    sx={{ width: { xs: '100%', sm: 180 } }}
-                  />
-                </Stack>
-              );
-            })}
-            {productWeight > 0 ? (
-              <Typography variant="caption" color="text.secondary">
-                وزن کالا: {formatGrams(productWeight)}
-              </Typography>
-            ) : (
-              <Alert severity="warning">وزن کالاها ثبت نشده است؛ بدون وزن ثبت تاپین انجام نمی‌شود.</Alert>
-            )}
-          </Stack>
-
-          <Divider />
-          <Typography variant="subtitle2" fontWeight={800}>
-            مشخصات بسته‌بندی — ورود اجباری توسط ادمین
-          </Typography>
-
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-            <TextField
-              select
-              fullWidth
-              size="small"
-              label="استان *"
-              value={provinceCode}
-              onChange={(event) => {
-                setProvinceCode(Number(event.target.value));
-                setCityCode(0);
-                clearQuote();
-              }}
-            >
-              <MenuItem value={0}>انتخاب کنید</MenuItem>
-              {options?.states.map((item) => (
-                <MenuItem key={item.code} value={item.code}>
-                  {item.title}
-                </MenuItem>
-              ))}
-            </TextField>
-            <TextField
-              select
-              fullWidth
-              size="small"
-              label="شهر *"
-              value={cityCode}
-              onChange={(event) => {
-                setCityCode(Number(event.target.value));
-                clearQuote();
-              }}
-            >
-              <MenuItem value={0}>انتخاب کنید</MenuItem>
-              {cities.map((item) => (
-                <MenuItem key={item.code} value={item.code}>
-                  {item.title}
-                </MenuItem>
-              ))}
-            </TextField>
-          </Stack>
-
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-            <TextField
-              select
-              fullWidth
-              size="small"
-              label="ابعاد/جعبه *"
-              value={boxId}
-              onChange={(event) => {
-                setBoxId(Number(event.target.value));
-                clearQuote();
-              }}
-            >
-              <MenuItem value={0}>انتخاب کنید</MenuItem>
-              {options?.boxes.map((item) => (
-                <MenuItem key={item.pk} value={item.pk}>
-                  {item.title}
-                  {item.length && item.width && item.height
-                    ? ` — ${item.length}×${item.width}×${item.height} سانتی‌متر`
-                    : ''}
-                </MenuItem>
-              ))}
-            </TextField>
-            <TextField
-              fullWidth
-              size="small"
-              type="number"
-              label="وزن بسته‌بندی (گرم) *"
-              value={packageWeight}
-              onChange={(event) => {
-                setPackageWeight(event.target.value === '' ? '' : Math.max(0, Number(event.target.value)));
-                clearQuote();
-              }}
-              inputProps={{ min: 0 }}
-            />
-          </Stack>
-
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-            <TextField
-              select
-              fullWidth
-              size="small"
-              label="نوع سرویس *"
-              value={orderType}
-              onChange={(event) => {
-                setOrderType(event.target.value === '' ? '' : (Number(event.target.value) as 1 | 3 | 5));
-                clearQuote();
-              }}
-            >
-              <MenuItem value="">انتخاب کنید</MenuItem>
-              <MenuItem value={1}>پیشتاز</MenuItem>
-              <MenuItem value={3}>ویژه</MenuItem>
-              <MenuItem value={5}>اکسپرس</MenuItem>
-            </TextField>
-            <TextField
-              select
-              fullWidth
-              size="small"
-              label="نوع بسته‌بندی *"
-              value={packetType}
-              onChange={(event) => {
-                setPacketType(event.target.value === '' ? '' : (Number(event.target.value) as 1 | 2 | 3));
-                clearQuote();
-              }}
-            >
-              <MenuItem value="">انتخاب کنید</MenuItem>
-              <MenuItem value={1}>پاکت</MenuItem>
-              <MenuItem value={2}>بسته</MenuItem>
-              <MenuItem value={3}>پاکت جوف</MenuItem>
-            </TextField>
-          </Stack>
-
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-            <TextField
-              select
-              fullWidth
-              size="small"
-              label="محتوای مرسوله *"
-              value={contentType}
-              onChange={(event) => {
-                setContentType(event.target.value === '' ? '' : (Number(event.target.value) as 1 | 2 | 3 | 4));
-                clearQuote();
-              }}
-            >
-              <MenuItem value="">انتخاب کنید</MenuItem>
-              <MenuItem value={1}>عادی</MenuItem>
-              <MenuItem value={2}>مایعات</MenuItem>
-              <MenuItem value={3}>شکستنی</MenuItem>
-              <MenuItem value={4}>سایر</MenuItem>
-            </TextField>
-            <TextField
-              select
-              fullWidth
-              size="small"
-              label="بیمه *"
-              value={hasInsurance === null ? '' : hasInsurance ? 'yes' : 'no'}
-              onChange={(event) => {
-                setHasInsurance(event.target.value === '' ? null : event.target.value === 'yes');
-                clearQuote();
-              }}
-            >
-              <MenuItem value="">انتخاب کنید</MenuItem>
-              <MenuItem value="yes">با بیمه</MenuItem>
-              <MenuItem value="no">بدون بیمه</MenuItem>
-            </TextField>
-          </Stack>
-
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-            <TextField
-              select
-              fullWidth
-              size="small"
-              label="نوع پرداخت"
-              value={payType}
-              onChange={(event) => {
-                setPayType(event.target.value === '' ? '' : (Number(event.target.value) as 0 | 1 | 2 | 3));
-                clearQuote();
-              }}
-            >
-              <MenuItem value="">مطابق سفارش</MenuItem>
-              <MenuItem value={0}>پرداخت در محل</MenuItem>
-              <MenuItem value={1}>آنلاین</MenuItem>
-              <MenuItem value={2}>پس‌کرایه</MenuItem>
-              <MenuItem value={3}>ارسال رایگان</MenuItem>
-            </TextField>
-            <TextField
-              select
-              fullWidth
-              size="small"
-              label="وضعیت ثبت در تاپین *"
-              value={registerType}
-              onChange={(event) => {
-                setRegisterType(event.target.value === '' ? '' : (Number(event.target.value) as 0 | 1 | 2));
-                clearQuote();
-              }}
-            >
-              <MenuItem value="">انتخاب کنید</MenuItem>
-              <MenuItem value={0}>تحت بررسی</MenuItem>
-              <MenuItem value={1}>آماده چاپ</MenuItem>
-              <MenuItem value={2}>آماده ارسال</MenuItem>
-            </TextField>
-          </Stack>
-
-          <FormControlLabel
-            control={
-              <Switch
-                checked={parcelTurning}
-                disabled={kioskId === ''}
-                onChange={(event) => {
-                  setParcelTurning(event.target.checked);
-                  clearQuote();
-                }}
-              />
-            }
-            label="مرسوله قابلیت چرخش دارد (برای لاکر)"
-          />
-
-          <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}>
-            <TextField
-              fullWidth
-              size="small"
-              type="number"
-              label="هزینه بسته‌بندی (تومان، اختیاری)"
-              value={packagingPriceToman}
-              onChange={(event) => {
-                setPackagingPriceToman(event.target.value === '' ? '' : Math.max(0, Number(event.target.value)));
-                clearQuote();
-              }}
-            />
-            <TextField
-              fullWidth
-              size="small"
-              type="number"
-              label="کد ارائه‌دهنده (اختیاری)"
-              value={presenterCode}
-              onChange={(event) => {
-                setPresenterCode(event.target.value);
-                clearQuote();
-              }}
-            />
-            <TextField
-              fullWidth
-              size="small"
-              type="number"
-              label="کد کارمند (اختیاری)"
-              value={employeeCode}
-              onChange={(event) => {
-                setEmployeeCode(event.target.value === '' ? '' : Number(event.target.value));
-                clearQuote();
-              }}
-            />
-          </Stack>
-
-          {payType === 0 ? (
-            <TextField
-              size="small"
-              type="number"
-              label="پیش‌پرداخت پرداخت در محل (تومان، اختیاری)"
-              value={prePaidPriceToman}
-              onChange={(event) => {
-                setPrePaidPriceToman(event.target.value === '' ? '' : Math.max(0, Number(event.target.value)));
-                clearQuote();
-              }}
-            />
-          ) : null}
-
-          <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}>
-            <Button
-              variant="outlined"
-              disabled={!provinceCode || !cityCode || !shopId || loading}
-              onClick={loadKiosks}
-            >
-              دریافت لاکرها
-            </Button>
-            {kiosks.length ? (
-              <TextField
-                select
-                fullWidth
-                size="small"
-                label="لاکر مقصد (اختیاری)"
-                value={kioskId}
-                onChange={(event) => {
-                  setKioskId(event.target.value === '' ? '' : Number(event.target.value));
-                  clearQuote();
+                  >
+                    <Stack spacing={0.35} sx={{ minWidth: 0 }}>
+                      <Typography variant="body2" fontWeight={750} sx={{ overflowWrap: 'anywhere' }}>
+                        {line.title}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        تعداد: {count.toLocaleString('fa-IR')} · وزن ردیف: {formatGrams(weight * count)}
+                      </Typography>
+                    </Stack>
+                    <TextField
+                      fullWidth
+                      size="small"
+                      type="number"
+                      label="وزن هر عدد (گرم)"
+                      value={weight}
+                      error={weight <= 0}
+                      helperText={weight <= 0 ? 'برای محاسبهٔ هزینه لازم است.' : undefined}
+                      onChange={(event) => {
+                        if (!key) return;
+                        setItemWeights((previous) => ({
+                          ...previous,
+                          [key]: Math.max(0, Math.round(Number(event.target.value) || 0)),
+                        }));
+                        clearQuote();
+                      }}
+                      inputProps={{ min: 0, inputMode: 'numeric' }}
+                    />
+                  </Box>
+                );
+              })}
+              <Box
+                sx={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 1,
+                  pt: 0.5,
                 }}
               >
-                <MenuItem value="">بدون لاکر</MenuItem>
-                {kiosks.map((item) => (
-                  <MenuItem key={item.pk} value={item.pk}>
-                    {item.company} — {item.address}
-                  </MenuItem>
-                ))}
-              </TextField>
-            ) : null}
-          </Stack>
+                <Typography variant="body2" color="text.secondary">مجموع وزن کالاها</Typography>
+                <Chip label={formatGrams(productWeight)} size="small" color={productWeight > 0 ? 'success' : 'warning'} />
+              </Box>
+            </Stack>
+          </ShipmentSection>
+
+          <ShipmentSection
+            title="مقصد و بسته"
+            description="مقصد را با نشانی سفارش تطبیق دهید و ابعاد و وزن بستهٔ نهایی را ثبت کنید."
+          >
+            <TextField
+              select fullWidth size="small" label="استان *" value={provinceCode}
+              onChange={(event) => { setProvinceCode(Number(event.target.value)); setCityCode(0); clearQuote(); }}
+            >
+              <MenuItem value={0}>انتخاب استان</MenuItem>
+              {options?.states.map((item) => <MenuItem key={item.code} value={item.code}>{item.title}</MenuItem>)}
+            </TextField>
+            <TextField
+              select fullWidth size="small" label="شهر *" value={cityCode}
+              onChange={(event) => { setCityCode(Number(event.target.value)); clearQuote(); }}
+            >
+              <MenuItem value={0}>انتخاب شهر</MenuItem>
+              {cities.map((item) => <MenuItem key={item.code} value={item.code}>{item.title}</MenuItem>)}
+            </TextField>
+            <TextField
+              select fullWidth size="small" label="ابعاد جعبه *" value={boxId}
+              onChange={(event) => { setBoxId(Number(event.target.value)); clearQuote(); }}
+            >
+              <MenuItem value={0}>انتخاب جعبه</MenuItem>
+              {options?.boxes.map((item) => (
+                <MenuItem key={item.pk} value={item.pk}>
+                  {item.title}{item.length && item.width && item.height ? ` — ${item.length}×${item.width}×${item.height} سانتی‌متر` : ''}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              fullWidth size="small" type="number" label="وزن بسته‌بندی (گرم) *" value={packageWeight}
+              onChange={(event) => { setPackageWeight(event.target.value === '' ? '' : Math.max(0, Number(event.target.value))); clearQuote(); }}
+              inputProps={{ min: 0, inputMode: 'numeric' }}
+            />
+          </ShipmentSection>
+
+          <ShipmentSection
+            title="سرویس و ثبت مرسوله"
+            description="نوع ارسال، محتوای بسته و وضعیت اولیهٔ ثبت در تاپین را مشخص کنید."
+          >
+            <TextField
+              select fullWidth size="small" label="نوع سرویس *" value={orderType}
+              onChange={(event) => { setOrderType(event.target.value === '' ? '' : Number(event.target.value) as 1 | 3 | 5); clearQuote(); }}
+            >
+              <MenuItem value="">انتخاب سرویس</MenuItem><MenuItem value={1}>پیشتاز</MenuItem><MenuItem value={3}>ویژه</MenuItem><MenuItem value={5}>اکسپرس</MenuItem>
+            </TextField>
+            <TextField
+              select fullWidth size="small" label="نوع بسته‌بندی *" value={packetType}
+              onChange={(event) => { setPacketType(event.target.value === '' ? '' : Number(event.target.value) as 1 | 2 | 3); clearQuote(); }}
+            >
+              <MenuItem value="">انتخاب نوع بسته</MenuItem><MenuItem value={1}>پاکت</MenuItem><MenuItem value={2}>بسته</MenuItem><MenuItem value={3}>پاکت جوف</MenuItem>
+            </TextField>
+            <TextField
+              select fullWidth size="small" label="محتوای مرسوله *" value={contentType}
+              onChange={(event) => { setContentType(event.target.value === '' ? '' : Number(event.target.value) as 1 | 2 | 3 | 4); clearQuote(); }}
+            >
+              <MenuItem value="">انتخاب محتوا</MenuItem><MenuItem value={1}>عادی</MenuItem><MenuItem value={2}>مایعات</MenuItem><MenuItem value={3}>شکستنی</MenuItem><MenuItem value={4}>سایر</MenuItem>
+            </TextField>
+            <TextField
+              select fullWidth size="small" label="بیمهٔ مرسوله *" value={hasInsurance === null ? '' : hasInsurance ? 'yes' : 'no'}
+              onChange={(event) => { setHasInsurance(event.target.value === '' ? null : event.target.value === 'yes'); clearQuote(); }}
+            >
+              <MenuItem value="">انتخاب وضعیت بیمه</MenuItem><MenuItem value="yes">با بیمه</MenuItem><MenuItem value="no">بدون بیمه</MenuItem>
+            </TextField>
+            <TextField
+              select fullWidth size="small" label="وضعیت ثبت در تاپین *" value={registerType}
+              onChange={(event) => { setRegisterType(event.target.value === '' ? '' : Number(event.target.value) as 0 | 1 | 2); clearQuote(); }}
+            >
+              <MenuItem value="">انتخاب وضعیت</MenuItem><MenuItem value={0}>تحت بررسی</MenuItem><MenuItem value={1}>آمادهٔ چاپ</MenuItem><MenuItem value={2}>آمادهٔ ارسال</MenuItem>
+            </TextField>
+            <TextField
+              select fullWidth size="small" label="نحوهٔ پرداخت" value={payType}
+              onChange={(event) => { setPayType(event.target.value === '' ? '' : Number(event.target.value) as 0 | 1 | 2 | 3); clearQuote(); }}
+            >
+              <MenuItem value="">مطابق سفارش</MenuItem><MenuItem value={0}>پرداخت در محل</MenuItem><MenuItem value={1}>آنلاین</MenuItem><MenuItem value={2}>پس‌کرایه</MenuItem><MenuItem value={3}>ارسال رایگان</MenuItem>
+            </TextField>
+          </ShipmentSection>
+
+          <Accordion
+            disableGutters
+            elevation={0}
+            sx={{
+              border: 1,
+              borderColor: 'divider',
+              borderRadius: '12px !important',
+              '&:before': { display: 'none' },
+            }}
+          >
+            <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />} sx={{ px: { xs: 1.25, sm: 1.75 }, minHeight: 56 }}>
+              <Box>
+                <Typography variant="subtitle2" fontWeight={800}>گزینه‌های اختیاری</Typography>
+                <Typography variant="caption" color="text.secondary">هزینه‌ها، شناسه‌ها و ارسال به لاکر</Typography>
+              </Box>
+            </AccordionSummary>
+            <AccordionDetails sx={{ px: { xs: 1.25, sm: 1.75 }, pb: 1.75 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.25 }}>
+                <TextField
+                  fullWidth size="small" type="number" label="هزینهٔ بسته‌بندی (تومان)" value={packagingPriceToman}
+                  onChange={(event) => { setPackagingPriceToman(event.target.value === '' ? '' : Math.max(0, Number(event.target.value))); clearQuote(); }}
+                  inputProps={{ min: 0, inputMode: 'numeric' }}
+                />
+                {payType === 0 ? (
+                  <TextField
+                    fullWidth size="small" type="number" label="پیش‌پرداخت (تومان)" value={prePaidPriceToman}
+                    onChange={(event) => { setPrePaidPriceToman(event.target.value === '' ? '' : Math.max(0, Number(event.target.value))); clearQuote(); }}
+                    inputProps={{ min: 0, inputMode: 'numeric' }}
+                  />
+                ) : null}
+                <TextField
+                  fullWidth size="small" type="number" label="کد ارائه‌دهنده" value={presenterCode}
+                  onChange={(event) => { setPresenterCode(event.target.value); clearQuote(); }}
+                />
+                <TextField
+                  fullWidth size="small" type="number" label="کد کارمند" value={employeeCode}
+                  onChange={(event) => { setEmployeeCode(event.target.value === '' ? '' : Number(event.target.value)); clearQuote(); }}
+                />
+                <Stack direction={{ xs: 'column', sm: 'row' }} gap={1} alignItems={{ sm: 'center' }} sx={{ gridColumn: { xs: 'auto', sm: '1 / -1' } }}>
+                  <Button
+                    variant="outlined"
+                    disabled={!provinceCode || !cityCode || !shopId || loading}
+                    onClick={loadKiosks}
+                    sx={{ minHeight: 44, flexShrink: 0 }}
+                  >
+                    {loading ? 'در حال دریافت…' : 'دریافت فهرست لاکرها'}
+                  </Button>
+                  {kiosks.length ? (
+                    <TextField
+                      select fullWidth size="small" label="لاکر مقصد" value={kioskId}
+                      onChange={(event) => { setKioskId(event.target.value === '' ? '' : Number(event.target.value)); clearQuote(); }}
+                    >
+                      <MenuItem value="">بدون لاکر</MenuItem>
+                      {kiosks.map((item) => <MenuItem key={item.pk} value={item.pk}>{item.company} — {item.address}</MenuItem>)}
+                    </TextField>
+                  ) : null}
+                </Stack>
+                <FormControlLabel
+                  sx={{ gridColumn: { xs: 'auto', sm: '1 / -1' }, m: 0 }}
+                  control={
+                    <Switch
+                      checked={parcelTurning}
+                      disabled={kioskId === ''}
+                      onChange={(event) => { setParcelTurning(event.target.checked); clearQuote(); }}
+                    />
+                  }
+                  label="مرسوله در لاکر قابلیت چرخش دارد"
+                />
+              </Box>
+            </AccordionDetails>
+          </Accordion>
 
           {quote ? (
-            <Alert severity="success">
-              هزینه ارسال: {formatPrice(quote.total_send_price ?? quote.send_price)} — مبلغ کل: {formatPrice(quote.total_price)} — وزن کل: {formatGrams(quote.total_weight)}
+            <Alert severity="success" sx={{ borderRadius: 2 }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} gap={{ xs: 0.5, sm: 2 }} flexWrap="wrap">
+                <span>هزینهٔ ارسال: {formatPrice(quote.total_send_price ?? quote.send_price)}</span>
+                <span>مبلغ کل: {formatPrice(quote.total_price)}</span>
+                <span>وزن کل: {formatGrams(quote.total_weight)}</span>
+              </Stack>
             </Alert>
           ) : null}
           {quote && !quoteIsCurrent ? (
-            <Alert severity="warning">مشخصات بسته‌بندی تغییر کرده است؛ برای ثبت، دوباره استعلام بگیرید.</Alert>
+            <Alert severity="warning" sx={{ borderRadius: 2 }}>مشخصات بسته تغییر کرده؛ برای ثبت، دوباره هزینه را استعلام کنید.</Alert>
           ) : null}
 
           {!ready ? (
-            <Alert severity="warning">برای استعلام، فروشگاه، مقصد، جعبه، وزن بسته، نوع‌ها، بیمه و وزن کالا را تکمیل کنید.</Alert>
+            <Alert severity="warning" sx={{ borderRadius: 2 }}>
+              برای فعال‌شدن استعلام، این موارد را تکمیل کنید: {missingRequiredFields.join('، ')}.
+            </Alert>
           ) : null}
-          <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}>
-            <Button disabled={!ready || loading} variant="outlined" onClick={() => run('quote')}>
-              استعلام قیمت
+
+          <Stack
+            direction={{ xs: 'column-reverse', sm: 'row' }}
+            gap={1}
+            justifyContent="flex-start"
+            sx={{ pt: 0.5 }}
+          >
+            <Button
+              disabled={!ready || loading}
+              variant="outlined"
+              onClick={() => run('quote')}
+              sx={{ minHeight: 46, minWidth: { sm: 150 } }}
+            >
+              استعلام هزینهٔ ارسال
             </Button>
             <Button
               disabled={!ready || !quoteIsCurrent || loading}
               variant="contained"
-              onClick={() =>
-                window.confirm('مشخصات مشتری و بسته‌بندی تأیید و مرسوله در تاپین ثبت شود؟') && run('register')
-              }
+              onClick={() => window.confirm('مشخصات گیرنده و بسته تأیید و مرسوله در تاپین ثبت شود؟') && run('register')}
+              sx={{ minHeight: 46, minWidth: { sm: 190 } }}
             >
               ثبت مرسوله در تاپین
             </Button>
