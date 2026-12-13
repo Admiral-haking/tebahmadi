@@ -25,7 +25,7 @@ type ShippingAddressResult =
   | { success: true; data: NormalizedShippingAddress }
   | { success: false; error: string };
 
-function normalizeIranianMobile(value: string): string | null {
+export function normalizeIranianMobile(value: string): string | null {
   let digits = normalizeDigits(value).trim();
   if (!/^[+\d\s().-]+$/.test(digits)) return null;
   digits = digits.replace(/^00/, "+").replace(/[^+\d]/g, "");
