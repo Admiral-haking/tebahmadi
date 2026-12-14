@@ -60,7 +60,7 @@ export function MobileBottomNav() {
             : []),
         {
             key: "account",
-            label: user ? "سفارش‌ها" : "حساب کاربری",
+            label: user ? "سفارش‌ها" : "ورود",
             href: user ? "/orders" : "/auth",
             icon: user ? "orders" : "account",
             active: pathname.startsWith("/orders") || pathname.startsWith("/auth"),
@@ -92,15 +92,19 @@ export function MobileBottomNav() {
                 sx={{ height: 60, px: 1 }}
             >
                 {items.map((item) => {
+                    const isLoginEntry = item.key === "account" && !user;
+
                     return (
                         <Box
                             key={item.key}
                             component={Link}
                             href={item.href}
+                            aria-label={isLoginEntry ? "ورود یا ساخت حساب با شماره همراه" : item.label}
+                            title={isLoginEntry ? "ورود با شمارهٔ همراه و کد پیامکی" : undefined}
                             aria-current={item.active ? "page" : undefined}
                             sx={{
                                 flex: 1,
-                                minHeight: 46,
+                                minHeight: 54,
                                 display: "flex",
                                 flexDirection: "column",
                                 alignItems: "center",
@@ -117,8 +121,12 @@ export function MobileBottomNav() {
                                     borderRadius: "8px",
                                     display: "grid",
                                     placeItems: "center",
-                                    bgcolor: item.active ? TEB_COLORS.primary : "transparent",
-                                    color: item.active ? "#FFFFFF" : "inherit",
+                                    bgcolor: item.active
+                                        ? TEB_COLORS.primary
+                                        : isLoginEntry
+                                            ? "rgba(42,90,68,.10)"
+                                            : "transparent",
+                                    color: item.active ? "#FFFFFF" : isLoginEntry ? TEB_COLORS.primary : "inherit",
                                     transition: "background-color 0.18s ease, color 0.18s ease",
                                 }}
                             >
@@ -148,7 +156,7 @@ export function MobileBottomNav() {
                                 component="span"
                                 sx={{
                                     fontSize: "11px",
-                                    fontWeight: item.active ? 700 : 500,
+                                    fontWeight: item.active || isLoginEntry ? 700 : 500,
                                     lineHeight: 1.1,
                                 }}
                             >

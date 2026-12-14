@@ -13,7 +13,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import { ArrowLeft, Leaf, X } from 'lucide-react';
+import { ArrowLeft, Smartphone, X } from 'lucide-react';
 
 import { useAuth, useLoginDialog } from '@/auth';
 import { TEB_COLORS, TEB_RADII } from '@/theme/tokens';
@@ -151,14 +151,14 @@ export default function OptionalLoginPrompt() {
                 border: `1px solid ${TEB_COLORS.border}`,
               }}
             >
-              <Leaf size={21} strokeWidth={1.8} />
+              <Smartphone size={21} strokeWidth={1.8} />
             </Box>
             <Box>
               <Typography id="optional-login-title" component="h2" fontWeight={800} fontSize="1.1rem">
-                پیگیری سفارش‌ها آسان‌تر
+                برای پیگیری سفارش، وارد شوید
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 0.35 }}>
-                با حساب کاربری، سفارش‌ها و وضعیت ارسال را دنبال کنید.
+                ورود ساده با شمارهٔ همراه و کد پیامکی
               </Typography>
             </Box>
           </Stack>
@@ -170,7 +170,7 @@ export default function OptionalLoginPrompt() {
 
       <DialogContent sx={{ px: { xs: 2.25, sm: 3 }, pt: 0.5 }}>
         <Typography id="optional-login-description" variant="body2" color="text.secondary" sx={{ lineHeight: 1.9 }}>
-          برای ورود یا ساخت حساب، شمارهٔ همراهتان را وارد کنید. اگر ترجیح می‌دهید، می‌توانید بدون ورود به گشت‌وگذار ادامه دهید.
+          شمارهٔ همراهتان را وارد کنید تا کد یک‌بارمصرف برایتان پیامک شود. بدون ورود هم می‌توانید خرید و گشت‌وگذار را ادامه دهید.
         </Typography>
       </DialogContent>
 
@@ -187,7 +187,7 @@ export default function OptionalLoginPrompt() {
           }}
           sx={{ minHeight: 48, borderRadius: `${TEB_RADII.pill}px`, fontWeight: 800, bgcolor: TEB_COLORS.primary, '&:hover': { bgcolor: TEB_COLORS.primaryDark } }}
         >
-          ورود / ثبت‌نام
+          ورود با شماره همراه
         </Button>
         <Button
           variant="text"
@@ -195,7 +195,7 @@ export default function OptionalLoginPrompt() {
           onClick={dismiss}
           sx={{ minHeight: 44, borderRadius: `${TEB_RADII.pill}px`, color: TEB_COLORS.textSecondary, fontWeight: 700 }}
         >
-          فعلاً نه، ادامه بدون ورود
+          ادامه بدون ورود
         </Button>
       </DialogActions>
     </Dialog>

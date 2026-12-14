@@ -112,7 +112,7 @@ export type PriceCartResult =
 
 export type CheckoutResult =
   | { ok: true; redirectTo: string; redirectDelayMs?: number }
-  | { ok: false; error: string; authRequired?: boolean };
+  | { ok: false; error: string };
 
 export type SnappPayEligibilityResult = {
   enabled: boolean;

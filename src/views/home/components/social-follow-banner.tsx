@@ -1,9 +1,10 @@
-import ArrowBackIosNewRounded from "@mui/icons-material/ArrowBackIosNewRounded";
+import OpenInNewRounded from "@mui/icons-material/OpenInNewRounded";
 import CampaignOutlined from "@mui/icons-material/CampaignOutlined";
 import ChatBubbleOutlineRounded from "@mui/icons-material/ChatBubbleOutlineRounded";
 import Instagram from "@mui/icons-material/Instagram";
 import SendRounded from "@mui/icons-material/SendRounded";
 import { Box, Button, Container, Stack, Typography } from "@mui/material";
+import { TEB_COLORS } from "@/theme/tokens";
 
 export interface SiteSocialLink {
   platform?: string | null;
@@ -92,47 +93,79 @@ export default function SocialFollowBanner({
         aria-labelledby="social-follow-banner-title"
         dir="rtl"
         sx={{
-          display: "flex",
-          flexDirection: { xs: "column", md: "row" },
+          position: "relative",
+          isolation: "isolate",
+          overflow: "hidden",
+          display: "grid",
+          gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1.2fr) minmax(280px, .8fr)" },
           alignItems: "center",
-          justifyContent: "space-between",
-          gap: { xs: 2, md: 4 },
-          border: 1,
-          borderColor: "divider",
-          borderRadius: 2,
-          bgcolor: "background.paper",
+          gap: { xs: 2.25, md: 4 },
+          border: "1px solid rgba(197,160,89,.34)",
+          borderRadius: { xs: 2.5, sm: 3 },
+          background: `linear-gradient(115deg, ${TEB_COLORS.primaryDark} 0%, ${TEB_COLORS.primary} 72%, #326b50 100%)`,
+          color: "#fff",
           px: { xs: 2, sm: 3, md: 4 },
-          py: { xs: 2, sm: 2.5 },
+          py: { xs: 2.5, sm: 3, md: 3.25 },
+          boxShadow: "0 18px 42px rgba(33,73,54,.14)",
+          "&::before": {
+            content: '""',
+            position: "absolute",
+            zIndex: -1,
+            width: { xs: 190, md: 280 },
+            height: { xs: 190, md: 280 },
+            insetInlineEnd: { xs: -105, md: -115 },
+            top: { xs: -125, md: -175 },
+            border: "1px solid rgba(255,255,255,.12)",
+            borderRadius: "50%",
+            boxShadow: "0 0 0 24px rgba(255,255,255,.035), 0 0 0 48px rgba(255,255,255,.025)",
+            pointerEvents: "none",
+          },
         }}
       >
-        <Stack
-          direction="row"
-          alignItems="center"
-          spacing={1.5}
-          sx={{ minWidth: 0, width: { xs: "100%", md: "auto" } }}
-        >
-          <CampaignOutlined sx={{ color: "secondary.main", fontSize: { xs: 34, sm: 42 } }} aria-hidden />
-          <Stack spacing={0.35}>
-            <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7 }}>
-              برای اطلاع از آخرین تخفیف‌ها و موجودی محصولات
+        <Stack direction="row" alignItems="flex-start" spacing={{ xs: 1.5, sm: 2 }} sx={{ minWidth: 0, position: "relative" }}>
+          <Box
+            aria-hidden="true"
+            sx={{
+              width: { xs: 42, sm: 48 },
+              height: { xs: 42, sm: 48 },
+              flexShrink: 0,
+              display: "grid",
+              placeItems: "center",
+              borderRadius: "15px",
+              color: TEB_COLORS.gold,
+              bgcolor: "rgba(255,255,255,.09)",
+              border: "1px solid rgba(255,255,255,.13)",
+            }}
+          >
+            <CampaignOutlined sx={{ fontSize: { xs: 24, sm: 27 } }} />
+          </Box>
+          <Stack spacing={0.5} sx={{ minWidth: 0 }}>
+            <Typography component="span" sx={{ color: TEB_COLORS.gold, fontSize: { xs: 11, sm: 12 }, fontWeight: 700, lineHeight: 1.5 }}>
+              همراه طب احمدی در شبکه‌های اجتماعی
             </Typography>
             <Typography
               id="social-follow-banner-title"
               component="h2"
-              sx={{ color: "primary.main", fontSize: { xs: 15, sm: 17 }, fontWeight: 800, lineHeight: 1.6 }}
+              sx={{ color: "#fff", fontSize: { xs: 16, sm: 18 }, fontWeight: 800, lineHeight: 1.65 }}
             >
-              {brandName.trim() || "طب احمدی"} را در شبکه‌های اجتماعی دنبال کنید!
+              تازه‌های {brandName.trim() || "طب احمدی"} را دنبال کنید
+            </Typography>
+            <Typography component="p" sx={{ m: 0, color: "rgba(255,255,255,.78)", fontSize: { xs: 12, sm: 13 }, lineHeight: 1.8 }}>
+              از تخفیف‌ها و موجودشدن محصولات زودتر باخبر شوید.
             </Typography>
           </Stack>
         </Stack>
 
-        <Stack
-          direction="row"
-          useFlexGap
-          flexWrap="wrap"
-          gap={1.25}
-          dir="ltr"
-          sx={{ width: { xs: "100%", md: "auto" }, justifyContent: { xs: "center", md: "flex-start" } }}
+        <Box
+          sx={{
+            position: "relative",
+            display: "grid",
+            gridTemplateColumns: { xs: `repeat(${Math.min(visibleLinks.length, 2)}, minmax(0, 1fr))`, sm: "repeat(auto-fit, minmax(min(100%, 165px), 1fr))" },
+            gap: 1,
+            width: { xs: "100%", md: "auto" },
+            justifyContent: { xs: "stretch", md: "start" },
+            minWidth: 0,
+          }}
         >
           {visibleLinks.map((social) => (
             <Button
@@ -141,28 +174,32 @@ export default function SocialFollowBanner({
               href={social.url}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={social.label}
+              aria-label={`بازکردن ${social.label} در زبانهٔ جدید`}
               variant="outlined"
-              startIcon={<ArrowBackIosNewRounded sx={{ fontSize: "14px !important" }} aria-hidden />}
-              endIcon={<PlatformIcon platform={social.platform} />}
+              startIcon={<PlatformIcon platform={social.platform} />}
+              endIcon={<OpenInNewRounded sx={{ fontSize: "16px !important" }} aria-hidden />}
               sx={{
-                minWidth: { xs: 148, sm: 184 },
-                flex: { xs: "1 1 148px", sm: "0 1 auto" },
-                borderRadius: 999,
-                borderColor: "divider",
-                bgcolor: "rgba(243, 242, 229, .72)",
-                color: "text.secondary",
-                px: { xs: 1.5, sm: 2 },
+                minWidth: 0,
+                minHeight: 48,
+                borderRadius: "14px",
+                borderColor: "rgba(255,255,255,.36)",
+                bgcolor: "rgba(255,255,255,.08)",
+                color: "#fff",
+                px: { xs: 1, sm: 1.5 },
                 py: 0.75,
                 fontSize: { xs: 11, sm: 12 },
-                whiteSpace: "nowrap",
-                "&:hover": { borderColor: "primary.main", bgcolor: "rgba(243, 242, 229, 1)" },
+                fontWeight: 700,
+                whiteSpace: { xs: "normal", sm: "nowrap" },
+                lineHeight: 1.4,
+                "& .MuiButton-startIcon, & .MuiButton-endIcon": { color: TEB_COLORS.gold },
+                "&:hover": { borderColor: TEB_COLORS.gold, bgcolor: "rgba(255,255,255,.15)" },
+                "&:focus-visible": { outline: `3px solid ${TEB_COLORS.gold}`, outlineOffset: 2 },
               }}
             >
               {social.label}
             </Button>
           ))}
-        </Stack>
+        </Box>
       </Box>
     </Container>
   );

@@ -167,6 +167,74 @@ function OtpInput({
         </Box>
     );
 }
+
+function LoginStepIndicator({ isCodeStep }: { isCodeStep: boolean }) {
+    const steps = ["شماره همراه", "کد پیامک"];
+
+    return (
+        <Box
+            component="ol"
+            aria-label="مراحل ورود با شماره همراه"
+            sx={{
+                display: "grid",
+                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                gap: 1,
+                listStyle: "none",
+                p: 0,
+                m: 0,
+            }}
+        >
+            {steps.map((label, index) => {
+                const currentStep = isCodeStep ? 1 : 0;
+                const isCurrent = index === currentStep;
+                const isComplete = isCodeStep && index === 0;
+
+                return (
+                    <Box
+                        component="li"
+                        key={label}
+                        aria-current={isCurrent ? "step" : undefined}
+                        sx={{
+                            minWidth: 0,
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 1,
+                            px: 1.25,
+                            py: 1,
+                            borderRadius: `${TEB_RADII.md}px`,
+                            border: `1px solid ${isCurrent || isComplete ? TEB_COLORS.primary : TEB_COLORS.border}`,
+                            bgcolor: isCurrent || isComplete ? "rgba(42,90,68,.055)" : "transparent",
+                            color: isCurrent || isComplete ? TEB_COLORS.primary : TEB_COLORS.textSecondary,
+                        }}
+                    >
+                        <Box
+                            component="span"
+                            aria-hidden="true"
+                            sx={{
+                                width: 25,
+                                height: 25,
+                                flex: "0 0 25px",
+                                display: "grid",
+                                placeItems: "center",
+                                borderRadius: "50%",
+                                bgcolor: isCurrent || isComplete ? TEB_COLORS.primary : "#FFFFFF",
+                                color: isCurrent || isComplete ? "#FFFFFF" : TEB_COLORS.textSecondary,
+                                fontSize: 12,
+                                fontWeight: 800,
+                            }}
+                        >
+                            {isComplete ? "✓" : index === 0 ? "۱" : "۲"}
+                        </Box>
+                        <Typography component="span" sx={{ minWidth: 0, fontSize: { xs: 11, sm: 12 }, fontWeight: 700, whiteSpace: "nowrap" }}>
+                            {label}
+                        </Typography>
+                    </Box>
+                );
+            })}
+        </Box>
+    );
+}
+
 const RESEND_SECONDS = 60;
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -285,17 +353,19 @@ export default function AuthPageClient() {
                             <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.75 }}>
                                 {isCodeStep ? (
                                     <>
-                                        {manualCode ? "کد ورود ثبت‌شده را وارد کنید." : <>کد {OTP_LENGTH} رقمی ارسال‌شده به{" "}
+                                        {manualCode ? "کد ورود اعلام‌شده را در کادرهای زیر وارد کنید." : <>کد {OTP_LENGTH.toLocaleString("fa-IR")} رقمی به شمارهٔ{" "}
                                         <Box component="span" dir="ltr" sx={{ fontWeight: 700, fontFamily: "monospace", color: TEB_COLORS.textPrimary }}>
                                             {phone}
                                         </Box>{" "}
-                                        را وارد کنید.</>}
+                                        پیامک شد؛ آن را در کادرهای زیر بنویسید.</>}
                                     </>
                                 ) : (
-                                    "برای پیگیری سفارش‌ها و ثبت خرید، شماره موبایل خود را وارد کنید."
+                                    "شمارهٔ همراهتان را وارد کنید تا کد ورود برایتان پیامک شود."
                                 )}
                             </Typography>
                         </Stack>
+
+                        <LoginStepIndicator isCodeStep={isCodeStep} />
 
                         {error ? (
                             <Alert severity="error" sx={{ textAlign: "right", borderRadius: `${TEB_RADII.md}px` }}>
@@ -308,7 +378,7 @@ export default function AuthPageClient() {
                             <Box component="form" onSubmit={handlePhoneSubmit} textAlign="right">
                                 <Stack spacing={2.25}>
                                     <TextField
-                                        label="شماره موبایل"
+                                        label="شماره همراه"
                                         type="tel"
                                         value={phone}
                                         onChange={e => {
@@ -319,10 +389,10 @@ export default function AuthPageClient() {
                                             setPhone(plus + latin.replace(/\D/g, ''));
                                         }}
                                         fullWidth
-                                        autoFocus
                                         disabled={isSubmitting && step === "requesting"}
-                                        placeholder="شماره موبایل خود را وارد کنید"
-                                        helperText="می‌توانید شماره را با 0 یا +98 وارد کنید."
+                                        placeholder="۰۹۱۲۱۲۳۴۵۶۷"
+                                        autoComplete="tel-national"
+                                        helperText="مثلاً ۰۹۱۲۱۲۳۴۵۶۷؛ شماره با ۰ یا +۹۸ پذیرفته می‌شود."
                                         FormHelperTextProps={{ sx: { textAlign: "right" } }}
                                         inputProps={{
                                             inputMode: "numeric",
@@ -344,7 +414,7 @@ export default function AuthPageClient() {
                                             "&:hover": { bgcolor: TEB_COLORS.primaryDark },
                                         }}
                                     >
-                                        {step === "requesting" ? "در حال ارسال..." : "ارسال کد تایید"}
+                                        {step === "requesting" ? "در حال ارسال..." : "ارسال کد پیامکی"}
                                     </Button>
                                 </Stack>
                             </Box>

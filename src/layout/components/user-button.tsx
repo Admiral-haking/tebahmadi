@@ -77,26 +77,29 @@ export default function UserButton(): JSX.Element {
         return (
             <Button
                 onClick={() => openLogin()}
-                variant="outlined"
+                variant="contained"
+                aria-label="ورود یا ساخت حساب با شماره همراه"
+                title="ورود با شمارهٔ همراه و کد پیامکی"
                 startIcon={<BrandIcon name="account" size={17} strokeWidth={2} />}
                 sx={{
                     minHeight: 44,
-                    px: 2,
-                    borderRadius: "10px",
-                    bgcolor: TEB_COLORS.softSurface,
-                    borderColor: TEB_COLORS.border,
-                    color: TEB_COLORS.textPrimary,
-                    fontWeight: 600,
-                    fontSize: "13px",
+                    px: { md: 1.25, lg: 1.75 },
+                    borderRadius: "12px",
+                    bgcolor: TEB_COLORS.primary,
+                    color: "#FFFFFF",
+                    fontWeight: 750,
+                    fontSize: { md: "12px", lg: "13px" },
                     whiteSpace: "nowrap",
+                    boxShadow: "0 5px 14px rgba(42,90,68,.16)",
+                    "& .MuiButton-startIcon": { mr: { md: 0.6, lg: 1 } },
                     "&:hover": {
-                        bgcolor: TEB_COLORS.surface,
-                        borderColor: TEB_COLORS.primary,
-                        color: TEB_COLORS.primary,
+                        bgcolor: TEB_COLORS.primaryDark,
+                        boxShadow: "0 7px 18px rgba(42,90,68,.22)",
                     },
                 }}
             >
-                ورود / ثبت‌نام
+                <Box component="span" sx={{ display: { md: "none", lg: "inline" } }}>ورود با شماره همراه</Box>
+                <Box component="span" sx={{ display: { xs: "inline", md: "inline", lg: "none" } }}>ورود</Box>
             </Button>
         );
     }

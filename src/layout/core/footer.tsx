@@ -16,7 +16,7 @@ const quickLinks = [
   { href: "/store", label: "فروشگاه" },
   { href: "/orders", label: "پیگیری سفارش" },
   { href: "/cart", label: "سبد خرید" },
-  { href: "/auth", label: "حساب کاربری" },
+  { href: "/auth", label: "ورود با شماره همراه" },
 ];
 
 const contentLinks = [

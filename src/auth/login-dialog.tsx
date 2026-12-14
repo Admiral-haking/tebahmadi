@@ -209,8 +209,8 @@ export function LoginDialogProvider({ children }: { children: ReactNode }) {
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 {isCodeStep
-                  ? <>کد {OTP_LENGTH} رقمی ارسال‌شده به <Box component="span" dir="ltr" sx={{ fontWeight: 700, color: TEB_COLORS.textPrimary }}>{phone}</Box> را وارد کنید.</>
-                  : "برای ادامه، شماره موبایل خود را وارد کنید."}
+                  ? <>کد {OTP_LENGTH.toLocaleString("fa-IR")} رقمی به شمارهٔ <Box component="span" dir="ltr" sx={{ fontWeight: 700, color: TEB_COLORS.textPrimary }}>{phone}</Box> پیامک شد؛ آن را در کادرهای زیر وارد کنید.</>
+                  : "شمارهٔ همراهتان را وارد کنید تا کد ورود برایتان پیامک شود."}
               </Typography>
             </Stack>
 
@@ -220,7 +220,7 @@ export function LoginDialogProvider({ children }: { children: ReactNode }) {
               <Box component="form" onSubmit={(e) => { e.preventDefault(); void requestCode(phone); }}>
                 <Stack spacing={2}>
                   <TextField
-                    label="شماره موبایل"
+                    label="شماره همراه"
                     type="tel"
                     value={phone}
                     onChange={(e) => {
@@ -229,7 +229,10 @@ export function LoginDialogProvider({ children }: { children: ReactNode }) {
                       setPhone(plus + latin.replace(/\D/g, ""));
                     }}
                     fullWidth autoFocus required
-                    placeholder="شماره موبایل خود را وارد کنید"
+                    placeholder="۰۹۱۲۱۲۳۴۵۶۷"
+                    autoComplete="tel-national"
+                    helperText="شماره را با ۰ یا +۹۸ وارد کنید؛ هر دو پذیرفته می‌شود."
+                    FormHelperTextProps={{ sx: { textAlign: "right", lineHeight: 1.7 } }}
                     disabled={isSubmitting}
                     inputProps={{ inputMode: "numeric", dir: "ltr", style: { direction: "ltr", textAlign: "left", letterSpacing: 1, unicodeBidi: "plaintext" } }}
                   />
@@ -246,7 +249,7 @@ export function LoginDialogProvider({ children }: { children: ReactNode }) {
                       "&:hover": { bgcolor: TEB_COLORS.primaryDark },
                     }}
                   >
-                    {isSubmitting ? <CircularProgress size={22} color="inherit" /> : "ارسال کد تأیید"}
+                    {isSubmitting ? <CircularProgress size={22} color="inherit" /> : "ارسال کد پیامکی"}
                   </Button>
                 </Stack>
               </Box>

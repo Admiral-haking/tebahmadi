@@ -24,8 +24,6 @@ import {
 } from "@mui/material";
 
 import { useCart } from "@/components/cart/useCart";
-import { useAuth, useLoginDialog } from "@/auth";
-import { requiresCartLogin } from "@/features/cart/cart-auth";
 import type {
     ProductDetailData,
     ProductVariantDetail,
@@ -159,8 +157,6 @@ export default function ProductDetailClient({
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("md"), { noSsr: true });
     const { addFixedLine, addPerUnitLine, lines } = useCart();
-    const { user, status } = useAuth();
-    const { openLogin } = useLoginDialog();
     const hasVariants = product.variants.length > 0;
     const variantAttributes = product.variantAttributes ?? [];
     const reviews = product.reviews ?? [];
@@ -598,11 +594,6 @@ export default function ProductDetailClient({
             setSelectionErrors([]);
             setShowSuc(true);
         };
-
-        if (requiresCartLogin(status, Boolean(user))) {
-            openLogin(addSelectedLine);
-            return;
-        }
 
         addSelectedLine();
     };

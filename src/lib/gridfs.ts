@@ -1,10 +1,11 @@
 import { Readable } from 'node:stream';
 import mongoose, { Types } from 'mongoose';
 import sharp from 'sharp';
-import type { GridFSBucket, GridFSBucketReadStream } from 'mongodb';
 import { ALLOWED_IMAGE_MIME_SET } from './media-constants';
 
 const GRIDFS_BUCKET_NAME = 'fs';
+type GridFSBucket = InstanceType<typeof mongoose.mongo.GridFSBucket>;
+type GridFSBucketReadStream = ReturnType<GridFSBucket['openDownloadStream']>;
 
 const globalWithBucket = globalThis as typeof globalThis & {
   __gridfsBucket?: GridFSBucket;

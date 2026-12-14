@@ -27,7 +27,6 @@ import OfferInput from "./OfferInput";
 import CarrierSelect from "./CarrierSelect";
 import AddressForm from "./AddressForm";
 import CartSummary from "./CartSummary";
-import CartPaymentContext from "./CartPaymentContext";
 import SavedCartLines from "./SavedCartLines";
 import { useCartAvailability } from "./useCartAvailability";
 import { usePaymentCleanup } from "./usePaymentCleanup";
@@ -36,8 +35,6 @@ import { EmptyState } from "@/components/ui";
 import { TEB_COLORS, TEB_RADII } from "@/theme/tokens";
 import { logCartRecommendationEvents } from "./cart-suggestions.api";
 import CartUpsellCard, { type CartUpsellProduct } from "./CartUpsellCard";
-import { useAuth, useLoginDialog } from "@/auth";
-import { requiresCartLogin } from "@/features/cart/cart-auth";
 import { normalizeAndValidateShippingAddress } from "@/orders/validation/shipping-address";
 import { isCityInProvince } from "@/utils/location";
 
@@ -73,8 +70,6 @@ const collectVariantIdentityKeys = (variant: Record<string, unknown>): string[] 
 export default function CartPageContent() {
   usePaymentCleanup();
   const { state, lines, savedLines, clear, addFixedLine, addPerUnitLine, syncLineConstraints } = useCart();
-  const { user, status } = useAuth();
-  const { openLogin } = useLoginDialog();
   const [upsellProducts, setUpsellProducts] = React.useState<UpsellProduct[]>([]);
   const [isUpsellLoading, setIsUpsellLoading] = React.useState(false);
   const carouselRef = React.useRef<HTMLDivElement | null>(null);
@@ -328,14 +323,9 @@ export default function CartPageContent() {
         recentlyAddedTimer.current = window.setTimeout(() => setRecentlyAddedId(null), 1500);
       };
 
-      if (requiresCartLogin(status, Boolean(user))) {
-        openLogin(addUpsell);
-        return;
-      }
-
       addUpsell();
     },
-    [addFixedLine, addPerUnitLine, cartProductIdsKey, openLogin, status, user],
+    [addFixedLine, addPerUnitLine, cartProductIdsKey],
   );
 
   const scrollCarousel = React.useCallback((direction: number) => {
@@ -345,7 +335,7 @@ export default function CartPageContent() {
     container.scrollBy({ left: distance * direction, behavior: "smooth" });
   }, []);
 
-  const steps = ["سبد خرید", "آدرس و ارسال", "پرداخت"];
+  const steps = ["سبد خرید", "نشانی و پرداخت"];
   const [activeStep, setActiveStep] = React.useState(0);
   const [stepMessage, setStepMessage] = React.useState<string | null>(null);
   const [addressValidationAttempt, setAddressValidationAttempt] = React.useState(0);
@@ -362,34 +352,14 @@ export default function CartPageContent() {
       : null;
   const hasAddressForCheckout = addressValidationMessage === null;
 
-  const addressSummary = React.useMemo(
-    () =>
-      [
-        state.address?.state,
-        state.address?.city,
-        state.address?.address,
-        state.address?.postalCode ? `کد پستی ${state.address.postalCode}` : "",
-      ]
-        .filter((value): value is string => Boolean(value?.trim()))
-        .join("، "),
-    [state.address],
-  );
-  const shippingSummary = state.transportId
-    ? state.shippingPaymentMethod === "on_delivery"
-      ? "روش ارسال انتخاب شده؛ هزینهٔ ارسال هنگام تحویل پرداخت می‌شود."
-      : "روش ارسال انتخاب شده؛ هزینهٔ ارسال در همین سایت پرداخت می‌شود."
-    : "روش ارسال انتخاب نشده است.";
-
   React.useEffect(() => {
     if (checkoutStepRestoredRef.current || lines.length === 0) return;
     checkoutStepRestoredRef.current = true;
     const storedStep = Number(window.sessionStorage.getItem(CHECKOUT_STEP_STORAGE_KEY));
-    if (storedStep >= 2 && lines.length > 0 && hasAddressForCheckout && state.transportId) {
-      setActiveStep(2);
-    } else if (storedStep >= 1 && lines.length > 0) {
+    if (storedStep >= 1 && lines.length > 0) {
       setActiveStep(1);
     }
-  }, [hasAddressForCheckout, lines.length, state.transportId]);
+  }, [lines.length]);
 
   React.useEffect(() => {
     if (!lines.length) {
@@ -405,61 +375,55 @@ export default function CartPageContent() {
       setStepMessage("برای ادامه، حداقل یک کالا در سبد لازم است.");
       return;
     }
-    if (activeStep === 1 && !hasAddressForCheckout) {
-      setAddressValidationAttempt((attempt) => attempt + 1);
-      setStepMessage(addressValidationMessage ?? "اطلاعات گیرنده و نشانی را کامل کنید.");
-      return;
-    }
-    if (activeStep === 1 && !state.transportId) {
-      setStepMessage("لطفاً روش ارسال را انتخاب کنید.");
-      return;
-    }
     setStepMessage(null);
-    setActiveStep((s) => Math.min(s + 1, steps.length - 1));
+    setActiveStep(1);
   };
   const handleBack = () => {
     setStepMessage(null);
-    setActiveStep((s) => Math.max(s - 1, 0));
+    setActiveStep(0);
   };
+
+  const validateCheckoutDetails = React.useCallback(() => {
+    if (!lines.length) {
+      setStepMessage("سبد خرید شما خالی است.");
+      return false;
+    }
+    if (!hasAddressForCheckout) {
+      setAddressValidationAttempt((attempt) => attempt + 1);
+      setStepMessage(addressValidationMessage ?? "اطلاعات گیرنده و نشانی را کامل کنید.");
+      return false;
+    }
+    if (!state.transportId) {
+      setStepMessage("لطفاً روش ارسال را انتخاب کنید.");
+      window.requestAnimationFrame(() => {
+        document.getElementById("checkout-carrier")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+      return false;
+    }
+    setStepMessage(null);
+    return true;
+  }, [addressValidationMessage, hasAddressForCheckout, lines.length, state.transportId]);
 
   const showCart = activeStep === 0;
   const showAddress = activeStep === 1;
-  const showPayment = activeStep === 2;
 
   const renderStepper = (
-    <Stack direction="row" gap={1.25} alignItems="center" sx={{ flex: "1 1 auto" }}>
-      {activeStep !== 0 && (
-        <Button
-          sx={{
-            flex: "1 1 auto",
-            minHeight: 46,
-            borderRadius: `${TEB_RADII.pill}px`,
-            fontWeight: 700,
-          }}
-          variant="outlined"
-          onClick={handleBack}
-        >
-          مرحله قبل
-        </Button>
-      )}
-      {activeStep < steps.length - 1 && (
-        <Button
-          sx={{
-            flex: "1 1 auto",
-            minHeight: 46,
-            borderRadius: `${TEB_RADII.pill}px`,
-            fontWeight: 700,
-            bgcolor: TEB_COLORS.primary,
-            "&:hover": { bgcolor: TEB_COLORS.primaryDark },
-          }}
-          variant="contained"
-          disabled={lines.length === 0}
-          onClick={handleNext}
-        >
-          {activeStep === 0 ? "ادامه و ثبت آدرس" : "ادامه و پرداخت"}
-        </Button>
-      )}
-    </Stack>
+    <Button
+      fullWidth
+      sx={{
+        flex: "1 1 auto",
+        minHeight: 46,
+        borderRadius: `${TEB_RADII.pill}px`,
+        fontWeight: 700,
+        bgcolor: TEB_COLORS.primary,
+        "&:hover": { bgcolor: TEB_COLORS.primaryDark },
+      }}
+      variant="contained"
+      disabled={lines.length === 0}
+      onClick={handleNext}
+    >
+      ثبت نشانی و ادامه
+    </Button>
   );
 
   return (
@@ -468,10 +432,10 @@ export default function CartPageContent() {
         {/* Header */}
         <Stack spacing={0.75} sx={{ mb: 3 }}>
           <Typography variant="h4" component="h1" fontWeight={800} color={TEB_COLORS.textPrimary}>
-            سبد خرید
+            {showAddress ? "نشانی و پرداخت" : "سبد خرید"}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            اقلام انتخابی خود را بررسی کنید و سپس آدرس تحویل و روش ارسال را انتخاب نمایید.
+            کالاها را انتخاب کنید، نشانی تحویل را وارد کنید و سفارش را پرداخت کنید.
           </Typography>
         </Stack>
 
@@ -590,6 +554,11 @@ export default function CartPageContent() {
                       </Stack>
                     )}
                   </Stack>
+                  {lines.length > 0 ? (
+                    <Box sx={{ display: { xs: "block", md: "none" }, mt: 2 }}>
+                      {renderStepper}
+                    </Box>
+                  ) : null}
                 </Paper>
 
                 {(isUpsellLoading || upsellProducts.length > 0) && (
@@ -679,6 +648,7 @@ export default function CartPageContent() {
           {showAddress && (
             <Grid size={{ xs: 12, md: 8 }}>
               <Paper
+                id="checkout-address"
                 elevation={0}
                 sx={{
                   p: { xs: 2, md: 3 },
@@ -688,60 +658,44 @@ export default function CartPageContent() {
                 }}
               >
                 <Stack spacing={2.5}>
-                  <Stack spacing={0.5}>
-                    <Typography variant="subtitle1" fontWeight={800} color={TEB_COLORS.textPrimary}>
-                      اطلاعات گیرنده و آدرس تحویل
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      نام، نام خانوادگی، شماره تماس، استان، شهر، نشانی کامل و کد پستی ۱۰ رقمی را وارد کنید.
-                    </Typography>
+                  <Stack
+                    direction={{ xs: "column", sm: "row" }}
+                    spacing={1}
+                    alignItems={{ xs: "stretch", sm: "flex-start" }}
+                    justifyContent="space-between"
+                  >
+                    <Stack spacing={0.5}>
+                      <Typography variant="subtitle1" fontWeight={800} color={TEB_COLORS.textPrimary}>
+                        اطلاعات گیرنده و نشانی تحویل
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        نام، شماره تماس، نشانی کامل و کد پستی ۱۰ رقمی را وارد کنید.
+                      </Typography>
+                      <Typography variant="caption" color="primary.main" fontWeight={700}>
+                        خرید بدون ورود ممکن است؛ شمارهٔ همراه برای هماهنگی و پیگیری سفارش لازم است.
+                      </Typography>
+                    </Stack>
+                    <Button
+                      variant="text"
+                      size="small"
+                      onClick={handleBack}
+                      sx={{ flexShrink: 0, alignSelf: { xs: "flex-start", sm: "center" } }}
+                    >
+                      ویرایش سبد
+                    </Button>
                   </Stack>
                   <AddressForm validationAttempt={addressValidationAttempt} />
                   <Divider sx={{ borderColor: TEB_COLORS.border }} />
-                  <CarrierSelect />
+                  <Box id="checkout-carrier">
+                    <CarrierSelect />
+                  </Box>
                 </Stack>
               </Paper>
             </Grid>
           )}
 
-          {showPayment && (
-            <>
-              <CartPaymentContext
-                addressSummary={addressSummary}
-                shippingSummary={shippingSummary}
-                onEditShipping={() => {
-                  setStepMessage(null);
-                  setActiveStep(1);
-                }}
-              />
-              <Grid size={{ xs: 12, md: 8 }}>
-              <Paper
-                elevation={0}
-                sx={{
-                  p: { xs: 1, md: 1.5 },
-                  borderRadius: `${TEB_RADII.lg}px`,
-                  border: `1px solid ${TEB_COLORS.border}`,
-                  bgcolor: "#FFFFFF",
-                }}
-              >
-                <Stack spacing={1}>
-                  <Stack sx={{ px: 1.5, pt: 1 }} spacing={0.5}>
-                    <Typography variant="h6" fontWeight={800} color={TEB_COLORS.textPrimary}>
-                      پرداخت سفارش
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      مبلغ نهایی و درگاه پرداخت موردنظر را بررسی و انتخاب کنید.
-                    </Typography>
-                  </Stack>
-                  <CartSummary show action={renderStepper} />
-                </Stack>
-              </Paper>
-              </Grid>
-            </>
-          )}
-
           {/* Summary Sidebar */}
-          {!showPayment && <Grid size={{ xs: 12, md: 4 }}>
+          <Grid size={{ xs: 12, md: 4 }}>
             <Box sx={{ position: { md: "sticky" }, top: { md: 108 }, zIndex: 1 }}>
               <Paper
                 elevation={0}
@@ -761,7 +715,11 @@ export default function CartPageContent() {
                     <Divider sx={{ pt: 1, borderColor: TEB_COLORS.border }} />
                   </Stack>
                 )}
-                <CartSummary show={false} action={renderStepper} />
+                <CartSummary
+                  show={activeStep === 1}
+                  action={activeStep === 0 ? renderStepper : undefined}
+                  beforeCheckout={activeStep === 1 ? validateCheckoutDetails : undefined}
+                />
                 {lines.length > 0 && (
                   <Box sx={{ px: 2, pb: 1.5 }}>
                     <Button
@@ -778,7 +736,7 @@ export default function CartPageContent() {
                 )}
               </Paper>
             </Box>
-          </Grid>}
+          </Grid>
         </Grid>
       </Box>
     </Container>

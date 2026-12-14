@@ -14,7 +14,6 @@ import {
 import { useTransportOptions } from './useTransportOptions';
 
 import { useCart } from './useCart';
-import { useLoginDialog } from '@/auth';
 import {
   CHECKOUT_ATTEMPT_STORAGE_KEY,
   CHECKOUT_GATEWAY_STORAGE_KEY,
@@ -52,9 +51,16 @@ const cloneState = <T,>(value: T): T => {
   return JSON.parse(JSON.stringify(value)) as T;
 };
 
-export default function CartSummary({ show, action }: { show: boolean, action: ReactNode }) {
+export default function CartSummary({
+  show,
+  action,
+  beforeCheckout,
+}: {
+  show: boolean;
+  action?: ReactNode;
+  beforeCheckout?: () => boolean;
+}) {
   const { lines, state } = useCart();
-  const { openLogin } = useLoginDialog();
   useTransportOptions();
 
   const initialEstimate = useMemo(() => computeLocalEstimate(lines), [lines]);
@@ -207,6 +213,7 @@ export default function CartSummary({ show, action }: { show: boolean, action: R
   }, [pricingResult, lines]);
 
   const handleCheckout = (gateway: PaymentGateway) => {
+    if (beforeCheckout && !beforeCheckout()) return;
     setCheckoutError(null);
     setIsRedirectPending(false);
     if (redirectTimerRef.current !== null) {
@@ -240,10 +247,6 @@ export default function CartSummary({ show, action }: { show: boolean, action: R
             }
 
             window.location.href = result.redirectTo;
-          } else if (result.authRequired) {
-            // Not logged in → open the inline login modal and retry checkout
-            // automatically once the user signs in (no round-trip to /auth).
-            openLogin(() => handleCheckout(gateway));
           } else {
             if (typeof window !== 'undefined') {
               window.localStorage.removeItem(CHECKOUT_ATTEMPT_STORAGE_KEY);
@@ -472,9 +475,11 @@ export default function CartSummary({ show, action }: { show: boolean, action: R
         </Typography>
       </Stack>
 
-      <Stack direction="row" alignItems="center" sx={{ my: 2 }} gap={1}>
-        {action}
-      </Stack>
+      {action ? (
+        <Stack direction="row" alignItems="center" sx={{ my: 2 }} gap={1}>
+          {action}
+        </Stack>
+      ) : null}
 
       {show ? (
         <Stack gap={1.25} sx={{ my: 1 }}>
@@ -685,9 +690,53 @@ export default function CartSummary({ show, action }: { show: boolean, action: R
             }}
             endIcon={isCheckoutPending || isRedirectPending ? <CircularProgress color="inherit" size={18} /> : null}
           >
-            {isRedirectPending ? 'در حال انتقال به درگاه...' : 'پرداخت'}
+            {isRedirectPending ? 'در حال انتقال به درگاه...' : 'ثبت سفارش و پرداخت'}
           </Button>
         </Stack>
+      ) : null}
+
+      {show ? (
+        <>
+          <Box
+            sx={{
+              display: { xs: 'flex', md: 'none' },
+              position: 'fixed',
+              insetInline: 0,
+              bottom: 'calc(60px + env(safe-area-inset-bottom))',
+              zIndex: 1200,
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 1.25,
+              px: 1.5,
+              py: 1,
+              bgcolor: 'rgba(255,255,255,.97)',
+              borderTop: '1px solid var(--mui-palette-divider)',
+              boxShadow: '0 -8px 24px rgba(24, 46, 34, .10)',
+              backdropFilter: 'blur(12px)',
+            }}
+          >
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="caption" color="text.secondary" display="block">
+                مبلغ قابل پرداخت
+              </Typography>
+              <Typography variant="subtitle2" fontWeight={800} noWrap>
+                {pricingReady ? formatToman(totals.grandTotal) : 'در حال محاسبه'}
+              </Typography>
+            </Box>
+            <Button
+              variant="contained"
+              onClick={() => {
+                if (selectedGateway) handleCheckout(selectedGateway);
+              }}
+              disabled={checkoutDisabled}
+              endIcon={isCheckoutPending || isRedirectPending ? <CircularProgress color="inherit" size={17} /> : null}
+              sx={{ minHeight: 46, minWidth: 150, px: 2, borderRadius: 2.5, fontWeight: 800, flexShrink: 0 }}
+            >
+              {isRedirectPending ? 'در حال انتقال...' : 'ثبت و پرداخت'}
+            </Button>
+          </Box>
+          <Box aria-hidden="true" sx={{ display: { xs: 'block', md: 'none' }, height: 82 }} />
+        </>
       ) : null}
 
       {pricingMessage ? (
