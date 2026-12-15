@@ -611,9 +611,20 @@ export const menu = allMenu.filter(
 
 export default function AdminMenu() {
   const pathname = usePathname();
+  const groups = [
+    { title: "فروش", paths: ["/admin", "/admin/orders", "/admin/tracking", "/admin/offers", "/admin/accounting"] },
+    { title: "کالا و موجودی", paths: ["/admin/catalog", "/admin/inventory-comparison", "/admin/media"] },
+    { title: "ارسال و بازارها", paths: ["/admin/tapin", "/admin/transport", "/admin/digikala", "/admin/snapp", "/admin/basalaam", "/admin/holoo", "/admin/marketplace-health"] },
+    { title: "محتوا", paths: ["/admin/blog", "/admin/pages", "/admin/slide", "/admin/seo", "/admin/reviews"] },
+  ];
+  const matches = (href: string, prefix: string) => href === prefix || (prefix !== "/admin" && href.startsWith(`${prefix}/`));
+  const grouped = groups.map((group) => ({ ...group, items: menu.filter((item) => group.paths.some((path) => matches(item.href, path))) }));
+  grouped.push({ title: "پشتیبانی و تنظیمات", paths: [], items: menu.filter((item) => !groups.some((group) => group.paths.some((path) => matches(item.href, path)))) });
 
   return (
-    <List
+    <Box
+      component="nav"
+      aria-label="بخش‌های مدیریت"
       sx={{
         display: "grid",
         gap: 0.5,
@@ -622,7 +633,12 @@ export default function AdminMenu() {
         },
       }}
     >
-      {menu.map((item) => (
+      {grouped.filter((group) => group.items.length > 0).map((group) => (
+        <Box component="details" key={`${group.title}-${pathname}`} open={group.items.some((item) => pathname === item.href || (item.href !== "/admin" && pathname.startsWith(`${item.href}/`)))}
+          sx={{ borderBottom: "1px solid", borderColor: "divider", pb: 0.75, "& summary": { cursor: "pointer", color: "text.secondary", fontWeight: 700, fontSize: 13, py: 1.25, px: 1 } }}>
+          <Box component="summary">{group.title}</Box>
+          <List disablePadding>
+          {group.items.map((item) => (
         <ListItem key={item.href} disablePadding>
           <ListItemButton
             LinkComponent={Link}
@@ -631,7 +647,7 @@ export default function AdminMenu() {
             selected={pathname === item.href || (item.href !== "/admin" && pathname.startsWith(`${item.href}/`))}
             sx={{
               minHeight: 46,
-              borderRadius: 2.5,
+              borderRadius: "12px",
               px: 1.5,
               "&.Mui-selected": {
                 bgcolor: "rgba(42, 90, 68, .1)",
@@ -645,8 +661,11 @@ export default function AdminMenu() {
             <ListItemText primary={item.title} primaryTypographyProps={{ fontSize: 13.5, fontWeight: 600 }} />
           </ListItemButton>
         </ListItem>
+          ))}
+          </List>
+        </Box>
       ))}
-      <DeveloperMenu />
-    </List>
+      <List disablePadding><DeveloperMenu /></List>
+    </Box>
   );
 }

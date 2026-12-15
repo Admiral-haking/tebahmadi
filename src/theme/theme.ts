@@ -4,6 +4,7 @@ import { createTheme, SupportedColorScheme } from "@mui/material";
 import colorSchemes from "./schema";
 import localFont from "next/font/local";
 import { TEB_COLORS, TEB_FONT_SIZES, TEB_RADII, TEB_SPACING_BASE } from "./tokens";
+import { panelSurface } from "./design-system";
 
 export { TEB_COLORS, TEB_FONT_SIZES, TEB_RADII, TEB_SPACING_BASE } from "./tokens";
 
@@ -104,6 +105,17 @@ const useCreateTheme = (defaultColorScheme: SupportedColorScheme = "light") =>
                         overflowX: "clip",
                         minWidth: 320,
                         fontFeatureSettings: '"tnum" on',
+                        backgroundImage: "radial-gradient(ellipse at 95% 0%, rgba(181,205,177,.20), transparent 38rem)",
+                        backgroundAttachment: "scroll",
+                    },
+                    "*, *::before, *::after": { boxSizing: "border-box" },
+                    "button, input, select, textarea": { fontFamily: "inherit" },
+                    "input, textarea, select": { minWidth: 0 },
+                    "@media (max-width: 899px)": {
+                        "input, textarea, select": { fontSize: "16px" },
+                        ".MuiContainer-root": { paddingInline: "16px" },
+                        ".MuiDialog-paper": { margin: "12px", width: "calc(100% - 24px)", maxHeight: "calc(100dvh - 24px)" },
+                        ".MuiTableContainer-root": { maxWidth: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" },
                     },
                     a: {
                         color: "inherit",
@@ -151,12 +163,13 @@ const useCreateTheme = (defaultColorScheme: SupportedColorScheme = "light") =>
                 },
                 styleOverrides: {
                     root: {
-                        borderRadius: TEB_RADII.pill,
+                        borderRadius: 12,
                         minHeight: 44,
                         paddingInline: 20,
                         fontWeight: 600,
                         textTransform: "none",
-                        transition: "background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease",
+                        transition: "background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease",
+                        "&:focus-visible": { outline: `2px solid ${TEB_COLORS.primary}`, outlineOffset: 3 },
                     },
                     sizeSmall: {
                         minHeight: 42,
@@ -191,17 +204,17 @@ const useCreateTheme = (defaultColorScheme: SupportedColorScheme = "light") =>
                 },
                 styleOverrides: {
                     root: {
-                        borderRadius: TEB_RADII.lg,
-                        border: `1px solid ${TEB_COLORS.border}`,
-                        backgroundColor: TEB_COLORS.surface,
-                        boxShadow: "none",
+                        ...panelSurface,
+                        borderRadius: 18,
                     },
                 },
             },
             MuiPaper: {
                 styleOverrides: {
+                    elevation1: { ...panelSurface, borderRadius: 16 },
+                    elevation2: { ...panelSurface, borderRadius: 18 },
                     outlined: {
-                        borderColor: TEB_COLORS.border,
+                        borderColor: "rgba(112,137,113,.25)",
                     },
                 },
             },
@@ -209,8 +222,8 @@ const useCreateTheme = (defaultColorScheme: SupportedColorScheme = "light") =>
                 styleOverrides: {
                     root: {
                         minHeight: 48,
-                        borderRadius: TEB_RADII.md,
-                        backgroundColor: TEB_COLORS.surface,
+                        borderRadius: 12,
+                        backgroundColor: "rgba(255,255,255,.92)",
                         "&.MuiInputBase-multiline": {
                             minHeight: 112,
                             alignItems: "flex-start",
@@ -291,7 +304,7 @@ const useCreateTheme = (defaultColorScheme: SupportedColorScheme = "light") =>
             MuiDrawer: {
                 styleOverrides: {
                     paper: {
-                        backgroundColor: TEB_COLORS.background,
+                        backgroundColor: "#fbfcf9",
                         borderColor: TEB_COLORS.border,
                     },
                 },
@@ -299,7 +312,8 @@ const useCreateTheme = (defaultColorScheme: SupportedColorScheme = "light") =>
             MuiDialog: {
                 styleOverrides: {
                     paper: {
-                        borderRadius: TEB_RADII.lg,
+                        ...panelSurface,
+                        borderRadius: 20,
                         border: `1px solid ${TEB_COLORS.border}`,
                     },
                 },

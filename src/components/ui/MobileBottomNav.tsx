@@ -79,9 +79,13 @@ export function MobileBottomNav() {
                 left: 0,
                 right: 0,
                 zIndex: 1100,
-                bgcolor: "rgba(255, 255, 255, 0.96)",
-                backdropFilter: "blur(10px)",
-                borderTop: `1px solid ${TEB_COLORS.border}`,
+                bgcolor: "rgba(250, 252, 248, 0.98)",
+                "@supports (backdrop-filter: blur(1px))": {
+                    bgcolor: "rgba(250, 252, 248, 0.91)",
+                    backdropFilter: "blur(12px) saturate(125%)",
+                },
+                borderTop: "1px solid rgba(112,137,113,.25)",
+                boxShadow: "0 -5px 20px rgba(32,65,46,.08)",
                 pb: "env(safe-area-inset-bottom)",
             }}
         >
@@ -89,7 +93,7 @@ export function MobileBottomNav() {
                 direction="row"
                 alignItems="center"
                 justifyContent="space-around"
-                sx={{ height: 60, px: 1 }}
+                sx={{ minHeight: 64, px: 1, gap: 0.25 }}
             >
                 {items.map((item) => {
                     return (
@@ -99,8 +103,10 @@ export function MobileBottomNav() {
                             href={item.href}
                             aria-current={item.active ? "page" : undefined}
                             sx={{
-                                flex: 1,
-                                minHeight: 46,
+                                flex: "1 1 0",
+                                minWidth: 0,
+                                minHeight: 56,
+                                borderRadius: "12px",
                                 display: "flex",
                                 flexDirection: "column",
                                 alignItems: "center",
@@ -112,13 +118,13 @@ export function MobileBottomNav() {
                         >
                             <Box
                                 sx={{
-                                    width: 36,
-                                    height: 28,
-                                    borderRadius: "8px",
+                                    width: 40,
+                                    height: 30,
+                                    borderRadius: "10px",
                                     display: "grid",
                                     placeItems: "center",
-                                    bgcolor: item.active ? TEB_COLORS.primary : "transparent",
-                                    color: item.active ? "#FFFFFF" : "inherit",
+                                    bgcolor: item.active ? "rgba(42,90,68,.13)" : "transparent",
+                                    color: item.active ? TEB_COLORS.primaryDark : "inherit",
                                     transition: "background-color 0.18s ease, color 0.18s ease",
                                 }}
                             >
@@ -147,7 +153,7 @@ export function MobileBottomNav() {
                             <Typography
                                 component="span"
                                 sx={{
-                                    fontSize: "11px",
+                                    fontSize: "12px",
                                     fontWeight: item.active ? 700 : 500,
                                     lineHeight: 1.1,
                                 }}

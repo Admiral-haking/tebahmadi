@@ -4,8 +4,6 @@ import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 
 import { useCart, type CartLine } from '@/hooks/cart/useCart';
-import { useAuth, useLoginDialog } from '@/auth';
-import { requiresCartLogin } from '@/features/cart/cart-auth';
 import { axiosRequest, safeJson } from '@/utils/axios-request';
 import { CHECKOUT_GATEWAY_STORAGE_KEY } from './checkout-session';
 
@@ -15,8 +13,6 @@ export const CAMPAIGN_ATTRIBUTION_KEY = 'app:campaign-attribution:v1';
 /** Applies a campaign purchase link once, then removes its action parameters. */
 export default function BuyLinkHandler() {
   const { addFixedLine, addPerUnitLine, setOfferCode, setAttribution } = useCart();
-  const { user, status } = useAuth();
-  const { openLogin } = useLoginDialog();
   const handled = useRef(false);
 
   useEffect(() => {
@@ -67,24 +63,16 @@ export default function BuyLinkHandler() {
       toast.success('کالاها از لینک خرید به سبد افزوده شدند.');
     };
 
-    const continueAfterLogin = () => {
-      void addLinkedProducts().catch((error) =>
-        toast.error(error instanceof Error ? error.message : 'افزودن کالا ناموفق بود.'),
-      );
-    };
-
-    if (requiresCartLogin(status, Boolean(user))) {
-      openLogin(continueAfterLogin);
-    } else {
-      continueAfterLogin();
-    }
+    void addLinkedProducts().catch((error) =>
+      toast.error(error instanceof Error ? error.message : 'افزودن کالا ناموفق بود.'),
+    );
 
     url.searchParams.delete('buy');
     url.searchParams.delete('qty');
     url.searchParams.delete('coupon');
     url.searchParams.delete('gateway');
     window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-  }, [addFixedLine, addPerUnitLine, openLogin, setAttribution, setOfferCode, status, user]);
+  }, [addFixedLine, addPerUnitLine, setAttribution, setOfferCode]);
 
   return null;
 }

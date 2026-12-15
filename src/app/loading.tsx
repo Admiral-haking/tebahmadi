@@ -15,14 +15,16 @@ export default function Loading() {
         >
             <style>{`
                 @keyframes tebahmadi-loading-pulse {
-                    0%, 100% { opacity: .48; }
+                    0%, 100% { opacity: .65; }
                     50% { opacity: .9; }
                 }
                 .tebahmadi-loading-block {
-                    background: linear-gradient(110deg, #eeeede 8%, #f8f8f1 18%, #eeeede 33%);
-                    background-size: 200% 100%;
-                    animation: tebahmadi-loading-pulse 1.35s ease-in-out infinite;
-                    border: 1px solid #DEE0D0;
+                    background: #e8ede5;
+                    animation: tebahmadi-loading-pulse 1.8s ease-in-out infinite;
+                    border: 1px solid #dce5d8;
+                }
+                @media (prefers-reduced-motion: reduce) {
+                    .tebahmadi-loading-block { animation: none; }
                 }
                 .tebahmadi-loading-hero {
                     width: 100%;
@@ -49,7 +51,7 @@ export default function Loading() {
                         border-radius: 12px;
                     }
                     .tebahmadi-loading-categories {
-                        grid-template-columns: repeat(2, minmax(0, 1fr));
+                        grid-template-columns: repeat(3, minmax(0, 1fr));
                         gap: 8px;
                     }
                     .tebahmadi-loading-products {

@@ -14,7 +14,9 @@ function normalizedPathname(pathname: string): string {
 
 export function isLoginPromptRouteEligible(pathname: string): boolean {
   const path = normalizedPathname(pathname);
-  return path !== '/auth' && !path.startsWith('/auth/') && path !== '/admin' && !path.startsWith('/admin/');
+  return !['/auth', '/admin', '/cart', '/checkout', '/payment'].some(
+    (prefix) => path === prefix || path.startsWith(`${prefix}/`),
+  );
 }
 
 export function isProductDetailPath(pathname: string): boolean {

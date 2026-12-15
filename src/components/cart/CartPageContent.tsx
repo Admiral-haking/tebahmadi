@@ -36,8 +36,6 @@ import { EmptyState } from "@/components/ui";
 import { TEB_COLORS, TEB_RADII } from "@/theme/tokens";
 import { logCartRecommendationEvents } from "./cart-suggestions.api";
 import CartUpsellCard, { type CartUpsellProduct } from "./CartUpsellCard";
-import { useAuth, useLoginDialog } from "@/auth";
-import { requiresCartLogin } from "@/features/cart/cart-auth";
 import { normalizeAndValidateShippingAddress } from "@/orders/validation/shipping-address";
 import { isCityInProvince } from "@/utils/location";
 
@@ -73,8 +71,6 @@ const collectVariantIdentityKeys = (variant: Record<string, unknown>): string[] 
 export default function CartPageContent() {
   usePaymentCleanup();
   const { state, lines, savedLines, clear, addFixedLine, addPerUnitLine, syncLineConstraints } = useCart();
-  const { user, status } = useAuth();
-  const { openLogin } = useLoginDialog();
   const [upsellProducts, setUpsellProducts] = React.useState<UpsellProduct[]>([]);
   const [isUpsellLoading, setIsUpsellLoading] = React.useState(false);
   const carouselRef = React.useRef<HTMLDivElement | null>(null);
@@ -328,14 +324,9 @@ export default function CartPageContent() {
         recentlyAddedTimer.current = window.setTimeout(() => setRecentlyAddedId(null), 1500);
       };
 
-      if (requiresCartLogin(status, Boolean(user))) {
-        openLogin(addUpsell);
-        return;
-      }
-
       addUpsell();
     },
-    [addFixedLine, addPerUnitLine, cartProductIdsKey, openLogin, status, user],
+    [addFixedLine, addPerUnitLine, cartProductIdsKey],
   );
 
   const scrollCarousel = React.useCallback((direction: number) => {
@@ -350,6 +341,14 @@ export default function CartPageContent() {
   const [stepMessage, setStepMessage] = React.useState<string | null>(null);
   const [addressValidationAttempt, setAddressValidationAttempt] = React.useState(0);
   const checkoutStepRestoredRef = React.useRef(false);
+  const checkoutHeadingRef = React.useRef<HTMLHeadingElement>(null);
+
+  const focusCheckoutHeading = () => {
+    window.requestAnimationFrame(() => {
+      checkoutHeadingRef.current?.focus({ preventScroll: true });
+      checkoutHeadingRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+  };
 
   const addressValidation = React.useMemo(
     () => normalizeAndValidateShippingAddress(state.address),
@@ -416,10 +415,12 @@ export default function CartPageContent() {
     }
     setStepMessage(null);
     setActiveStep((s) => Math.min(s + 1, steps.length - 1));
+    focusCheckoutHeading();
   };
   const handleBack = () => {
     setStepMessage(null);
     setActiveStep((s) => Math.max(s - 1, 0));
+    focusCheckoutHeading();
   };
 
   const showCart = activeStep === 0;
@@ -467,7 +468,7 @@ export default function CartPageContent() {
       <Box sx={{ position: "relative", py: { xs: 3, md: 5 } }}>
         {/* Header */}
         <Stack spacing={0.75} sx={{ mb: 3 }}>
-          <Typography variant="h4" component="h1" fontWeight={800} color={TEB_COLORS.textPrimary}>
+          <Typography ref={checkoutHeadingRef} tabIndex={-1} variant="h4" component="h1" fontWeight={800} color={TEB_COLORS.textPrimary} sx={{ scrollMarginTop: 100 }}>
             سبد خرید
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -487,7 +488,7 @@ export default function CartPageContent() {
             bgcolor: "#FFFFFF",
           }}
         >
-          <Stepper alternativeLabel activeStep={activeStep}>
+          <Stepper alternativeLabel activeStep={activeStep} sx={{ '& .MuiStepLabel-label': { fontSize: { xs: '0.72rem', sm: '0.875rem' }, lineHeight: 1.6 }, '& .MuiStep-root': { px: { xs: 0.25, sm: 1 } } }}>
             {steps.map((label) => (
               <Step key={label}>
                 <StepLabel>
@@ -592,86 +593,7 @@ export default function CartPageContent() {
                   </Stack>
                 </Paper>
 
-                {(isUpsellLoading || upsellProducts.length > 0) && (
-                  <Paper
-                    elevation={0}
-                    sx={{
-                      p: { xs: 2, md: 2.75 },
-                      borderRadius: `${TEB_RADII.lg}px`,
-                      border: `1px solid ${TEB_COLORS.border}`,
-                      bgcolor: "#FFFFFF",
-                    }}
-                  >
-                    <Stack spacing={2}>
-                      <Stack direction="row" alignItems="center" justifyContent="space-between">
-                        <Typography variant="subtitle1" fontWeight={800} color={TEB_COLORS.textPrimary}>
-                          پیشنهادهای مکمل برای سبد شما
-                        </Typography>
-                        <Stack direction="row" spacing={0.5}>
-                          <IconButton
-                            size="small"
-                            onClick={() => scrollCarousel(-1)}
-                            aria-label="اسکرول به عقب"
-                            sx={{ border: `1px solid ${TEB_COLORS.border}`, width: 36, height: 36 }}
-                          >
-                            <ChevronRight size={18} />
-                          </IconButton>
-                          <IconButton
-                            size="small"
-                            onClick={() => scrollCarousel(1)}
-                            aria-label="اسکرول به جلو"
-                            sx={{ border: `1px solid ${TEB_COLORS.border}`, width: 36, height: 36 }}
-                          >
-                            <ChevronLeft size={18} />
-                          </IconButton>
-                        </Stack>
-                      </Stack>
-                      <Box sx={{ position: "relative" }}>
-                        <Box
-                          ref={carouselRef}
-                          sx={{
-                            display: "flex",
-                            gap: 1.5,
-                            overflowX: "auto",
-                            scrollSnapType: "x mandatory",
-                            scrollBehavior: "smooth",
-                            direction: "ltr",
-                            px: 0.5,
-                            py: 0.5,
-                            "&::-webkit-scrollbar": { display: "none" },
-                            scrollbarWidth: "none",
-                          }}
-                        >
-                          {isUpsellLoading && upsellProducts.length === 0 ? (
-                            <>
-                              {[...Array(4)].map((_, index) => (
-                                <Skeleton
-                                  key={`upsell-skeleton-${index}`}
-                                  variant="rounded"
-                                  width={180}
-                                  height={230}
-                                  sx={{ flex: "0 0 auto", borderRadius: `${TEB_RADII.md}px` }}
-                                />
-                              ))}
-                            </>
-                          ) : (
-                            upsellProducts.map((product) => {
-                              const isRecentlyAdded = recentlyAddedId === product.line.variantId;
-                              return (
-                                <CartUpsellCard
-                                  key={product.line.variantId}
-                                  isRecentlyAdded={isRecentlyAdded}
-                                  onAdd={() => handleUpsellClick(product)}
-                                  product={product}
-                                />
-                              );
-                            })
-                          )}
-                        </Box>
-                      </Box>
-                    </Stack>
-                  </Paper>
-                )}
+
               </Stack>
             </Grid>
           )}
@@ -779,6 +701,91 @@ export default function CartPageContent() {
               </Paper>
             </Box>
           </Grid>}
+
+          {showCart && (isUpsellLoading || upsellProducts.length > 0) && (
+            <Grid size={12}>
+              <Stack>
+                  <Paper
+                    elevation={0}
+                    sx={{
+                      p: { xs: 2, md: 2.75 },
+                      borderRadius: `${TEB_RADII.lg}px`,
+                      border: `1px solid ${TEB_COLORS.border}`,
+                      bgcolor: "#FFFFFF",
+                    }}
+                  >
+                    <Stack spacing={2}>
+                      <Stack direction="row" alignItems="center" justifyContent="space-between">
+                        <Typography variant="subtitle1" fontWeight={800} color={TEB_COLORS.textPrimary}>
+                          پیشنهادهای مکمل برای سبد شما
+                        </Typography>
+                        <Stack direction="row" spacing={0.5}>
+                          <IconButton
+                            size="small"
+                            onClick={() => scrollCarousel(-1)}
+                            aria-label="اسکرول به عقب"
+                            sx={{ border: `1px solid ${TEB_COLORS.border}`, width: 36, height: 36 }}
+                          >
+                            <ChevronRight size={18} />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            onClick={() => scrollCarousel(1)}
+                            aria-label="اسکرول به جلو"
+                            sx={{ border: `1px solid ${TEB_COLORS.border}`, width: 36, height: 36 }}
+                          >
+                            <ChevronLeft size={18} />
+                          </IconButton>
+                        </Stack>
+                      </Stack>
+                      <Box sx={{ position: "relative" }}>
+                        <Box
+                          ref={carouselRef}
+                          sx={{
+                            display: "flex",
+                            gap: 1.5,
+                            overflowX: "auto",
+                            scrollSnapType: "x mandatory",
+                            scrollBehavior: "smooth",
+                            direction: "ltr",
+                            px: 0.5,
+                            py: 0.5,
+                            "&::-webkit-scrollbar": { display: "none" },
+                            scrollbarWidth: "none",
+                          }}
+                        >
+                          {isUpsellLoading && upsellProducts.length === 0 ? (
+                            <>
+                              {[...Array(4)].map((_, index) => (
+                                <Skeleton
+                                  key={`upsell-skeleton-${index}`}
+                                  variant="rounded"
+                                  width={180}
+                                  height={230}
+                                  sx={{ flex: "0 0 auto", borderRadius: `${TEB_RADII.md}px` }}
+                                />
+                              ))}
+                            </>
+                          ) : (
+                            upsellProducts.map((product) => {
+                              const isRecentlyAdded = recentlyAddedId === product.line.variantId;
+                              return (
+                                <CartUpsellCard
+                                  key={product.line.variantId}
+                                  isRecentlyAdded={isRecentlyAdded}
+                                  onAdd={() => handleUpsellClick(product)}
+                                  product={product}
+                                />
+                              );
+                            })
+                          )}
+                        </Box>
+                      </Box>
+                    </Stack>
+                  </Paper>
+              </Stack>
+            </Grid>
+          )}
         </Grid>
       </Box>
     </Container>

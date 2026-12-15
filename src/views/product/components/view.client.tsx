@@ -24,8 +24,7 @@ import {
 } from "@mui/material";
 
 import { useCart } from "@/components/cart/useCart";
-import { useAuth, useLoginDialog } from "@/auth";
-import { requiresCartLogin } from "@/features/cart/cart-auth";
+import ProductShareButton from "@/components/ui/ProductShareButton";
 import type {
     ProductDetailData,
     ProductVariantDetail,
@@ -159,8 +158,6 @@ export default function ProductDetailClient({
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("md"), { noSsr: true });
     const { addFixedLine, addPerUnitLine, lines } = useCart();
-    const { user, status } = useAuth();
-    const { openLogin } = useLoginDialog();
     const hasVariants = product.variants.length > 0;
     const variantAttributes = product.variantAttributes ?? [];
     const reviews = product.reviews ?? [];
@@ -599,11 +596,6 @@ export default function ProductDetailClient({
             setShowSuc(true);
         };
 
-        if (requiresCartLogin(status, Boolean(user))) {
-            openLogin(addSelectedLine);
-            return;
-        }
-
         addSelectedLine();
     };
 
@@ -892,15 +884,7 @@ export default function ProductDetailClient({
                                 <Typography variant="h1" sx={{ fontSize: 26, fontWeight: 700 }}>
                                     {product.title}
                                 </Typography>
-                                <IconButton aria-label="اشتراک گذاری">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width={24} height={24} viewBox="0 0 24 24">
-                                        <g fill="none" stroke="currentColor" strokeWidth={1.5}>
-                                            <path d="M9 11.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0Z" />
-                                            <path strokeLinecap="round" d="M14.32 16.802L9 13.29m5.42-6.45L9.1 10.352" opacity={0.5} />
-                                            <path d="M19 18.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0Zm0-13a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0Z" />
-                                        </g>
-                                    </svg>
-                                </IconButton>
+                                <ProductShareButton title={product.title} />
                             </Stack>
                         </>
                     }
@@ -1163,15 +1147,7 @@ export default function ProductDetailClient({
                                     <Typography variant="h1" sx={{ fontSize: { xs: 26, md: 32 }, fontWeight: 700 }}>
                                         {product.title}
                                     </Typography>
-                                    <IconButton aria-label="اشتراک گذاری">
-                                        <svg xmlns="http://www.w3.org/2000/svg" width={24} height={24} viewBox="0 0 24 24">
-                                            <g fill="none" stroke="currentColor" strokeWidth={1.5}>
-                                                <path d="M9 11.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0Z" />
-                                                <path strokeLinecap="round" d="M14.32 16.802L9 13.29m5.42-6.45L9.1 10.352" opacity={0.5} />
-                                                <path d="M19 18.5a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0Zm0-13a2.5 2.5 0 1 1-5 0a2.5 2.5 0 0 1 5 0Z" />
-                                            </g>
-                                        </svg>
-                                    </IconButton>
+                                    <ProductShareButton title={product.title} />
                                 </Stack>
                             </>
                         }
