@@ -437,11 +437,7 @@ export default function CartSummary({
   }, [availableGateways, snappPayEnabled, selectedGateway]);
 
   const shippingDisplay = pricingReady
-    ? shippingInfo
-      ? shippingInfo.paymentMethod === 'on_delivery'
-        ? `${formatToman(shippingInfo.deferredPrice)} (پرداخت در محل)`
-        : formatToman(shippingInfo.chargedPrice)
-      : formatToman(totals.shippingTotal)
+    ? formatToman(shippingInfo?.chargedPrice ?? totals.shippingTotal)
     : 'پس از انتخاب روش';
 
   return (
@@ -458,11 +454,6 @@ export default function CartSummary({
         />
         <Line label="هزینه حمل" value={shippingDisplay} />
       </Stack>
-      {pricingReady && shippingInfo?.paymentMethod === 'on_delivery' ? (
-        <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
-          هزینه ارسال از مبلغ قابل پرداخت حذف شده و هنگام تحویل مرسوله تسویه می‌شود.
-        </Typography>
-      ) : null}
 
       <Divider sx={{ my: 2 }} />
 

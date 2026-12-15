@@ -32,7 +32,8 @@ export type CartAddress = {
   postalCode?: string;
 };
 
-export type ShippingPaymentMethod = 'online' | 'on_delivery';
+export const STOREFRONT_SHIPPING_PAYMENT_METHOD = 'online' as const;
+export type ShippingPaymentMethod = typeof STOREFRONT_SHIPPING_PAYMENT_METHOD;
 export type CartAttribution = { campaign?: string; source?: string; medium?: string };
 
 export type CartState = {

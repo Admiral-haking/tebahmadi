@@ -4,6 +4,8 @@ import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { Types } from 'mongoose';
 
+import { STOREFRONT_SHIPPING_PAYMENT_METHOD } from '@/features/cart/cart-domain';
+
 import { AUTH_COOKIE_NAME, verifyJwt } from '@/lib/auth';
 import { connectMongoose } from '@/lib/mongoose';
 import UserModel from '@/models/User';
@@ -54,7 +56,6 @@ const cartAddressSchema = z.object({
   postalCode: z.string().optional(),
 });
 
-const shippingPaymentSchema = z.enum(['online', 'on_delivery']);
 const attributionSchema = z.object({
   campaign: z.string().trim().max(160).optional(),
   source: z.string().trim().max(120).optional(),
@@ -67,7 +68,6 @@ const cartStateSchema = z.object({
   offerCode: z.string().nullable().optional(),
   transportId: z.string().nullable().optional(),
   address: cartAddressSchema.nullable().optional(),
-  shippingPaymentMethod: shippingPaymentSchema.default('online'),
   attribution: attributionSchema.optional(),
 });
 
@@ -98,8 +98,6 @@ type PriceCartSuccess = {
     transportName: string;
     price: number;
     chargedPrice: number;
-    deferredPrice: number;
-    paymentMethod: z.infer<typeof shippingPaymentSchema>;
     rowLabel?: string;
   };
 };
@@ -461,7 +459,7 @@ export async function priceCartAction(rawState: CartStateInput): Promise<PriceCa
     transportId: parsed.transportId,
     address: shippingAddress.data,
     offerCode: parsed.offerCode?.trim() ? parsed.offerCode.trim().toUpperCase() : undefined,
-    shippingPaymentMethod: parsed.shippingPaymentMethod,
+    shippingPaymentMethod: STOREFRONT_SHIPPING_PAYMENT_METHOD,
     attribution: parsed.attribution,
   };
 
@@ -488,8 +486,6 @@ export async function priceCartAction(rawState: CartStateInput): Promise<PriceCa
         transportName: pricing.shipping.transportName,
         price: pricing.shipping.price,
         chargedPrice: pricing.shipping.chargedPrice,
-        deferredPrice: pricing.shipping.deferredPrice,
-        paymentMethod: pricing.shipping.paymentMethod,
         rowLabel: pricing.shipping.rowLabel,
       },
     } satisfies PriceCartSuccess;
@@ -580,7 +576,7 @@ export async function checkoutAndPayAction(
     transportId: parsed.transportId,
     address: shippingAddress.data,
     offerCode: parsed.offerCode?.trim() ? parsed.offerCode.trim().toUpperCase() : undefined,
-    shippingPaymentMethod: parsed.shippingPaymentMethod,
+    shippingPaymentMethod: STOREFRONT_SHIPPING_PAYMENT_METHOD,
     checkoutAttemptKey: checkoutAttemptKey?.trim() || undefined,
     paymentMethod: gateway,
     attribution: parsed.attribution,

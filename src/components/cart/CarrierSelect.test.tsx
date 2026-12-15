@@ -25,7 +25,6 @@ describe("CarrierSelect", () => {
         shippingPaymentMethod: "online",
       },
       setTransportId: vi.fn(),
-      setShippingPaymentMethod: vi.fn(),
     });
     hooks.useTransportOptions.mockReturnValue({
       options: [
@@ -38,32 +37,33 @@ describe("CarrierSelect", () => {
     });
   });
 
-  it("renders carrier and payment choices as responsive radio cards", () => {
+  it("keeps carriers selectable and presents online shipping payment as information", () => {
     const markup = renderToStaticMarkup(<CarrierSelect />);
 
     expect(markup).toContain("روش و هزینه ارسال");
     expect(markup).toContain("پست پیشتاز");
     expect(markup).toContain("انتخاب شده");
     expect(markup).toContain("پرداخت هزینه ارسال در همین سایت");
-    expect(markup).toContain("پرداخت هزینه ارسال هنگام تحویل مرسوله");
+    expect(markup).not.toContain("پرداخت هزینه ارسال هنگام تحویل مرسوله");
+    expect(markup).not.toContain('aria-label="زمان پرداخت هزینه ارسال"');
     expect(markup).toContain('role="radio"');
     expect(markup).toContain('aria-checked="true"');
     expect(markup).not.toContain("<select");
   });
 
-  it("explains when shipping is paid on delivery", () => {
+  it("does not show delivery payment for a legacy cart", () => {
     hooks.useCart.mockReturnValue({
       state: {
         transportId: "post",
         shippingPaymentMethod: "on_delivery",
       },
       setTransportId: vi.fn(),
-      setShippingPaymentMethod: vi.fn(),
     });
 
     const markup = renderToStaticMarkup(<CarrierSelect />);
 
-    expect(markup).toContain("مبلغ ارسال در جمع کل محاسبه نمی‌شود");
+    expect(markup).toContain("پرداخت هزینه ارسال در همین سایت");
+    expect(markup).not.toContain("مبلغ ارسال در جمع کل محاسبه نمی‌شود");
   });
 
   it("keeps the retry action visible when transport options fail", () => {
