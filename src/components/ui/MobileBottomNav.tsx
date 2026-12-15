@@ -79,8 +79,11 @@ export function MobileBottomNav() {
                 left: 0,
                 right: 0,
                 zIndex: 1100,
-                bgcolor: "rgba(255, 255, 255, 0.96)",
-                backdropFilter: "blur(10px)",
+                bgcolor: "rgba(250, 252, 248, 0.98)",
+                "@supports (backdrop-filter: blur(1px))": {
+                    bgcolor: "rgba(250, 252, 248, 0.91)",
+                    backdropFilter: "blur(12px) saturate(125%)",
+                },
                 borderTop: `1px solid ${TEB_COLORS.border}`,
                 pb: "env(safe-area-inset-bottom)",
             }}
@@ -103,8 +106,10 @@ export function MobileBottomNav() {
                             title={isLoginEntry ? "ورود با شمارهٔ همراه و کد پیامکی" : undefined}
                             aria-current={item.active ? "page" : undefined}
                             sx={{
-                                flex: 1,
-                                minHeight: 54,
+                                flex: "1 1 0",
+                                minWidth: 0,
+                                minHeight: 56,
+                                borderRadius: "12px",
                                 display: "flex",
                                 flexDirection: "column",
                                 alignItems: "center",
@@ -155,7 +160,7 @@ export function MobileBottomNav() {
                             <Typography
                                 component="span"
                                 sx={{
-                                    fontSize: "11px",
+                                    fontSize: "12px",
                                     fontWeight: item.active || isLoginEntry ? 700 : 500,
                                     lineHeight: 1.1,
                                 }}

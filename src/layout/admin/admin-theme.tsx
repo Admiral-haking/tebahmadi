@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import { ThemeProvider, createTheme, useTheme } from "@mui/material/styles";
 import { TEB_COLORS, TEB_RADII } from "@/theme/tokens";
+import { panelSurface } from "@/theme/design-system";
 
 export default function AdminTheme({ children }: { children: ReactNode }) {
     const parent = useTheme();
@@ -24,10 +25,8 @@ export default function AdminTheme({ children }: { children: ReactNode }) {
                         defaultProps: { elevation: 0 },
                         styleOverrides: {
                             root: {
-                                borderRadius: TEB_RADII.lg,
-                                border: `1px solid ${TEB_COLORS.border}`,
-                                backgroundColor: TEB_COLORS.surface,
-                                boxShadow: "0 2px 10px rgba(34, 34, 34, 0.03)",
+                                ...panelSurface,
+                                borderRadius: 18,
                             },
                         },
                     },
@@ -35,8 +34,8 @@ export default function AdminTheme({ children }: { children: ReactNode }) {
                         defaultProps: { disableElevation: true },
                         styleOverrides: {
                             root: {
-                                borderRadius: TEB_RADII.md,
-                                minHeight: 40,
+                                borderRadius: 12,
+                                minHeight: 44,
                                 textTransform: "none",
                                 fontWeight: 600,
                             },
@@ -59,6 +58,12 @@ export default function AdminTheme({ children }: { children: ReactNode }) {
                                     color: TEB_COLORS.textPrimary,
                                 },
                             },
+                        },
+                    },
+                    MuiTableCell: {
+                        styleOverrides: {
+                            root: { padding: "12px 14px", borderColor: "rgba(112,137,113,.18)" },
+                            head: { fontWeight: 700 },
                         },
                     },
                 },

@@ -52,6 +52,7 @@ export default function OptionalLoginPrompt() {
     }
 
     if (status !== 'unauthenticated' || !isLoginPromptRouteEligible(pathname)) {
+      setOpen(false);
       return;
     }
 

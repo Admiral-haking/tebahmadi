@@ -42,8 +42,13 @@ const nextConfig: NextConfig = {
         dangerouslyAllowSVG: false,
         contentDispositionType: 'attachment',
         // Media thumbnails use query parameters such as ?type=thumb/original.
-        // Declaring the local path keeps the app compatible with Next.js 16.
-        localPatterns: [{ pathname: '/api/media/**' }],
+        // Product artwork is served from public/images as well as the media API.
+        localPatterns: [
+            { pathname: '/api/media/**' },
+            { pathname: '/images/**' },
+            { pathname: '/product-placeholder.svg' },
+            { pathname: '/tebahmadi-mark.svg' },
+        ],
     },
 
     // Production optimizations

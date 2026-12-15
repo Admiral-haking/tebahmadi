@@ -23,7 +23,7 @@ export const criticalLayoutCss = `
   }
   .teb-mobile-header__row {
     display: flex;
-    flex-direction: row-reverse;
+    flex-direction: row;
     align-items: center;
     width: 100%;
     min-width: 0;
@@ -62,10 +62,11 @@ export const criticalLayoutCss = `
     width: 100%;
     min-width: 0;
     gap: 6px;
-    padding: 4px 8px;
+    padding: 2px 8px;
     overflow: hidden;
     border-radius: 12px;
-    background: #f7f6f3;
+    border: 1px solid #dce5d8;
+    background: #f7f9f5;
   }
   .teb-mobile-header__search input {
     width: 100%;

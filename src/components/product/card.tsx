@@ -6,6 +6,7 @@ import { Box, Card, CardContent, Divider, Stack, Typography } from "@mui/materia
 import { ShoppingBag } from "lucide-react";
 import OptimizedImage from "../image";
 import { TEB_COLORS, TEB_RADII } from "@/theme/tokens";
+import { panelSurface } from "@/theme/design-system";
 import { PriceBlock } from "@/components/ui/PriceBlock";
 import { calculateDiscountPercent, formatFaNumber } from "@/lib/format";
 
@@ -69,9 +70,9 @@ export function ProductCard({
                 flexDirection: "column",
                 height: "100%",
                 minWidth: 0,
-                bgcolor: TEB_COLORS.surface,
+                ...panelSurface,
                 borderRadius: `${TEB_RADII.lg}px`,
-                border: `1px solid ${TEB_COLORS.border}`,
+                border: "1px solid rgba(112,137,113,.24)",
                 overflow: "hidden",
                 transition: "border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease",
                 opacity: inStock ? 1 : 0.78,
@@ -178,7 +179,7 @@ export function ProductCard({
                     title={title}
                     sx={{
                         color: TEB_COLORS.textPrimary,
-                        fontSize: { xs: "14px", sm: "15px" },
+                        fontSize: { xs: "15px", sm: "16px" },
                         fontWeight: 700,
                         lineHeight: 1.6,
                         display: "-webkit-box",

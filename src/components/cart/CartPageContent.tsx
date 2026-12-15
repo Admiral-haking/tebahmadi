@@ -340,6 +340,13 @@ export default function CartPageContent() {
   const [stepMessage, setStepMessage] = React.useState<string | null>(null);
   const [addressValidationAttempt, setAddressValidationAttempt] = React.useState(0);
   const checkoutStepRestoredRef = React.useRef(false);
+  const checkoutHeadingRef = React.useRef<HTMLHeadingElement>(null);
+  const focusCheckoutHeading = () => {
+    window.requestAnimationFrame(() => {
+      checkoutHeadingRef.current?.focus({ preventScroll: true });
+      checkoutHeadingRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+  };
 
   const addressValidation = React.useMemo(
     () => normalizeAndValidateShippingAddress(state.address),
@@ -377,10 +384,12 @@ export default function CartPageContent() {
     }
     setStepMessage(null);
     setActiveStep(1);
+    focusCheckoutHeading();
   };
   const handleBack = () => {
     setStepMessage(null);
     setActiveStep(0);
+    focusCheckoutHeading();
   };
 
   const validateCheckoutDetails = React.useCallback(() => {
@@ -431,7 +440,7 @@ export default function CartPageContent() {
       <Box sx={{ position: "relative", py: { xs: 3, md: 5 } }}>
         {/* Header */}
         <Stack spacing={0.75} sx={{ mb: 3 }}>
-          <Typography variant="h4" component="h1" fontWeight={800} color={TEB_COLORS.textPrimary}>
+          <Typography ref={checkoutHeadingRef} tabIndex={-1} variant="h4" component="h1" fontWeight={800} color={TEB_COLORS.textPrimary} sx={{ scrollMarginTop: 100 }}>
             {showAddress ? "نشانی و پرداخت" : "سبد خرید"}
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -451,7 +460,7 @@ export default function CartPageContent() {
             bgcolor: "#FFFFFF",
           }}
         >
-          <Stepper alternativeLabel activeStep={activeStep}>
+          <Stepper alternativeLabel activeStep={activeStep} sx={{ "& .MuiStepLabel-label": { fontSize: { xs: "0.72rem", sm: "0.875rem" }, lineHeight: 1.6 } }}>
             {steps.map((label) => (
               <Step key={label}>
                 <StepLabel>
@@ -561,86 +570,7 @@ export default function CartPageContent() {
                   ) : null}
                 </Paper>
 
-                {(isUpsellLoading || upsellProducts.length > 0) && (
-                  <Paper
-                    elevation={0}
-                    sx={{
-                      p: { xs: 2, md: 2.75 },
-                      borderRadius: `${TEB_RADII.lg}px`,
-                      border: `1px solid ${TEB_COLORS.border}`,
-                      bgcolor: "#FFFFFF",
-                    }}
-                  >
-                    <Stack spacing={2}>
-                      <Stack direction="row" alignItems="center" justifyContent="space-between">
-                        <Typography variant="subtitle1" fontWeight={800} color={TEB_COLORS.textPrimary}>
-                          پیشنهادهای مکمل برای سبد شما
-                        </Typography>
-                        <Stack direction="row" spacing={0.5}>
-                          <IconButton
-                            size="small"
-                            onClick={() => scrollCarousel(-1)}
-                            aria-label="اسکرول به عقب"
-                            sx={{ border: `1px solid ${TEB_COLORS.border}`, width: 36, height: 36 }}
-                          >
-                            <ChevronRight size={18} />
-                          </IconButton>
-                          <IconButton
-                            size="small"
-                            onClick={() => scrollCarousel(1)}
-                            aria-label="اسکرول به جلو"
-                            sx={{ border: `1px solid ${TEB_COLORS.border}`, width: 36, height: 36 }}
-                          >
-                            <ChevronLeft size={18} />
-                          </IconButton>
-                        </Stack>
-                      </Stack>
-                      <Box sx={{ position: "relative" }}>
-                        <Box
-                          ref={carouselRef}
-                          sx={{
-                            display: "flex",
-                            gap: 1.5,
-                            overflowX: "auto",
-                            scrollSnapType: "x mandatory",
-                            scrollBehavior: "smooth",
-                            direction: "ltr",
-                            px: 0.5,
-                            py: 0.5,
-                            "&::-webkit-scrollbar": { display: "none" },
-                            scrollbarWidth: "none",
-                          }}
-                        >
-                          {isUpsellLoading && upsellProducts.length === 0 ? (
-                            <>
-                              {[...Array(4)].map((_, index) => (
-                                <Skeleton
-                                  key={`upsell-skeleton-${index}`}
-                                  variant="rounded"
-                                  width={180}
-                                  height={230}
-                                  sx={{ flex: "0 0 auto", borderRadius: `${TEB_RADII.md}px` }}
-                                />
-                              ))}
-                            </>
-                          ) : (
-                            upsellProducts.map((product) => {
-                              const isRecentlyAdded = recentlyAddedId === product.line.variantId;
-                              return (
-                                <CartUpsellCard
-                                  key={product.line.variantId}
-                                  isRecentlyAdded={isRecentlyAdded}
-                                  onAdd={() => handleUpsellClick(product)}
-                                  product={product}
-                                />
-                              );
-                            })
-                          )}
-                        </Box>
-                      </Box>
-                    </Stack>
-                  </Paper>
-                )}
+
               </Stack>
             </Grid>
           )}
@@ -737,6 +667,93 @@ export default function CartPageContent() {
               </Paper>
             </Box>
           </Grid>
+
+          {showCart && (isUpsellLoading || upsellProducts.length > 0) && (
+            <Grid size={12}>
+              <Stack>
+
+                  <Paper
+                    elevation={0}
+                    sx={{
+                      p: { xs: 2, md: 2.75 },
+                      borderRadius: `${TEB_RADII.lg}px`,
+                      border: `1px solid ${TEB_COLORS.border}`,
+                      bgcolor: "#FFFFFF",
+                    }}
+                  >
+                    <Stack spacing={2}>
+                      <Stack direction="row" alignItems="center" justifyContent="space-between">
+                        <Typography variant="subtitle1" fontWeight={800} color={TEB_COLORS.textPrimary}>
+                          پیشنهادهای مکمل برای سبد شما
+                        </Typography>
+                        <Stack direction="row" spacing={0.5}>
+                          <IconButton
+                            size="small"
+                            onClick={() => scrollCarousel(-1)}
+                            aria-label="اسکرول به عقب"
+                            sx={{ border: `1px solid ${TEB_COLORS.border}`, width: 36, height: 36 }}
+                          >
+                            <ChevronRight size={18} />
+                          </IconButton>
+                          <IconButton
+                            size="small"
+                            onClick={() => scrollCarousel(1)}
+                            aria-label="اسکرول به جلو"
+                            sx={{ border: `1px solid ${TEB_COLORS.border}`, width: 36, height: 36 }}
+                          >
+                            <ChevronLeft size={18} />
+                          </IconButton>
+                        </Stack>
+                      </Stack>
+                      <Box sx={{ position: "relative" }}>
+                        <Box
+                          ref={carouselRef}
+                          sx={{
+                            display: "flex",
+                            gap: 1.5,
+                            overflowX: "auto",
+                            scrollSnapType: "x mandatory",
+                            scrollBehavior: "smooth",
+                            direction: "ltr",
+                            px: 0.5,
+                            py: 0.5,
+                            "&::-webkit-scrollbar": { display: "none" },
+                            scrollbarWidth: "none",
+                          }}
+                        >
+                          {isUpsellLoading && upsellProducts.length === 0 ? (
+                            <>
+                              {[...Array(4)].map((_, index) => (
+                                <Skeleton
+                                  key={`upsell-skeleton-${index}`}
+                                  variant="rounded"
+                                  width={180}
+                                  height={230}
+                                  sx={{ flex: "0 0 auto", borderRadius: `${TEB_RADII.md}px` }}
+                                />
+                              ))}
+                            </>
+                          ) : (
+                            upsellProducts.map((product) => {
+                              const isRecentlyAdded = recentlyAddedId === product.line.variantId;
+                              return (
+                                <CartUpsellCard
+                                  key={product.line.variantId}
+                                  isRecentlyAdded={isRecentlyAdded}
+                                  onAdd={() => handleUpsellClick(product)}
+                                  product={product}
+                                />
+                              );
+                            })
+                          )}
+                        </Box>
+                      </Box>
+                    </Stack>
+                  </Paper>
+                )
+              </Stack>
+            </Grid>
+          )}
         </Grid>
       </Box>
     </Container>

@@ -70,10 +70,6 @@ export default function SearchBox({ boxSx = {}, boxClassName, onSearchUrl: url, 
     });
 
 
-    useEffect(() => {
-        methods.setValue("q", initialQuery || "")
-    }, [initialQuery])
-
     return <Box
         className={boxClassName}
         sx={{
@@ -97,11 +93,15 @@ export default function SearchBox({ boxSx = {}, boxClassName, onSearchUrl: url, 
                         overflow: 'hidden',
                         width: '100%',
                         minWidth: 0,
-                        transition: 'all .2s ease',
+                        transition: 'border-color .16s ease, background-color .16s ease',
                         px: { xs: 1, sm: 2 },
                         gap: { xs: 0.75, sm: 2 },
-                        borderRadius: 3,
-                        bgcolor: 'background.default'
+                        borderRadius: '14px',
+                        bgcolor: 'rgba(255,255,255,.92)',
+                        border: '1px solid',
+                        borderColor: 'divider',
+                        color: 'primary.main',
+                        '&:focus-within': { borderColor: 'primary.main', boxShadow: '0 0 0 3px rgba(42,90,68,.10)' },
                     }}
                 >
                     {leadingIcon ?? <svg style={{ flexShrink: 0 }} xmlns="http://www.w3.org/2000/svg" width={24} height={24} viewBox="0 0 24 24">
@@ -114,7 +114,8 @@ export default function SearchBox({ boxSx = {}, boxClassName, onSearchUrl: url, 
                         render={({ field }) => <>
                             <InputBase
                                 {...props}
-                                placeholder="جستجو..."
+                                placeholder="جستجوی محصول..."
+                                inputProps={{ "aria-label": "جستجوی محصول" }}
                                 sx={{
                                     p: 1,
                                     minWidth: 0,

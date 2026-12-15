@@ -334,16 +334,6 @@ async function resolveCheckoutUser(address: CartStateInput['address']): Promise<
 
   if (!user) throw new Error('guest_user_create_failed');
 
-  const patch: Record<string, string> = {};
-  if (fname && !user.fname) patch.fname = fname;
-  if (lname && !user.lname) patch.lname = lname;
-  if (state && !user.state) patch.state = state;
-  if (city && !user.city) patch.city = city;
-  if (customerAddress && !user.address) patch.address = customerAddress;
-  if (Object.keys(patch).length > 0) {
-    await UserModel.updateOne({ _id: user._id }, { $set: patch }).exec();
-  }
-
   return { userId: user._id.toString(), guest: true };
 }
 

@@ -6,7 +6,7 @@ import OptimizedImage from '../image';
 import { BRAND } from '@/config/brand';
 import BrandLockup from '../brand-lockup';
 
-export default async function Logo({ size = 40, showName = false }: { size?: number; showName?: boolean }) {
+export default async function Logo({ size = 40, showName = false, compact = false }: { size?: number; showName?: boolean; compact?: boolean }) {
   const siteInfo = await loadSiteInfo();
   const appName = siteInfo?.appName ?? BRAND.name;
   const logoField = siteInfo?.logo;
@@ -52,7 +52,7 @@ export default async function Logo({ size = 40, showName = false }: { size?: num
       {showName ? (
         <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 3, minWidth: 0, whiteSpace: 'nowrap' }}>
           <span style={{ fontSize: Math.max(size / 2.5, 14), fontWeight: 800, lineHeight: 1.1 }}>{appName}</span>
-          <span style={{ fontSize: Math.max(size / 5.8, 9), color: 'var(--mui-palette-text-secondary)', lineHeight: 1.1 }}>اصالت طبیعت، عیار تندرستی</span>
+          {!compact && <span style={{ fontSize: Math.max(size / 5.8, 9), color: 'var(--mui-palette-text-secondary)', lineHeight: 1.1 }}>اصالت طبیعت، عیار تندرستی</span>}
         </span>
       ) : null}
     </Link>

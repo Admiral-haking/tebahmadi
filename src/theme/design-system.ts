@@ -44,8 +44,19 @@ export const responsiveContainer = {
 } as const;
 
 export const glassSurface = {
-  backgroundColor: "rgba(255, 255, 255, 0.88)",
-  backdropFilter: "blur(12px)",
-  WebkitBackdropFilter: "blur(12px)",
-  border: `1px solid ${brandTokens.color.border}`,
+  backgroundColor: "rgba(255, 255, 255, 0.94)",
+  "@supports (backdrop-filter: blur(1px))": {
+    backgroundColor: "rgba(250, 252, 248, 0.88)",
+    backdropFilter: "blur(12px) saturate(125%)",
+    WebkitBackdropFilter: "blur(12px) saturate(125%)",
+  },
+  border: "1px solid rgba(112, 137, 113, 0.24)",
+} as const;
+
+// Opaque surfaces keep scrolling lists inexpensive. Blur is reserved for floating navigation.
+export const panelSurface = {
+  backgroundColor: "#ffffff",
+  backgroundImage: "linear-gradient(145deg, rgba(255,255,255,.98), rgba(247,250,245,.94))",
+  border: "1px solid rgba(112,137,113,.22)",
+  boxShadow: "0 2px 5px rgba(32,65,46,.035), 0 12px 30px -20px rgba(32,65,46,.22)",
 } as const;

@@ -29,21 +29,24 @@ type AddressFormProps = {
 
 export default function AddressForm({ validationAttempt = 0 }: AddressFormProps) {
   const { state, setAddress } = useCart();
-  const { user } = useAuth();
+  const { user, status } = useAuth();
   const [values, setValues] = useState<CartAddress>(state.address ?? emptyAddress);
   const [touched, setTouched] = useState<Partial<Record<keyof CartAddress, boolean>>>({});
   const savedAddressLoadAttemptedRef = useRef(false);
+  const editedRef = useRef(false);
   const persistenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastHydratedAddressRef = useRef<string | null>(null);
   const formRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (savedAddressLoadAttemptedRef.current || state.address) return;
+    if (status !== 'authenticated' || savedAddressLoadAttemptedRef.current || state.address) return;
     savedAddressLoadAttemptedRef.current = true;
+    let cancelled = false;
     void loadSavedAddressAction().then((savedAddress) => {
-      if (savedAddress) setAddress(savedAddress as CartAddress);
-    });
-  }, [setAddress, state.address]);
+      if (!cancelled && !editedRef.current && savedAddress) setAddress(savedAddress as CartAddress);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [setAddress, state.address, status]);
 
   useEffect(() => {
     const candidateState = normalizePersianText(state.address?.state || user?.state || "").trim();
@@ -114,6 +117,7 @@ export default function AddressForm({ validationAttempt = 0 }: AddressFormProps)
   }, [setAddress, values]);
 
   const handleChange = (field: keyof CartAddress) => (event: ChangeEvent<HTMLInputElement>) => {
+    editedRef.current = true;
     const raw = event.target.value;
     const value =
       field === "phone" || field === "postalCode"
@@ -130,6 +134,7 @@ export default function AddressForm({ validationAttempt = 0 }: AddressFormProps)
   };
 
   const handleStateSelect = (_: unknown, newValue: string | null) => {
+    editedRef.current = true;
     setValues((previous) => {
       const nextState = newValue ?? "";
       if (previous.state === nextState) return previous;
@@ -142,6 +147,7 @@ export default function AddressForm({ validationAttempt = 0 }: AddressFormProps)
   };
 
   const handleCitySelect = (_: unknown, newValue: string | null) => {
+    editedRef.current = true;
     setValues((previous) => ({ ...previous, city: newValue ?? "" }));
   };
 

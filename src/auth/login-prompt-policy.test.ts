@@ -14,9 +14,10 @@ describe('optional login prompt policy', () => {
     expect(isLoginPromptRouteEligible('/admin/orders')).toBe(false);
   });
 
-  it('allows the prompt on public shopping pages, including cart and order tracking', () => {
+  it('keeps checkout uninterrupted while allowing the prompt on browsing pages', () => {
     expect(isLoginPromptRouteEligible('/')).toBe(true);
-    expect(isLoginPromptRouteEligible('/cart')).toBe(true);
+    expect(isLoginPromptRouteEligible('/cart')).toBe(false);
+    expect(isLoginPromptRouteEligible('/checkout/payment')).toBe(false);
     expect(isLoginPromptRouteEligible('/orders')).toBe(true);
   });
 
