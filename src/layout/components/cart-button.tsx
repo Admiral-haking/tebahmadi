@@ -12,9 +12,10 @@ export default function CartButton() {
     const { itemsCount } = useCart();
 
     return (
-        <NoSsr>
+        <NoSsr fallback={<span className="teb-desktop-cart-placeholder" aria-hidden="true" />}>
             <Tooltip title="سبد خرید">
                 <IconButton
+                    className="teb-desktop-cart"
                     onClick={() => router.push("/cart")}
                     aria-label="مشاهده سبد خرید"
                     sx={{

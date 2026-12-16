@@ -58,6 +58,7 @@ export default function UserButton(): JSX.Element {
     if (status === "loading" || status === "idle") {
         return (
             <Box
+                className="teb-desktop-account"
                 sx={{
                     width: 44,
                     height: 44,
@@ -76,6 +77,7 @@ export default function UserButton(): JSX.Element {
     if (!user) {
         return (
             <Button
+                className="teb-desktop-account"
                 onClick={() => openLogin()}
                 variant="contained"
                 aria-label="ورود یا ساخت حساب با شماره همراه"
@@ -107,6 +109,7 @@ export default function UserButton(): JSX.Element {
     return (
         <>
             <Button
+                className="teb-desktop-account"
                 onClick={() => setOpen(true)}
                 variant="outlined"
                 aria-label="حساب کاربری"

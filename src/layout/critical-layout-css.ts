@@ -1,9 +1,8 @@
 /**
- * A tiny, inline-safe stylesheet for the storefront chrome.
+ * Inline-safe layout rules for the storefront chrome.
  *
  * The full MUI/Emotion styles remain the source of truth. These rules only
- * prevent a flash of unstyled desktop and mobile headers while streamed MUI
- * styles are being parsed on slow mobile connections.
+ * keep the desktop and mobile headers arranged while streamed MUI styles load.
  */
 export const criticalLayoutCss = `
   *, *::before, *::after { box-sizing: border-box; }
@@ -184,9 +183,117 @@ export const criticalLayoutCss = `
   }
 
   @media (min-width: 900px) {
-    .teb-desktop-header { display: block; }
+    .teb-desktop-header {
+      display: block;
+      position: sticky;
+      top: 0;
+      z-index: 1100;
+      width: 100%;
+      background: rgba(255,255,255,.97);
+      border-bottom: 1px solid #dee0d0;
+    }
+    .teb-desktop-header__container {
+      width: min(1200px, calc(100% - 32px));
+      max-width: 1200px;
+      margin-inline: auto;
+      padding-inline: 16px;
+    }
+    .teb-desktop-header__primary,
+    .teb-desktop-header__secondary,
+    .teb-desktop-header__info,
+    .teb-desktop-menu {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+    }
+    .teb-desktop-header__primary {
+      min-height: 94px;
+      gap: 12px;
+      white-space: nowrap;
+    }
+    .teb-desktop-header__spacer { flex: 1 1 auto; }
+    .teb-desktop-header__search {
+      flex: 0 1 350px;
+      width: 350px;
+      min-width: 170px;
+      max-width: 350px;
+    }
+    .teb-desktop-header__search form,
+    .teb-desktop-header__search__field {
+      display: flex;
+      width: 100%;
+      min-width: 0;
+      margin: 0;
+    }
+    .teb-desktop-header__search__field {
+      flex-direction: row;
+      align-items: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 4px 12px;
+      overflow: hidden;
+      border: 1px solid #dce5d8;
+      border-radius: 14px;
+      background: rgba(255,255,255,.92);
+      color: #285d47;
+    }
+    .teb-desktop-header__search__field input {
+      flex: 1 1 auto;
+      width: 100%;
+      min-width: 0;
+      padding: 8px;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      text-align: right;
+      font: inherit;
+    }
+    .teb-desktop-header__search__field > svg { flex: 0 0 24px; width: 24px; height: 24px; }
+    .teb-desktop-categories,
+    .teb-desktop-header__support,
+    .teb-desktop-account,
+    .teb-desktop-cart {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 0 14px;
+      border: 1px solid #d5e0d3;
+      border-radius: 12px;
+      background: #f7f8f2;
+      color: #234f3d;
+      font: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.4;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .teb-desktop-categories { min-height: 48px; background: #285d47; color: #fff; }
+    .teb-desktop-categories svg { width: 19px; height: 19px; flex: 0 0 auto; }
+    .teb-desktop-header__support { min-height: 48px; }
+    .teb-desktop-cart { width: 44px; height: 44px; padding: 0; }
+    .teb-desktop-cart-placeholder { display: block; flex: 0 0 44px; width: 44px; height: 44px; }
+    .teb-desktop-header__secondary {
+      min-height: 56px;
+      justify-content: space-between;
+      gap: 16px;
+      border-top: 1px solid #dee0d0;
+    }
+    .teb-desktop-header__info { gap: 8px; min-width: 0; color: #285d47; }
+    .teb-desktop-header__info p { margin: 0; font-size: 14px; }
+    .teb-desktop-menu { gap: 4px; }
+    .teb-desktop-menu a { display: inline-flex; align-items: center; min-height: 42px; padding: 0 12px; color: inherit; text-decoration: none; white-space: nowrap; }
     .teb-mobile-header, .teb-mobile-bottom-nav { display: none; }
     .teb-app-main { padding-bottom: 32px; }
     .teb-announcement__link { display: inline-flex; }
+  }
+
+  @media (min-width: 900px) and (max-width: 1199px) {
+    .teb-desktop-header__primary { gap: 8px; }
+    .teb-desktop-header__search { flex-basis: 210px; width: 210px; }
+    .teb-desktop-header__support { padding-inline: 10px; }
+    .teb-desktop-menu a { padding-inline: 8px; }
   }
 `;

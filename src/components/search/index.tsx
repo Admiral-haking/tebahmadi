@@ -85,6 +85,7 @@ export default function SearchBox({ boxSx = {}, boxClassName, onSearchUrl: url, 
             <form onSubmit={onSubmit} noValidate autoComplete="off" style={{ minWidth: 0 }}>
 
                 <Stack
+                    className={boxClassName ? `${boxClassName}__field` : undefined}
                     direction="row"
                     alignItems="center"
                     gap={2}

@@ -22,6 +22,7 @@ export default function MegaMenu({ categories }: Props) {
   return (
     <>
       <Button
+        className="teb-desktop-categories"
         id="mega-btn-md"
         variant="contained"
         color="primary"
