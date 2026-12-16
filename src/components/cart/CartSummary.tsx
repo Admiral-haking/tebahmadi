@@ -483,15 +483,22 @@ export default function CartSummary({
 
       {show ? (
         <Stack gap={1.25} sx={{ my: 1 }}>
-          <Typography variant="subtitle2" fontWeight={700}>
-            روش پرداخت
-          </Typography>
+          <Box>
+            <Typography variant="subtitle2" fontWeight={800}>
+              روش پرداخت
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              روش دلخواه خود را انتخاب کنید.
+            </Typography>
+          </Box>
 
           <Box
+            role="group"
+            aria-label="روش‌های پرداخت"
             sx={{
               display: 'grid',
               gridTemplateColumns: 'minmax(0, 1fr)',
-              gap: 0.9,
+              gap: 1,
             }}
           >
             {paymentOptions.map((option) => {
@@ -501,95 +508,91 @@ export default function CartSummary({
                   key={option.value}
                   component="button"
                   type="button"
+                  aria-pressed={selected}
+                  aria-label={`${option.title}، ${option.subtitle}`}
+                  disabled={isCheckoutPending || isRedirectPending || option.disabled}
                   onClick={() => {
                     if (!isCheckoutPending && !isRedirectPending && !option.disabled) {
                       setSelectedGateway(option.value);
                     }
                   }}
                   sx={{
+                    appearance: 'none',
                     display: 'flex',
+                    flexDirection: 'row',
                     alignItems: 'center',
-                    gap: { xs: 1.25, md: 1.1 },
+                    justifyContent: 'flex-start',
+                    gap: { xs: 1.25, sm: 1.5 },
                     width: '100%',
-                    minHeight: { xs: 88, md: 78 },
-                    px: { xs: 1.35, md: 1.2 },
-                    py: { xs: 1.25, md: 1 },
-                    borderRadius: 2.25,
-                    border: '1px solid',
-                    borderColor: selected ? option.accent : `rgba(${option.accentCh} / 0.27)`,
-                    background: selected
-                      ? `linear-gradient(135deg, rgba(${option.accentCh} / 0.18), rgba(${option.accentCh} / 0.04))`
-                      : `linear-gradient(135deg, rgba(${option.accentCh} / 0.086), rgba(var(--mui-palette-text-primaryChannel) / 0.035))`,
-                    boxShadow: selected
-                      ? `0 10px 24px rgba(${option.accentCh} / 0.24), inset 0 1px 0 rgba(var(--mui-palette-common-backgroundChannel) / 0.55)`
-                      : `0 6px 16px rgba(var(--mui-palette-text-primaryChannel) / 0.07), inset 0 1px 0 rgba(${option.accentCh} / 0.094)`,
+                    minHeight: 82,
+                    px: { xs: 1.25, sm: 1.5 },
+                    py: 1.25,
+                    borderRadius: 2.5,
+                    border: selected ? '1.5px solid' : '1px solid',
+                    borderColor: selected ? 'success.main' : 'divider',
+                    bgcolor: selected ? 'rgba(var(--mui-palette-success-mainChannel) / 0.06)' : 'background.paper',
+                    boxShadow: selected ? '0 0 0 3px rgba(var(--mui-palette-success-mainChannel) / 0.07)' : 'none',
+                    color: 'text.primary',
+                    font: 'inherit',
+                    lineHeight: 1.45,
+                    textTransform: 'none',
                     textAlign: 'right',
-                    cursor: isCheckoutPending || isRedirectPending || option.disabled ? 'default' : 'pointer',
-                    opacity: option.disabled ? 0.72 : 1,
-                    transition: 'all 160ms ease',
+                    cursor: option.disabled ? 'not-allowed' : 'pointer',
+                    transition: 'border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease',
                     outline: 'none',
-                    position: 'relative',
-                    overflow: 'hidden',
-                    '&:before': {
-                      content: '""',
-                      position: 'absolute',
-                      inset: 0,
-                      background: `radial-gradient(circle at 12% 18%, rgba(${option.accentCh} / 0.19), transparent 38%)`,
-                      opacity: selected ? 1 : 0.55,
-                      pointerEvents: 'none',
+                    '&:focus-visible': {
+                      outline: '3px solid rgba(var(--mui-palette-success-mainChannel) / 0.28)',
+                      outlineOffset: 2,
                     },
                     '&:hover': isCheckoutPending || isRedirectPending || option.disabled
                       ? undefined
                       : {
-                        borderColor: option.accent,
-                        transform: 'translateY(-1px)',
-                        boxShadow: `0 12px 26px rgba(${option.accentCh} / 0.24), inset 0 1px 0 rgba(var(--mui-palette-common-backgroundChannel) / 0.55)`,
+                        borderColor: selected ? 'success.dark' : 'success.main',
+                        bgcolor: 'rgba(var(--mui-palette-success-mainChannel) / 0.045)',
                       },
+                    '&:disabled': { opacity: 0.58, cursor: 'not-allowed' },
                   }}
                 >
                   <Box
                     sx={{
-                      width: { xs: 44, md: 40 },
-                      height: { xs: 44, md: 40 },
+                      width: 44,
+                      height: 44,
                       borderRadius: 1.75,
                       display: 'grid',
                       placeItems: 'center',
-                      flexShrink: 0,
+                      flex: '0 0 44px',
                       color: option.accent,
                       overflow: 'hidden',
-                      position: 'relative',
-                      zIndex: 1,
-                      backgroundColor: selected ? 'rgba(var(--mui-palette-common-backgroundChannel) / 0.82)' : `rgba(${option.accentCh} / 0.07)`,
-                      boxShadow: `0 0 0 1px rgba(${option.accentCh} / 0.14)`,
+                      bgcolor: 'rgba(var(--mui-palette-text-primaryChannel) / 0.045)',
+                      border: '1px solid',
+                      borderColor: 'divider',
                       '& img': {
-                        width: { xs: 40, md: 36 },
-                        height: { xs: 40, md: 36 },
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'contain',
+                        p: 0.5,
                       },
                     }}
                   >
                     {option.icon}
                   </Box>
-                  <Box sx={{ flex: 1, minWidth: 0, position: 'relative', zIndex: 1 }} dir="rtl">
+                  <Box sx={{ flex: '1 1 auto', minWidth: 0, textAlign: 'right' }} dir="rtl">
                     <Stack
                       direction="row"
                       alignItems="center"
-                      justifyContent="space-between"
+                      justifyContent="flex-start"
                       gap={0.75}
-                      flexWrap="nowrap"
+                      flexWrap="wrap"
                       sx={{ minWidth: 0 }}
                     >
                       <Typography
                         variant={option.value === 'snapppay' ? 'body1' : 'body2'}
                         fontWeight={option.value === 'snapppay' ? 900 : 800}
                         sx={{
-                          color: selected ? option.accent : 'text.primary',
-                          textShadow: selected ? 'none' : '0 1px 0 rgba(var(--mui-palette-common-backgroundChannel) / 0.32)',
-                          // SnappPay's title_message comes from the eligible service and
-                          // must show in full — let it wrap instead of truncating.
-                          whiteSpace: option.value === 'snapppay' ? 'normal' : 'nowrap',
-                          overflow: option.value === 'snapppay' ? 'visible' : 'hidden',
-                          textOverflow: option.value === 'snapppay' ? 'clip' : 'ellipsis',
-                          lineHeight: 1.65,
+                          color: 'text.primary',
+                          whiteSpace: 'normal',
+                          overflowWrap: 'anywhere',
+                          lineHeight: 1.5,
                           minWidth: 0,
                         }}
                       >
@@ -601,13 +604,13 @@ export default function CartSummary({
                           size="small"
                           sx={{
                             height: 22,
-                            borderRadius: 1.25,
+                            borderRadius: 999,
                             color: option.accent,
-                            bgcolor: `rgba(${option.accentCh} / 0.078)`,
+                            bgcolor: `rgba(${option.accentCh} / 0.1)`,
                             border: '1px solid',
-                            borderColor: `rgba(${option.accentCh} / 0.2)`,
+                            borderColor: `rgba(${option.accentCh} / 0.22)`,
                             '& .MuiChip-label': {
-                              px: 0.75,
+                              px: 0.9,
                               fontSize: 11,
                               fontWeight: 800,
                             },
@@ -622,14 +625,10 @@ export default function CartSummary({
                         color="text.secondary"
                         sx={{
                           display: 'block',
-                          mt: { xs: 0.35, md: 0.15 },
-                          // SnappPay's description must show in full (second line).
-                          whiteSpace: option.value === 'snapppay' ? 'normal' : 'nowrap',
-                          overflow: option.value === 'snapppay' ? 'visible' : 'hidden',
-                          textOverflow: option.value === 'snapppay' ? 'clip' : 'ellipsis',
-                          lineHeight: 1.75,
-                          color: 'text.primary',
-                          opacity: 0.72,
+                          mt: 0.35,
+                          whiteSpace: 'normal',
+                          overflowWrap: 'anywhere',
+                          lineHeight: 1.6,
                           fontWeight: option.value === 'snapppay' ? 700 : 400,
                         }}
                       >
@@ -642,13 +641,11 @@ export default function CartSummary({
                       width: 16,
                       height: 16,
                       borderRadius: '50%',
-                      flexShrink: 0,
-                      position: 'relative',
-                      zIndex: 1,
+                      flex: '0 0 16px',
                       border: '2px solid',
-                      borderColor: selected ? option.accent : 'rgba(var(--mui-palette-text-primaryChannel) / 0.3)',
-                      backgroundColor: selected ? option.accent : 'transparent',
-                      boxShadow: selected ? 'inset 0 0 0 3px rgba(var(--mui-palette-common-backgroundChannel) / 0.9)' : 'none',
+                      borderColor: selected ? 'success.main' : 'rgba(var(--mui-palette-text-primaryChannel) / 0.3)',
+                      bgcolor: selected ? 'success.main' : 'transparent',
+                      boxShadow: selected ? 'inset 0 0 0 3px #fff' : 'none',
                     }}
                   />
                 </Box>
