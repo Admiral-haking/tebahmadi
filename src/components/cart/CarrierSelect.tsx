@@ -3,7 +3,6 @@
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
 import CreditCardRoundedIcon from '@mui/icons-material/CreditCardRounded';
 import LocalShippingRoundedIcon from '@mui/icons-material/LocalShippingRounded';
-import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded';
 import RadioButtonCheckedRoundedIcon from '@mui/icons-material/RadioButtonCheckedRounded';
 import RadioButtonUncheckedRoundedIcon from '@mui/icons-material/RadioButtonUncheckedRounded';
 import ReplayRoundedIcon from '@mui/icons-material/ReplayRounded';
@@ -12,123 +11,8 @@ import { useEffect } from 'react';
 
 import { TEB_COLORS, TEB_RADII } from '@/theme/tokens';
 
-import { useCart, type ShippingPaymentMethod } from './useCart';
+import { useCart } from './useCart';
 import { useTransportOptions, type TransportOption } from './useTransportOptions';
-
-type ChoiceCardProps = {
-  id: string;
-  title: string;
-  description: string;
-  selected: boolean;
-  accent: string;
-  selectedSurface: string;
-  icon: typeof CreditCardRoundedIcon;
-  onSelect: () => void;
-};
-
-function ChoiceCard({
-  id,
-  title,
-  description,
-  selected,
-  accent,
-  selectedSurface,
-  icon: Icon,
-  onSelect,
-}: ChoiceCardProps) {
-  const titleId = `${id}-title`;
-  const descriptionId = `${id}-description`;
-
-  return (
-    <ButtonBase
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      aria-labelledby={titleId}
-      aria-describedby={descriptionId}
-      onClick={onSelect}
-      sx={{
-        width: '100%',
-        minHeight: 76,
-        alignItems: 'stretch',
-        justifyContent: 'stretch',
-        textAlign: 'right',
-        border: `1px solid ${selected ? accent : TEB_COLORS.border}`,
-        borderRadius: `${TEB_RADII.md}px`,
-        bgcolor: selected ? selectedSurface : TEB_COLORS.surface,
-        color: TEB_COLORS.textPrimary,
-        transition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease',
-        '&:hover': {
-          borderColor: accent,
-          bgcolor: selected ? selectedSurface : TEB_COLORS.softSurface,
-        },
-        '&:focus-visible': {
-          outline: `2px solid ${accent}`,
-          outlineOffset: 2,
-        },
-        '@media (prefers-reduced-motion: reduce)': {
-          transition: 'none',
-        },
-      }}
-    >
-      <Stack
-        direction="row"
-        spacing={1.25}
-        alignItems="center"
-        sx={{ width: '100%', minWidth: 0, p: { xs: 1.25, sm: 1.5 } }}
-      >
-        <Box
-          sx={{
-            display: 'grid',
-            placeItems: 'center',
-            flexShrink: 0,
-            width: 28,
-            height: 28,
-            color: selected ? accent : TEB_COLORS.textSecondary,
-          }}
-        >
-          {selected ? (
-            <RadioButtonCheckedRoundedIcon fontSize="small" aria-hidden="true" />
-          ) : (
-            <RadioButtonUncheckedRoundedIcon fontSize="small" aria-hidden="true" />
-          )}
-        </Box>
-        <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography
-            id={titleId}
-            variant="body2"
-            fontWeight={800}
-            sx={{ overflowWrap: 'anywhere' }}
-          >
-            {title}
-          </Typography>
-          <Typography
-            id={descriptionId}
-            variant="caption"
-            color={TEB_COLORS.textSecondary}
-            sx={{ display: 'block', mt: 0.35, overflowWrap: 'anywhere' }}
-          >
-            {description}
-          </Typography>
-        </Box>
-        <Box
-          sx={{
-            display: 'grid',
-            placeItems: 'center',
-            flexShrink: 0,
-            width: 34,
-            height: 34,
-            borderRadius: `${TEB_RADII.sm}px`,
-            bgcolor: selected ? accent : TEB_COLORS.softSurface,
-            color: selected ? TEB_COLORS.surface : accent,
-          }}
-        >
-          <Icon fontSize="small" aria-hidden="true" />
-        </Box>
-      </Stack>
-    </ButtonBase>
-  );
-}
 
 function CarrierCard({
   carrier,
@@ -235,39 +119,12 @@ function CarrierCard({
   );
 }
 
-const paymentOptions: Array<{
-  value: ShippingPaymentMethod;
-  title: string;
-  description: string;
-  icon: typeof CreditCardRoundedIcon;
-  accent: string;
-  selectedSurface: string;
-}> = [
-  {
-    value: 'online',
-    title: 'پرداخت هزینه ارسال در همین سایت',
-    description: 'هزینه ارسال همراه با مبلغ سفارش در همین سایت پرداخت می‌شود.',
-    icon: CreditCardRoundedIcon,
-    accent: TEB_COLORS.error,
-    selectedSurface: TEB_COLORS.errorSoft,
-  },
-  {
-    value: 'on_delivery',
-    title: 'پرداخت هزینه ارسال هنگام تحویل مرسوله',
-    description: 'فقط هزینه ارسال را هنگام تحویل مرسوله پرداخت می‌کنید.',
-    icon: PaymentsRoundedIcon,
-    accent: TEB_COLORS.primary,
-    selectedSurface: '#EAF4EE',
-  },
-];
-
 export default function CarrierSelect() {
-  const { state, setTransportId, setShippingPaymentMethod } = useCart();
+  const { state, setTransportId } = useCart();
   const { options, isLoading, error, retry } = useTransportOptions();
 
   const value = state.transportId ?? '';
   const singleOption = options.length === 1;
-  const paymentMethod = state.shippingPaymentMethod ?? 'online';
   const hasOptions = options.length > 0;
   const showLoadError = Boolean(error) && !hasOptions;
   const selectedCarrier =
@@ -426,39 +283,22 @@ export default function CarrierSelect() {
           )}
         </Box>
 
-        <Box component="fieldset" sx={{ border: 0, m: 0, minWidth: 0, p: 0 }}>
-          <Typography component="legend" variant="body2" fontWeight={800} sx={{ mb: 1 }}>
-            زمان پرداخت هزینه ارسال
-          </Typography>
-          <Box role="radiogroup" aria-label="زمان پرداخت هزینه ارسال">
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' },
-                gap: 1,
-              }}
-            >
-              {paymentOptions.map((option) => (
-                <ChoiceCard
-                  key={option.value}
-                  id={`shipping-payment-${option.value}`}
-                  title={option.title}
-                  description={option.description}
-                  selected={paymentMethod === option.value}
-                  accent={option.accent}
-                  selectedSurface={option.selectedSurface}
-                  icon={option.icon}
-                  onSelect={() => setShippingPaymentMethod(option.value)}
-                />
-              ))}
-            </Box>
+        <Stack
+          direction="row"
+          spacing={1}
+          alignItems="center"
+          sx={{ p: 1.25, borderRadius: `${TEB_RADII.md}px`, bgcolor: TEB_COLORS.softSurface }}
+        >
+          <CreditCardRoundedIcon fontSize="small" aria-hidden="true" />
+          <Box>
+            <Typography variant="body2" fontWeight={800}>
+              پرداخت هزینه ارسال در همین سایت
+            </Typography>
+            <Typography variant="caption" color={TEB_COLORS.textSecondary}>
+              هزینه ارسال همراه با مبلغ سفارش پرداخت می‌شود.
+            </Typography>
           </Box>
-          {paymentMethod === 'on_delivery' ? (
-            <FormHelperText sx={{ mt: 1, mx: 0 }}>
-              مبلغ ارسال در جمع کل محاسبه نمی‌شود و هنگام تحویل کالا پرداخت خواهد شد.
-            </FormHelperText>
-          ) : null}
-        </Box>
+        </Stack>
 
         {isLoading && hasOptions ? (
           <Stack direction="row" spacing={1} alignItems="center" color={TEB_COLORS.textSecondary}>

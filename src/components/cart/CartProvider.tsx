@@ -14,11 +14,11 @@ import {
 
 import {
   applyQuantityConstraints,
+  STOREFRONT_SHIPPING_PAYMENT_METHOD,
   type CartAddress,
   type CartAttribution,
   type CartLine,
   type CartState,
-  type ShippingPaymentMethod,
   type Unit,
   isMongoObjectId,
   isStaleCartLine,
@@ -60,7 +60,7 @@ const defaultState: CartState = {
   offerCode: null,
   transportId: null,
   address: null,
-  shippingPaymentMethod: 'online',
+  shippingPaymentMethod: STOREFRONT_SHIPPING_PAYMENT_METHOD,
 };
 
 type CartAction =
@@ -82,7 +82,6 @@ type CartAction =
   | { type: 'SET_OFFER_CODE'; code: string | null }
   | { type: 'SET_TRANSPORT_ID'; transportId: string | null }
   | { type: 'SET_ADDRESS'; address: CartAddress | null }
-  | { type: 'SET_SHIPPING_PAYMENT_METHOD'; method: ShippingPaymentMethod }
   | { type: 'SET_ATTRIBUTION'; attribution: CartAttribution | undefined };
 
 const isPerUnit = (line: CartLine) => line.priceModel === 'per_unit';
@@ -254,9 +253,6 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       if (JSON.stringify(state.address) === JSON.stringify(action.address)) return state;
       return { ...state, address: action.address };
     }
-    case 'SET_SHIPPING_PAYMENT_METHOD': {
-      return { ...state, shippingPaymentMethod: action.method };
-    }
     case 'SET_ATTRIBUTION': {
       return { ...state, attribution: action.attribution };
     }
@@ -300,8 +296,6 @@ function readStoredState(requirePersistentIds: boolean): StoredCartState {
       : [];
     const lines = parsedLines.filter((line) => !isStaleCartLine(line, requirePersistentIds));
     const savedLines = parsedSavedLines.filter((line) => !isStaleCartLine(line, requirePersistentIds));
-    const shippingPaymentMethod: ShippingPaymentMethod =
-      parsed.shippingPaymentMethod === 'on_delivery' ? 'on_delivery' : 'online';
 
     const state: CartState = {
       lines,
@@ -309,7 +303,7 @@ function readStoredState(requirePersistentIds: boolean): StoredCartState {
       offerCode: normalizeOfferCode(parsed.offerCode),
       transportId: parsed.transportId ?? null,
       address: parsed.address ?? null,
-      shippingPaymentMethod,
+      shippingPaymentMethod: STOREFRONT_SHIPPING_PAYMENT_METHOD,
       attribution: normalizeAttribution(parsed.attribution),
     };
     return {
@@ -340,7 +334,6 @@ type CartContextValue = {
   setOfferCode: (code: string | null) => void;
   setTransportId: (transportId: string | null) => void;
   setAddress: (address: CartAddress | null) => void;
-  setShippingPaymentMethod: (method: ShippingPaymentMethod) => void;
   setAttribution: (attribution: CartAttribution | undefined) => void;
   syncLineConstraints: (
     variantId: string,
@@ -420,10 +413,6 @@ export function CartProvider({
   const setOfferCode = useCallback((code: string | null) => dispatch({ type: 'SET_OFFER_CODE', code }), []);
   const setTransportId = useCallback((transportId: string | null) => dispatch({ type: 'SET_TRANSPORT_ID', transportId }), []);
   const setAddress = useCallback((address: CartAddress | null) => dispatch({ type: 'SET_ADDRESS', address }), []);
-  const setShippingPaymentMethod = useCallback(
-    (method: ShippingPaymentMethod) => dispatch({ type: 'SET_SHIPPING_PAYMENT_METHOD', method }),
-    [],
-  );
   const setAttribution = useCallback(
     (attribution: CartAttribution | undefined) => dispatch({ type: 'SET_ATTRIBUTION', attribution: normalizeAttribution(attribution) }),
     [],
@@ -471,7 +460,6 @@ export function CartProvider({
       setOfferCode,
       setTransportId,
       setAddress,
-      setShippingPaymentMethod,
       setAttribution,
       syncLineConstraints,
     }),
@@ -489,7 +477,6 @@ export function CartProvider({
       setOfferCode,
       setTransportId,
       setAddress,
-      setShippingPaymentMethod,
       setAttribution,
       syncLineConstraints,
     ],
