@@ -170,7 +170,7 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
     allowLegacyZarinpal: input.gateway === "zarinpal",
   });
   if (!gatewayDecision.allowed) {
-    return <PaymentVerificationView status={false} message={gatewayDecision.message} />;
+    return <PaymentVerificationView status={false} failureReason="unavailable" />;
   }
 
   if (input.gateway === "torob") {
@@ -194,14 +194,14 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
       }
 
       await cancelPendingInvoice(input.invoiceId);
-      return <PaymentVerificationView status={false} message={result.message} />;
+      return <PaymentVerificationView status={false} />;
     } catch (error) {
       const message = error instanceof Error ? error.message : "verification_failed";
       await Promise.all([
         markTransactionFailed(input.tx, undefined, "failed", message),
         cancelPendingInvoice(input.invoiceId),
       ]);
-      return <PaymentVerificationView status={false} message={message} />;
+      return <PaymentVerificationView status={false} failureReason="unavailable" />;
     }
   }
 
@@ -227,14 +227,14 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
       }
 
       await cancelPendingInvoice(input.invoiceId);
-      return <PaymentVerificationView status={false} message={result.message} />;
+      return <PaymentVerificationView status={false} />;
     } catch (error) {
       const message = error instanceof Error ? error.message : "verification_failed";
       await Promise.all([
         markTransactionFailed(input.tx, input.authority, "failed", message),
         cancelPendingInvoice(input.invoiceId),
       ]);
-      return <PaymentVerificationView status={false} message={message} />;
+      return <PaymentVerificationView status={false} failureReason="unavailable" />;
     }
   }
 
@@ -260,14 +260,14 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
       }
 
       await cancelPendingInvoice(input.invoiceId);
-      return <PaymentVerificationView status={false} message={result.message} />;
+      return <PaymentVerificationView status={false} />;
     } catch (error) {
       const message = error instanceof Error ? error.message : "verification_failed";
       await Promise.all([
         markTransactionFailed(input.tx, undefined, "failed", message),
         cancelPendingInvoice(input.invoiceId),
       ]);
-      return <PaymentVerificationView status={false} message={message} />;
+      return <PaymentVerificationView status={false} failureReason="unavailable" />;
     }
   }
 
@@ -292,14 +292,14 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
       }
 
       await cancelPendingInvoice(input.invoiceId);
-      return <PaymentVerificationView status={false} message={result.message} />;
+      return <PaymentVerificationView status={false} />;
     } catch (error) {
       const message = error instanceof Error ? error.message : "verification_failed";
       await Promise.all([
         markTransactionFailed(input.tx, undefined, "failed", message),
         cancelPendingInvoice(input.invoiceId),
       ]);
-      return <PaymentVerificationView status={false} message={message} />;
+      return <PaymentVerificationView status={false} failureReason="unavailable" />;
     }
   }
 
@@ -325,14 +325,14 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
       }
 
       await cancelPendingInvoice(input.invoiceId);
-      return <PaymentVerificationView status={false} message={result.message} />;
+      return <PaymentVerificationView status={false} />;
     } catch (error) {
       const message = error instanceof Error ? error.message : "verification_failed";
       await Promise.all([
         markTransactionFailed(input.tx, undefined, "failed", message),
         cancelPendingInvoice(input.invoiceId),
       ]);
-      return <PaymentVerificationView status={false} message={message} />;
+      return <PaymentVerificationView status={false} failureReason="unavailable" />;
     }
   }
 
@@ -359,14 +359,14 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
       }
 
       await cancelPendingInvoice(input.invoiceId);
-      return <PaymentVerificationView status={false} message={result.message} />;
+      return <PaymentVerificationView status={false} />;
     } catch (error) {
       const message = error instanceof Error ? error.message : "verification_failed";
       await Promise.all([
         markTransactionFailed(input.tx, input.bajetpay?.referenceId, "failed", message),
         cancelPendingInvoice(input.invoiceId),
       ]);
-      return <PaymentVerificationView status={false} message={message} />;
+      return <PaymentVerificationView status={false} failureReason="unavailable" />;
     }
   }
 
@@ -387,14 +387,14 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
     }
 
     await cancelPendingInvoice(invoiceId);
-    return <PaymentVerificationView status={false} message={result.message} />;
+    return <PaymentVerificationView status={false} />;
   } catch (error) {
     const message = error instanceof Error ? error.message : "verification_failed";
     await Promise.all([
       markTransactionFailed(tx, authority, "failed", message),
       cancelPendingInvoice(invoiceId),
     ]);
-    return <PaymentVerificationView status={false} message={message} />;
+    return <PaymentVerificationView status={false} failureReason="unavailable" />;
   }
 }
 
@@ -414,7 +414,7 @@ export default async function VerifyPage({ searchParams }: VerifyPageProps) {
     return (
       <PaymentVerificationView
         status={false}
-        message="فعلاً امکان بررسی پرداخت وجود ندارد؛ لطفاً چند لحظه بعد دوباره تلاش کنید."
+        failureReason="unavailable"
       />
     );
   }
