@@ -1,12 +1,11 @@
 "use client";
 
-import React from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { Box, Card, CardContent, Divider, Stack, Typography } from "@mui/material";
-import { ShoppingBag } from "lucide-react";
+import { Box, Card, CardContent, Stack, Typography } from "@mui/material";
+import { ArrowLeft } from "lucide-react";
 import OptimizedImage from "../image";
-import { TEB_COLORS, TEB_RADII } from "@/theme/tokens";
-import { panelSurface } from "@/theme/design-system";
+import { TEB_COLORS } from "@/theme/tokens";
 import { PriceBlock } from "@/components/ui/PriceBlock";
 import { calculateDiscountPercent, formatFaNumber } from "@/lib/format";
 
@@ -29,251 +28,153 @@ export type ProductCardProps = {
     priorityImage?: boolean;
 };
 
-const FALLBACK_IMAGE = "/product-placeholder.svg";
-const LOW_STOCK_THRESHOLD = 5;
+function ProductArtworkPlaceholder() {
+    return (
+        <Stack alignItems="center" justifyContent="center" gap={0.75} sx={{ width: "100%", height: "100%", color: TEB_COLORS.primary }}>
+            <Box component="svg" aria-hidden="true" viewBox="0 0 120 100" sx={{ width: "46%", maxWidth: 122, height: "auto" }}>
+                <circle cx="60" cy="48" r="36" fill="#e1e9d8" />
+                <g fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M37 73c13-13 25-26 39-48M54 55c-13 0-23-8-27-20 13 0 24 6 29 17M65 43c0-15 10-26 26-30-1 15-9 27-24 32M44 65c-11 0-19-5-25-14 12-1 23 3 28 11" />
+                    <path d="M32 79h56" stroke="#b49a68" />
+                </g>
+            </Box>
+            <Typography component="span" sx={{ color: "#566752", fontSize: { xs: "11px", sm: "12px" }, fontWeight: 500 }}>
+                تصویر ثبت نشده
+            </Typography>
+        </Stack>
+    );
+}
 
 export function ProductCard({
-    slug,
-    title,
-    variantSubtitle,
-    finalPrice,
-    originalPrice,
-    discountPercent,
-    inStock,
-    stockCount,
-    imageUrl,
-    sizes = [],
-    imageSizes,
-    priorityImage = false,
+    slug, title, variantSubtitle, finalPrice, originalPrice, discountPercent,
+    inStock, stockCount, imageUrl, sizes = [], imageSizes, priorityImage = false,
 }: ProductCardProps) {
+    const [failedImage, setFailedImage] = useState<string | undefined>();
     const resolvedDiscount = discountPercent ?? calculateDiscountPercent(originalPrice, finalPrice);
     const hasDiscount = typeof resolvedDiscount === "number" && resolvedDiscount > 0;
-    const isLowStock =
-        inStock && typeof stockCount === "number" && stockCount > 0 && stockCount <= LOW_STOCK_THRESHOLD;
-
-    const resolvedVariantLabel =
-        variantSubtitle ??
-        (sizes.length > 1
-            ? `${formatFaNumber(sizes.length)} بسته‌بندی موجود`
-            : sizes.length === 1
-                ? sizes[0]
-                : "بسته‌بندی استاندارد طب احمدی");
-
+    const isLowStock = inStock && typeof stockCount === "number" && stockCount > 0 && stockCount <= 5;
+    const variantLabel = variantSubtitle?.trim() || (sizes.length > 1
+        ? `${formatFaNumber(sizes.length)} بسته‌بندی`
+        : sizes[0]?.trim());
+    const hasImage = Boolean(imageUrl?.trim() && imageUrl !== "/product-placeholder.svg" && failedImage !== imageUrl);
     const href = `/product/${slug}`;
 
     return (
         <Card
             component="article"
             sx={{
-                position: "relative",
-                display: "flex",
-                flexDirection: "column",
-                height: "100%",
-                minWidth: 0,
-                ...panelSurface,
-                borderRadius: `${TEB_RADII.lg}px`,
-                border: "1px solid rgba(112,137,113,.24)",
+                display: "flex", flexDirection: "column", height: "100%", minWidth: 0,
+                border: "1px solid #dfe5da", borderRadius: { xs: "14px", sm: "18px" },
+                bgcolor: "#fff", boxShadow: "0 2px 6px rgba(34, 65, 46, .04)",
                 overflow: "hidden",
-                transition: "border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease",
-                opacity: inStock ? 1 : 0.78,
+                transition: "border-color 180ms ease, box-shadow 180ms ease",
                 "@media (hover: hover)": {
-                    "&:hover": {
-                        borderColor: inStock ? TEB_COLORS.primary : TEB_COLORS.border,
-                        boxShadow: inStock ? "0 10px 28px -14px rgba(42, 90, 68, 0.24)" : "none",
-                        transform: inStock ? "translateY(-2px)" : "none",
-                    },
+                    "&:hover": { borderColor: "#a7bdac", boxShadow: "0 8px 24px rgba(34, 65, 46, .10)" },
                 },
+                "&:focus-within": { borderColor: TEB_COLORS.primary },
+                "@media (prefers-reduced-motion: reduce)": { transition: "none" },
             }}
         >
-            {/* 1. Fixed aspect-ratio image + 2. Discount / Stock indicator */}
-            <Link
+            <Box
+                component={Link}
                 href={href}
-                style={{ display: "block", textDecoration: "none" }}
                 aria-label={title}
+                sx={{
+                    position: "relative", display: "block", width: "100%", aspectRatio: "1 / 1",
+                    overflow: "hidden", textDecoration: "none",
+                    background: "radial-gradient(ellipse at 50% 35%, #f9f8ef 0%, #edf1e5 100%)",
+                    "&:focus-visible": { outline: `3px solid ${TEB_COLORS.primary}`, outlineOffset: "-3px" },
+                }}
             >
-                <Box
-                    sx={{
-                        position: "relative",
-                        width: "100%",
-                        aspectRatio: "1 / 1",
-                        bgcolor: TEB_COLORS.softSurface,
-                        overflow: "hidden",
-                    }}
-                >
+                {hasImage ? (
                     <OptimizedImage
+                        key={imageUrl}
                         alt={title}
-                        src={imageUrl ?? FALLBACK_IMAGE}
-                        fallbackSrc={FALLBACK_IMAGE}
+                        src={imageUrl!}
+                        fallbackSrc="/product-placeholder.svg"
                         fill
+                        transparentBackground
                         priority={priorityImage}
                         fetchPriority={priorityImage ? "high" : "auto"}
                         loading={priorityImage ? undefined : "lazy"}
                         sizes={imageSizes ?? "(max-width: 600px) 46vw, (max-width: 900px) 30vw, 260px"}
-                        style={{ objectFit: "cover" }}
+                        style={{ objectFit: "contain" }}
+                        onError={() => setFailedImage(imageUrl)}
                     />
+                ) : <ProductArtworkPlaceholder />}
+                {hasDiscount && inStock && (
+                    <Box
+                        component="span"
+                        sx={{
+                            position: "absolute", top: 8, right: 8, zIndex: 2,
+                            px: 1, py: 0.4, borderRadius: "8px",
+                            bgcolor: TEB_COLORS.primaryDark, color: "#fff",
+                            fontSize: "12px", fontWeight: 700, lineHeight: 1.5,
+                        }}
+                    >
+                        {formatFaNumber(resolvedDiscount)}٪ تخفیف
+                    </Box>
+                )}
+            </Box>
 
-                    {/* Discount badge */}
-                    {hasDiscount && inStock && (
-                        <Box
-                            sx={{
-                                position: "absolute",
-                                top: 10,
-                                right: 10,
-                                zIndex: 2,
-                                minWidth: 42,
-                                height: 28,
-                                px: 1,
-                                borderRadius: "8px",
-                                display: "inline-flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                bgcolor: TEB_COLORS.error,
-                                color: "#FFFFFF",
-                                fontSize: "12px",
-                                fontWeight: 700,
-                                fontVariantNumeric: "tabular-nums",
-                            }}
-                        >
-                            {formatFaNumber(resolvedDiscount)}٪
-                        </Box>
-                    )}
-
-                    {/* Out of stock badge */}
-                    {!inStock && (
-                        <Box
-                            sx={{
-                                position: "absolute",
-                                top: 10,
-                                right: 10,
-                                zIndex: 2,
-                                px: 1.25,
-                                py: 0.4,
-                                borderRadius: "8px",
-                                bgcolor: "rgba(34, 34, 34, 0.76)",
-                                color: "#FFFFFF",
-                                fontSize: "11px",
-                                fontWeight: 700,
-                            }}
-                        >
-                            ناموجود
-                        </Box>
+            <CardContent sx={{
+                p: { xs: 1.5, sm: 2 }, "&:last-child": { pb: { xs: 1.5, sm: 2 } },
+                display: "flex", flexDirection: "column", gap: { xs: 1, sm: 1.25 }, flex: 1, minWidth: 0,
+            }}>
+                <Box sx={{ minWidth: 0, flex: "1 0 auto" }}>
+                    <Typography
+                        component={Link} href={href} title={title}
+                        sx={{
+                            color: TEB_COLORS.textPrimary, fontSize: { xs: "15px", sm: "17px" },
+                            fontWeight: 700, lineHeight: 1.6,
+                            display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+                            overflow: "hidden", overflowWrap: "anywhere", textDecoration: "none",
+                            "&:hover": { color: TEB_COLORS.primary },
+                            "&:focus-visible": { outline: `2px solid ${TEB_COLORS.primary}`, outlineOffset: 2 },
+                        }}
+                    >
+                        {title}
+                    </Typography>
+                    {variantLabel && (
+                        <Typography variant="caption" sx={{ display: "block", mt: 0.5, color: TEB_COLORS.textSecondary, overflowWrap: "anywhere" }}>
+                            {variantLabel}
+                        </Typography>
                     )}
                 </Box>
-            </Link>
 
-            <CardContent
-                sx={{
-                    p: { xs: 1.5, sm: 2 },
-                    pb: { xs: "14px !important", sm: "16px !important" },
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 1,
-                    flex: 1,
-                    minWidth: 0,
-                }}
-            >
-                {/* 3. Product Name */}
-                <Typography
-                    component={Link}
-                    href={href}
-                    title={title}
-                    sx={{
-                        color: TEB_COLORS.textPrimary,
-                        fontSize: { xs: "15px", sm: "16px" },
-                        fontWeight: 700,
-                        lineHeight: 1.6,
-                        display: "-webkit-box",
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: "vertical",
-                        overflow: "hidden",
-                        minHeight: "3.2em",
-                        textDecoration: "none",
-                        "&:hover": { color: TEB_COLORS.primary },
-                    }}
-                >
-                    {title}
-                </Typography>
-
-                {/* 4. Variant title */}
-                <Typography
-                    variant="caption"
-                    noWrap
-                    sx={{
-                        color: TEB_COLORS.textSecondary,
-                        fontSize: "13px",
-                        lineHeight: 1.4,
-                    }}
-                >
-                    {resolvedVariantLabel}
-                </Typography>
-
-                <Divider sx={{ my: 0.25 }} />
-
-                {/* 5. Previous and current price */}
-                <Box sx={{ mt: "auto" }}>
-                    <PriceBlock
-                        finalPrice={finalPrice}
-                        originalPrice={originalPrice}
-                        discountPercent={resolvedDiscount}
-                        size="sm"
-                    />
+                <Box sx={{ borderTop: "1px solid #e6e9e1", pt: 1.25 }}>
+                    <PriceBlock finalPrice={finalPrice} originalPrice={originalPrice} discountPercent={resolvedDiscount} size="md" />
+                    <Stack direction="row" alignItems="center" gap={0.75} sx={{ mt: 0.75 }}>
+                        <Box aria-hidden="true" sx={{
+                            width: 7, height: 7, borderRadius: "50%", flexShrink: 0,
+                            bgcolor: !inStock ? "#737968" : isLowStock ? "#b88934" : TEB_COLORS.primary,
+                        }} />
+                        <Typography variant="caption" sx={{
+                            color: !inStock ? TEB_COLORS.textSecondary : isLowStock ? "#805d1e" : TEB_COLORS.primary,
+                            fontWeight: 600, fontSize: "12px",
+                        }}>
+                            {!inStock ? "ناموجود" : isLowStock ? `فقط ${formatFaNumber(stockCount!)} عدد` : "موجود در انبار"}
+                        </Typography>
+                    </Stack>
                 </Box>
 
-                {/* 6. Stock status */}
-                <Typography
-                    variant="caption"
-                    sx={{
-                        fontSize: "12.5px",
-                        fontWeight: 600,
-                        color: !inStock
-                            ? TEB_COLORS.textSecondary
-                            : isLowStock
-                                ? TEB_COLORS.error
-                                : TEB_COLORS.primary,
-                    }}
-                >
-                    {!inStock
-                        ? "اتمام موجودی"
-                        : isLowStock
-                            ? `تنها ${formatFaNumber(stockCount!)} عدد در انبار`
-                            : "موجود و آماده ارسال"}
-                </Typography>
-
-                {/* The card does not have enough variant data to mutate the cart safely. */}
                 <Box
-                    component={inStock ? Link : "div"}
-                    href={inStock ? href : undefined}
-                    aria-label={inStock ? `مشاهده و انتخاب ${title}` : "ناموجود"}
+                    component={Link} href={href}
+                    aria-label={inStock ? `مشاهده و انتخاب ${title}` : `مشاهده ${title}`}
                     sx={{
-                        mt: 0.5,
-                        minHeight: 44,
-                        px: 1.5,
-                        borderRadius: "10px",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 0.75,
-                        fontSize: { xs: "13px", sm: "14px" },
-                        fontWeight: 700,
-                        textDecoration: "none",
-                        userSelect: "none",
-                        bgcolor: inStock ? TEB_COLORS.primary : TEB_COLORS.softSurface,
-                        color: inStock ? "#FFFFFF" : TEB_COLORS.textSecondary,
-                        border: inStock ? "1px solid transparent" : `1px solid ${TEB_COLORS.border}`,
-                        pointerEvents: inStock ? "auto" : "none",
-                        transition: "background-color 0.2s ease, transform 0.15s ease",
-                        "@media (hover: hover)": {
-                            "&:hover": {
-                                bgcolor: TEB_COLORS.primaryDark,
-                            },
-                        },
-                        "&:active": {
-                            transform: "scale(0.985)",
-                        },
+                        mt: "auto", minHeight: 44, px: 1, borderRadius: "10px",
+                        display: "flex", alignItems: "center", justifyContent: "center", gap: 0.75,
+                        fontSize: { xs: "13px", sm: "14px" }, fontWeight: 700, textDecoration: "none",
+                        bgcolor: inStock ? TEB_COLORS.primary : "#f2f4ef",
+                        color: inStock ? "#fff" : TEB_COLORS.primaryDark,
+                        transition: "background-color 180ms ease",
+                        "&:hover": { bgcolor: inStock ? TEB_COLORS.primaryDark : "#e5ebdf" },
+                        "&:focus-visible": { outline: `3px solid ${TEB_COLORS.primary}`, outlineOffset: 2 },
+                        "@media (prefers-reduced-motion: reduce)": { transition: "none" },
                     }}
                 >
-                    <ShoppingBag size={16} strokeWidth={2} />
-                    <span>{inStock ? "مشاهده و انتخاب" : "ناموجود"}</span>
+                    {inStock ? "مشاهده و انتخاب" : "مشاهده محصول"}
+                    <ArrowLeft size={16} aria-hidden="true" />
                 </Box>
             </CardContent>
         </Card>

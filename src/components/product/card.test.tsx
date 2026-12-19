@@ -39,6 +39,7 @@ describe("ProductCard", () => {
         title="روغن گیاهی نمونه"
         finalPrice={120000}
         inStock
+        imageUrl="/sample-product.webp"
       />,
     );
 
@@ -59,6 +60,7 @@ describe("ProductCard", () => {
         title="روغن گیاهی نمونه"
         finalPrice={120000}
         inStock
+        imageUrl="/sample-product.webp"
         priorityImage
       />,
     );
@@ -76,10 +78,20 @@ describe("ProductCard", () => {
         title="روغن گیاهی نمونه"
         finalPrice={120000}
         inStock
+        imageUrl="/sample-product.webp"
         imageSizes="(max-width: 600px) 78vw, 240px"
       />,
     );
 
     expect(markup).toContain('data-sizes="(max-width: 600px) 78vw, 240px"');
+  });
+
+  it("shows a clearly marked illustration when no product image is available", () => {
+    const markup = renderToStaticMarkup(
+      <ProductCard id="p1" slug="oil" title="روغن گیاهی" finalPrice={120000} inStock />,
+    );
+
+    expect(markup).toContain("تصویر ثبت نشده");
+    expect(markup).not.toContain("بسته‌بندی استاندارد طب احمدی");
   });
 });
