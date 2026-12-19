@@ -1,12 +1,12 @@
 import Logo from '@/components/logo';
-import SearchBox from '@/components/search';
 import { loadCategoryTree } from '@/lib/cache';
-import { Box, Button, Container, Stack } from '@mui/material';
+import { Box, Container } from '@mui/material';
 import Link from 'next/link';
 import CartButton from '../components/cart-button';
 import DesktopMenu from '../components/desktop-menu';
 import MegaMenu from '../components/mega-menu';
 import UserButton from '../components/user-button';
+import StorefrontSearch from '../components/storefront-search';
 import { glassSurface } from '@/theme/design-system';
 import { BrandIcon } from '@/components/brand-icons';
 
@@ -29,17 +29,21 @@ export default async function HeaderDesktop() {
       }}
     >
       <Container maxWidth="lg" className="teb-desktop-header__container">
-        <Stack direction="row" alignItems="center" gap={{ md: 0.75, lg: 1.5 }} className="teb-desktop-header__primary" sx={{ minHeight: 94, minWidth: 0 }}>
-          <Logo size={64} showName />
-          <MegaMenu categories={JSON.parse(JSON.stringify(categories as any))} />
-          <SearchBox boxClassName="teb-desktop-header__search" onSearchUrl="/search" alwaysShowSearch leadingIcon={<BrandIcon name="search" size={24} />} boxSx={{ width: { md: 240, lg: 350 }, maxWidth: { md: 240, lg: 350 }, minWidth: 0 }} />
-          <Box className="teb-desktop-header__spacer" flex="1 1 auto" />
-          <Button className="teb-desktop-header__support" component={Link} href="/page/contact" variant="outlined" startIcon={<BrandIcon name="support" size={18} />} sx={{ minHeight: 46, px: { md: 1, lg: 1.5 }, bgcolor: '#f7f6eb', fontSize: { md: 12, lg: 13 }, whiteSpace: 'nowrap' }}>
-            پشتیبانی
-          </Button>
-          <UserButton />
-          <CartButton />
-        </Stack>
+        <div className="teb-desktop-header__primary">
+          <div className="teb-desktop-header__brand-nav">
+            <Logo size={56} showName />
+            <MegaMenu categories={JSON.parse(JSON.stringify(categories as any))} />
+          </div>
+          <StorefrontSearch id="desktop-product-search" className="teb-desktop-header__search" />
+          <div className="teb-desktop-header__actions">
+            <Link className="teb-header-action teb-desktop-header__support" href="/page/contact" aria-label="پشتیبانی" title="پشتیبانی">
+              <span className="teb-header-action__icon"><BrandIcon name="support" size={21} /></span>
+              <span className="teb-header-action__label">پشتیبانی</span>
+            </Link>
+            <UserButton />
+            <CartButton />
+          </div>
+        </div>
 
         <div className="teb-desktop-header__secondary">
           <div className="teb-desktop-header__info">

@@ -1,8 +1,8 @@
 "use client";
 
 import { CategoryDocument } from "@/catalog/models/Category";
-import { Box, Button, IconButton, Popover, Stack } from "@mui/material";
-import KeyboardArrowDownRoundedIcon from "@mui/icons-material/KeyboardArrowDownRounded";
+import { Box, IconButton, Popover, Stack } from "@mui/material";
+import { ChevronDown } from "lucide-react";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { useMemo, useState } from "react";
 import { brandTokens } from "@/theme/design-system";
@@ -21,27 +21,19 @@ export default function MegaMenu({ categories }: Props) {
 
   return (
     <>
-      <Button
+      <button
+        type="button"
         className="teb-desktop-categories"
         id="mega-btn-md"
-        variant="contained"
-        color="primary"
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={open ? "true" : undefined}
         aria-controls={open ? "storefront-mega-menu" : undefined}
         onClick={(event) => setAnchorEl(event.currentTarget)}
-        endIcon={<KeyboardArrowDownRoundedIcon sx={{ fontSize: 19 }} />}
-        startIcon={<BrandIcon name="category" size={19} />}
-        sx={{
-          minHeight: 48,
-          px: 2.1,
-          gap: 0.25,
-          flexShrink: 0,
-          boxShadow: open ? `0 8px 20px ${brandTokens.color.primary}2b` : "none",
-        }}
       >
-        محصولات
-      </Button>
+        <BrandIcon name="category" size={20} />
+        <span>محصولات</span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </button>
 
       <Popover
         id="storefront-mega-menu"
@@ -53,6 +45,8 @@ export default function MegaMenu({ categories }: Props) {
         transformOrigin={{ vertical: "top", horizontal: "right" }}
         slotProps={{
           paper: {
+            role: "dialog",
+            "aria-label": "دسته‌بندی محصولات",
             sx: {
               mt: 1.25,
               width: "min(360px, calc(100vw - 24px))",

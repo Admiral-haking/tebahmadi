@@ -34,15 +34,16 @@ describe("brand icon storefront integrations", () => {
   });
 
   it("connects the mounted search box and mobile navigation", () => {
-    const searchBox = read("components/search/index.tsx");
+    const searchBox = read("layout/components/storefront-search.tsx");
     const headers = [
       read("layout/core/desktop-header.tsx"),
       read("layout/core/mobile-header.tsx"),
     ].join("\n");
     const mobileNav = read("components/ui/MobileBottomNav.tsx");
 
-    expect(searchBox).toContain("leadingIcon");
-    expect(headers).toContain("leadingIcon");
+    expect(searchBox).toContain('role="search"');
+    expect(searchBox).toContain('action="/search"');
+    expect(headers).toContain("StorefrontSearch");
     expect(mobileNav).toContain("BrandIcon");
     expect(mobileNav).toContain('icon: "home"');
     expect(mobileNav).toContain('icon: "store"');

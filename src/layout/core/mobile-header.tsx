@@ -1,10 +1,9 @@
 import { Box, Stack } from '@mui/material';
 import Logo from '@/components/logo';
-import SearchBox from '@/components/search';
 import { loadCategoryTree } from '@/lib/cache';
 import MegaMenuMobile from '../components/mega-menu-mobile';
 import { glassSurface } from '@/theme/design-system';
-import { BrandIcon } from '@/components/brand-icons';
+import StorefrontSearch from '../components/storefront-search';
 import MobileAccountEntry from '../components/mobile-account-entry';
 
 export default async function HeaderMobile({ title: _title }: { title: string }) {
@@ -49,19 +48,7 @@ export default async function HeaderMobile({ title: _title }: { title: string })
         <MobileAccountEntry />
       </Stack>
       <Box sx={{ px: { xs: 1.5, sm: 2 }, pb: 1.25, minWidth: 0 }}>
-        <SearchBox
-          onSearchUrl="/search"
-          alwaysShowSearch
-          leadingIcon={<BrandIcon name="search" size={24} />}
-          boxClassName="teb-mobile-header__search"
-          boxSx={{
-            width: 'auto',
-            flex: 1,
-            maxWidth: 'none',
-            minWidth: 0,
-            '& button': { display: 'inline-flex' },
-          }}
-        />
+        <StorefrontSearch id="mobile-product-search" className="teb-mobile-header__search" />
       </Box>
     </Stack>
   );

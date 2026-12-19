@@ -1,12 +1,11 @@
 "use client";
 
-import { JSX, useMemo, useState } from "react";
+import { JSX, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
     Avatar,
     Box,
     Button,
-    CircularProgress,
     Divider,
     Drawer,
     IconButton,
@@ -41,6 +40,21 @@ export default function UserButton(): JSX.Element {
     const { user, status, setUser, logout } = useAuth();
     const { openLogin } = useLoginDialog();
     const [open, setOpen] = useState(false);
+    const [pendingAction, setPendingAction] = useState(false);
+    const checking = status === "loading" || status === "idle";
+
+    useEffect(() => {
+        if (!pendingAction || checking) return;
+        setPendingAction(false);
+        if (user) setOpen(true);
+        else openLogin();
+    }, [pendingAction, checking, user, openLogin]);
+
+    const handleAccountClick = () => {
+        if (checking) setPendingAction(true);
+        else if (user) setOpen(true);
+        else openLogin();
+    };
 
     const displayName = useMemo(() => {
         if (!user) return "";
@@ -55,65 +69,32 @@ export default function UserButton(): JSX.Element {
         return null;
     }, [user]);
 
-    if (status === "loading" || status === "idle") {
+    if (!user || checking) {
         return (
-            <Box
-                className="teb-desktop-account"
-                sx={{
-                    width: 44,
-                    height: 44,
-                    borderRadius: "10px",
-                    display: "grid",
-                    placeItems: "center",
-                    bgcolor: TEB_COLORS.softSurface,
-                    border: `1px solid ${TEB_COLORS.border}`,
-                }}
+            <button
+                type="button"
+                className="teb-header-action teb-header-action--account teb-desktop-account"
+                onClick={handleAccountClick}
+                aria-label={checking ? "حساب کاربری" : "ورود یا ثبت‌نام با شماره همراه"}
+                aria-haspopup="dialog"
             >
-                <CircularProgress size={18} sx={{ color: TEB_COLORS.primary }} />
-            </Box>
-        );
-    }
-
-    if (!user) {
-        return (
-            <Button
-                className="teb-desktop-account"
-                onClick={() => openLogin()}
-                variant="contained"
-                aria-label="ورود یا ساخت حساب با شماره همراه"
-                title="ورود با شمارهٔ همراه و کد پیامکی"
-                startIcon={<BrandIcon name="account" size={17} strokeWidth={2} />}
-                sx={{
-                    minHeight: 44,
-                    px: { md: 1.25, lg: 1.75 },
-                    borderRadius: "12px",
-                    bgcolor: TEB_COLORS.primary,
-                    color: "#FFFFFF",
-                    fontWeight: 750,
-                    fontSize: { md: "12px", lg: "13px" },
-                    whiteSpace: "nowrap",
-                    boxShadow: "0 5px 14px rgba(42,90,68,.16)",
-                    "& .MuiButton-startIcon": { mr: { md: 0.6, lg: 1 } },
-                    "&:hover": {
-                        bgcolor: TEB_COLORS.primaryDark,
-                        boxShadow: "0 7px 18px rgba(42,90,68,.22)",
-                    },
-                }}
-            >
-                <Box component="span" sx={{ display: { md: "none", lg: "inline" } }}>ورود با شماره همراه</Box>
-                <Box component="span" sx={{ display: { xs: "inline", md: "inline", lg: "none" } }}>ورود</Box>
-            </Button>
+                <span className="teb-header-action__icon"><BrandIcon name="account" size={21} /></span>
+                <span className="teb-header-action__label">{checking ? "حساب کاربری" : "ورود / ثبت‌نام"}</span>
+            </button>
         );
     }
 
     return (
         <>
-            <Button
-                className="teb-desktop-account"
-                onClick={() => setOpen(true)}
-                variant="outlined"
+            <button
+                type="button"
+                className="teb-header-action teb-header-action--account teb-desktop-account"
+                onClick={handleAccountClick}
                 aria-label="حساب کاربری"
-                startIcon={
+                aria-haspopup="dialog"
+                aria-expanded={open}
+            >
+                <span className="teb-header-action__icon">
                     <Avatar
                         alt={displayName}
                         src={avatarSource(user)}
@@ -128,28 +109,11 @@ export default function UserButton(): JSX.Element {
                     >
                         {initials ?? <BrandIcon name="account" size={15} />}
                     </Avatar>
-                }
-                sx={{
-                    minHeight: 44,
-                    px: 1.5,
-                    borderRadius: "10px",
-                    bgcolor: TEB_COLORS.softSurface,
-                    borderColor: TEB_COLORS.border,
-                    color: TEB_COLORS.textPrimary,
-                    fontWeight: 600,
-                    fontSize: "13px",
-                    whiteSpace: "nowrap",
-                    maxWidth: 180,
-                    "&:hover": {
-                        bgcolor: TEB_COLORS.surface,
-                        borderColor: TEB_COLORS.primary,
-                    },
-                }}
-            >
-                <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                </span>
+                <span className="teb-header-action__label">
                     {displayName}
-                </Box>
-            </Button>
+                </span>
+            </button>
 
             <Drawer
                 anchor="right"
