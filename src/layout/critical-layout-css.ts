@@ -276,15 +276,70 @@ export const criticalLayoutCss = `
     .teb-desktop-cart { width: 44px; height: 44px; padding: 0; }
     .teb-desktop-cart-placeholder { display: block; flex: 0 0 44px; width: 44px; height: 44px; }
     .teb-desktop-header__secondary {
-      min-height: 56px;
+      min-height: 62px;
+      padding-block: 8px;
       justify-content: space-between;
       gap: 16px;
-      border-top: 1px solid #dee0d0;
+      border-top: 1px solid #e1e7db;
     }
-    .teb-desktop-header__info { gap: 8px; min-width: 0; color: #285d47; }
-    .teb-desktop-header__info p { margin: 0; font-size: 14px; }
+    .teb-desktop-header__info {
+      gap: 9px;
+      min-width: 0;
+      padding: 4px 8px 4px 12px;
+      border: 1px solid #dce8da;
+      border-radius: 12px;
+      background: linear-gradient(110deg, #f8faf4, #edf5ee);
+      color: #28563f;
+      white-space: nowrap;
+    }
+    .teb-desktop-header__info-icon {
+      display: grid;
+      place-items: center;
+      flex: 0 0 30px;
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: #dcebe0;
+      color: #285d47;
+    }
+    .teb-desktop-header__info-label { font-size: 13px; font-weight: 500; }
+    .teb-desktop-header__duration {
+      padding: 4px 9px;
+      border: 1px solid #d7e5d7;
+      border-radius: 8px;
+      background: #fff;
+      color: #234e3a;
+      font-size: 13px;
+      line-height: 1.6;
+      font-weight: 700;
+    }
     .teb-desktop-menu { gap: 4px; }
-    .teb-desktop-menu a { display: inline-flex; align-items: center; min-height: 42px; padding: 0 12px; color: inherit; text-decoration: none; white-space: nowrap; }
+    .teb-desktop-menu a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 40px;
+      padding: 0 12px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      color: #33463b;
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.5;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background-color .16s ease, color .16s ease, border-color .16s ease;
+    }
+    .teb-desktop-menu a svg { flex: 0 0 auto; color: #537561; }
+    .teb-desktop-menu a:hover,
+    .teb-desktop-menu a[aria-current="page"] {
+      border-color: #d5e5d6;
+      background: #edf5ed;
+      color: #234e3a;
+    }
+    .teb-desktop-menu a[aria-current="page"] svg { color: #285d47; }
+    .teb-desktop-menu a:focus-visible { outline: 2px solid #397354; outline-offset: 2px; }
     .teb-mobile-header, .teb-mobile-bottom-nav { display: none; }
     .teb-app-main { padding-bottom: 32px; }
     .teb-announcement__link { display: inline-flex; }
@@ -294,6 +349,11 @@ export const criticalLayoutCss = `
     .teb-desktop-header__primary { gap: 8px; }
     .teb-desktop-header__search { flex-basis: 210px; width: 210px; }
     .teb-desktop-header__support { padding-inline: 10px; }
-    .teb-desktop-menu a { padding-inline: 8px; }
+    .teb-desktop-menu a { padding-inline: 8px; gap: 5px; font-size: 13px; }
+    .teb-desktop-header__secondary { gap: 8px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .teb-desktop-menu a { transition: none; }
   }
 `;

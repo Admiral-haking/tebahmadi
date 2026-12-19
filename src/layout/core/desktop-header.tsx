@@ -1,7 +1,7 @@
 import Logo from '@/components/logo';
 import SearchBox from '@/components/search';
 import { loadCategoryTree } from '@/lib/cache';
-import { Box, Button, Container, Stack, Typography } from '@mui/material';
+import { Box, Button, Container, Stack } from '@mui/material';
 import Link from 'next/link';
 import CartButton from '../components/cart-button';
 import DesktopMenu from '../components/desktop-menu';
@@ -41,15 +41,14 @@ export default async function HeaderDesktop() {
           <CartButton />
         </Stack>
 
-        <Stack direction="row" alignItems="center" justifyContent="space-between" className="teb-desktop-header__secondary" sx={{ minHeight: 56, borderTop: '1px solid', borderColor: 'divider' }}>
-          <Stack direction="row" alignItems="center" gap={1} className="teb-desktop-header__info" sx={{ color: 'primary.main' }}>
-            <Box component="span" sx={{ width: 26, height: 26, border: '1px solid', borderColor: 'primary.200', borderRadius: '50%', display: 'grid', placeItems: 'center', color: 'primary.main' }}>
-              <BrandIcon name="info" size={17} />
-            </Box>
-            <Typography sx={{ fontSize: 14 }}>زمان آماده‌سازی و ارسال سفارش‌ها: <b>۳ تا ۷ روز کاری</b></Typography>
-          </Stack>
+        <div className="teb-desktop-header__secondary">
+          <div className="teb-desktop-header__info">
+            <span className="teb-desktop-header__info-icon"><BrandIcon name="info" size={19} /></span>
+            <span className="teb-desktop-header__info-label">زمان آماده‌سازی و ارسال سفارش‌ها</span>
+            <strong className="teb-desktop-header__duration">۳ تا ۷ روز کاری</strong>
+          </div>
           <DesktopMenu />
-        </Stack>
+        </div>
       </Container>
     </Box>
   );
