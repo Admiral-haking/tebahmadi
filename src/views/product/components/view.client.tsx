@@ -11,10 +11,8 @@ import {
     Dialog,
     DialogActions,
     DialogContent,
-    Divider,
     Grid,
     IconButton,
-    InputAdornment,
     InputBase,
     Stack,
     Typography,
@@ -609,7 +607,12 @@ export default function ProductDetailClient({
         if (attribute.isColor) {
             return (
                 <Stack key={attribute.key} spacing={1}>
-                    <Typography variant="subtitle2">{attribute.label}</Typography>
+                    <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
+                        <Typography variant="subtitle2" fontWeight={700}>{attribute.label}</Typography>
+                        <Typography variant="caption" color="text.secondary">
+                            {attribute.options.find((option) => option.value === selectedValue)?.label ?? "انتخاب کنید"}
+                        </Typography>
+                    </Stack>
                     <Stack direction="row" gap={1} flexWrap="wrap" aria-label={attribute.label}>
                         {attribute.options.map((option) => {
                             const isActive = option.value === selectedValue;
@@ -664,33 +667,32 @@ export default function ProductDetailClient({
                             return (
                                 <Box
                                     key={option.value}
-                                    role="button"
-                                    tabIndex={isDisabled ? -1 : 0}
-                                    aria-disabled={isDisabled}
-                                    onClick={() => {
-                                        if (isDisabled) return;
-                                        handleAttributeSelect(attribute, option.value);
-                                    }}
-                                    onKeyDown={(event) => {
-                                        if (isDisabled) return;
-                                        if (event.key === "Enter" || event.key === " ") {
-                                            event.preventDefault();
-                                            handleAttributeSelect(attribute, option.value);
-                                        }
-                                    }}
+                                    component="button"
+                                    type="button"
+                                    aria-label={`${attribute.label}: ${option.label}`}
+                                    aria-pressed={isActive}
+                                    disabled={isDisabled}
+                                    onClick={() => handleAttributeSelect(attribute, option.value)}
                                     sx={{
                                         width: 40,
                                         height: 40,
+                                        p: 0,
+                                        appearance: "none",
+                                        font: "inherit",
                                         borderRadius: "50%",
-                                        border: isActive
-                                            ? "2px solid var(--mui-palette-primary-main)"
-                                            : "2px solid var(--mui-palette-primary-main)",
+                                        border: "2px solid",
+                                        borderColor: isActive ? "primary.main" : "divider",
                                         boxShadow: isActive ? "0 0 0 2px rgba(var(--mui-palette-primary-mainChannel) / 0.2)" : "none",
                                         background: backgroundSwatch,
                                         cursor: isDisabled ? "not-allowed" : "pointer",
                                         position: "relative",
                                         overflow: "hidden",
                                         opacity: isDisabled && !isActive ? 0.4 : 1,
+                                        "&:focus-visible": {
+                                            outline: "3px solid",
+                                            outlineColor: "primary.main",
+                                            outlineOffset: 3,
+                                        },
                                         ...(isDisabled
                                             ? {
                                                 "&::after": {
@@ -780,7 +782,12 @@ export default function ProductDetailClient({
 
         return (
             <Stack key={attribute.key} spacing={1}>
-                <Typography variant="subtitle2">{attribute.label}</Typography>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
+                    <Typography variant="subtitle2" fontWeight={700}>{attribute.label}</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                        {attribute.options.find((option) => option.value === selectedValue)?.label ?? "انتخاب کنید"}
+                    </Typography>
+                </Stack>
                 <Stack direction="row" gap={1} flexWrap="wrap" aria-label={attribute.label}>
                     {attribute.options.map((option) => {
                         const isActive = option.value === selectedValue;
@@ -788,44 +795,37 @@ export default function ProductDetailClient({
                         return (
                             <Box
                                 key={option.value}
-                                role="button"
-                                tabIndex={isDisabled ? -1 : 0}
-                                aria-disabled={isDisabled}
-                                onClick={() => {
-                                    if (isDisabled) return;
-                                    handleAttributeSelect(attribute, option.value);
-                                }}
-                                onKeyDown={(event) => {
-                                    if (isDisabled) return;
-                                    if (event.key === "Enter" || event.key === " ") {
-                                        event.preventDefault();
-                                        handleAttributeSelect(attribute, option.value);
-                                    }
-                                }}
+                                component="button"
+                                type="button"
+                                aria-label={`${attribute.label}: ${option.label}`}
+                                aria-pressed={isActive}
+                                disabled={isDisabled}
+                                onClick={() => handleAttributeSelect(attribute, option.value)}
                                 sx={{
-                                    minWidth: 52,
-                                    height: 42,
-                                    px: 1,
-                                    borderRadius: 1,
-                                    border: isActive
-                                        ? "2px solid var(--mui-palette-text-primary)"
-                                        : "1px solid var(--mui-palette-divider)",
+                                    minWidth: { xs: 68, sm: 76 },
+                                    minHeight: 46,
+                                    px: 1.5,
+                                    borderRadius: 2,
+                                    border: "1px solid",
+                                    borderColor: isActive ? "primary.main" : "divider",
                                     display: "flex",
                                     alignItems: "center",
                                     justifyContent: "center",
                                     cursor: isDisabled ? "not-allowed" : "pointer",
-                                    bgcolor: isDisabled
-                                        ? "action.disabledBackground"
-                                        : isActive
-                                            ? "text.primary"
-                                            : "transparent",
-                                    color: isDisabled
-                                        ? "text.disabled"
-                                        : isActive
-                                            ? "background.default"
-                                            : "text.secondary",
+                                    bgcolor: isDisabled ? "action.disabledBackground" : isActive ? "primary.main" : "background.default",
+                                    color: isDisabled ? "text.disabled" : isActive ? "primary.contrastText" : "text.primary",
                                     position: "relative",
-                                    opacity: isDisabled && !isActive ? 0.7 : 1,
+                                    opacity: isDisabled && !isActive ? 0.55 : 1,
+                                    transition: "background-color 160ms ease, border-color 160ms ease, transform 160ms ease",
+                                    "&:hover:not(:disabled)": {
+                                        borderColor: "primary.main",
+                                        transform: "translateY(-1px)",
+                                    },
+                                    "&:focus-visible": {
+                                        outline: "3px solid",
+                                        outlineColor: "primary.main",
+                                        outlineOffset: 2,
+                                    },
                                     ...(isDisabled
                                         ? {
                                             "&::after": {
@@ -846,7 +846,7 @@ export default function ProductDetailClient({
                             >
                                 <Typography
                                     fontSize={14}
-                                    fontWeight={isActive ? 600 : 400}
+                                    fontWeight={isActive ? 700 : 500}
                                     sx={{ opacity: isDisabled && !isActive ? 0.5 : 1 }}
                                 >
                                     {option.label}
@@ -872,22 +872,6 @@ export default function ProductDetailClient({
                         borderColor: "divider",
                     }}
                 >
-                    {
-                        isMobile && <>
-                            <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" aria-label="دسته بندی">
-                                {product.categories.map((category) => (
-                                    <Chip key={category.id} label={category.name} size="small" />
-                                ))}
-                            </Stack>
-
-                            <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
-                                <Typography variant="h1" sx={{ fontSize: 26, fontWeight: 700 }}>
-                                    {product.title}
-                                </Typography>
-                                <ProductShareButton title={product.title} />
-                            </Stack>
-                        </>
-                    }
                     <Stack spacing={1.5} alignItems="center">
                         <Box
                             role="group"
@@ -1134,103 +1118,111 @@ export default function ProductDetailClient({
                         boxShadow: "0 14px 44px rgba(42, 90, 68, .07)",
                     }}
                 >
-                    <Stack gap={2.25} sx={{ height: "100%" }}>
-                        {
-                            !isMobile && <>
-                                <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" aria-label="دسته بندی">
+                    <Stack gap={{ xs: 2, sm: 2.5 }} sx={{ height: "100%", minWidth: 0 }}>
+                        <Stack spacing={1.25}>
+                            {product.categories.length > 0 && (
+                                <Stack direction="row" alignItems="center" gap={0.75} flexWrap="wrap" aria-label="دسته‌بندی محصول">
                                     {product.categories.map((category) => (
-                                        <Chip key={category.id} label={category.name} size="small" />
+                                        <Chip
+                                            key={category.id}
+                                            label={category.name}
+                                            size="small"
+                                            sx={{ bgcolor: "rgba(42, 90, 68, .07)", color: "primary.main", fontWeight: 600 }}
+                                        />
                                     ))}
                                 </Stack>
+                            )}
 
-                                <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
-                                    <Typography variant="h1" sx={{ fontSize: { xs: 26, md: 32 }, fontWeight: 700 }}>
-                                        {product.title}
-                                    </Typography>
-                                    <ProductShareButton title={product.title} />
-                                </Stack>
-                            </>
-                        }
+                            <Stack direction="row" alignItems="flex-start" justifyContent="space-between" gap={1}>
+                                <Typography
+                                    component="h1"
+                                    variant="h1"
+                                    sx={{
+                                        minWidth: 0,
+                                        fontSize: { xs: 25, sm: 30, md: 34 },
+                                        fontWeight: 800,
+                                        lineHeight: 1.55,
+                                        overflowWrap: "anywhere",
+                                    }}
+                                >
+                                    {product.title}
+                                </Typography>
+                                <ProductShareButton title={product.title} />
+                            </Stack>
 
-                        {
-                            isMobile && variantAttributes.map((attribute) => renderAttributeControl(attribute))
-                        }
-
-                        <Stack gap={0.5}>
-                            {!!effectiveVariant?.barcode && <Stack direction="row" gap={2} alignItems="center" sx={{ width: '100%' }}>
-                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', width: 100 }}>
-                                    کد محصول:
-                                </Typography>
-                                <Divider sx={{ flex: '1 1 auto' }} />
-                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', width: 100, textAlign: 'end' }}>
-                                    {effectiveVariant.barcode}
-                                </Typography>
-                            </Stack>}
-
-                            {!!product.brand && <Stack direction="row" gap={2} alignItems="center" sx={{ width: '100%' }}>
-                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', width: 100 }}>
-                                    برند:
-                                </Typography>
-                                <Divider sx={{ flex: '1 1 auto' }} />
-                                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', width: 100, textAlign: 'end' }}>
-                                    {product.brand}
-                                </Typography>
-                            </Stack>}
-                        </Stack>
-                        <Stack direction="row" justifyContent="space-between">
-
-                            {!!effectiveVariant?.attributeEntries?.length && <Stack direction="row" gap={2}>
-                                <Typography variant="caption" color="text.secondary">
-                                    مشخصات:
-                                </Typography>
-                                <Stack>
-                                    {effectiveVariant.attributeEntries.map((entry) => (
-                                        entry.label === 'weightGrams' ? null :
-                                            <Typography key={`${entry.label}-${entry.value}`} variant="caption" color="text.secondary">
-                                                {entry.label}: {entry.value}
+                            {(product.brand || effectiveVariant?.barcode) && (
+                                <Stack direction="row" gap={1} flexWrap="wrap">
+                                    {product.brand && (
+                                        <Box sx={{ px: 1.1, py: 0.55, borderRadius: 1.5, bgcolor: "background.default" }}>
+                                            <Typography variant="caption" color="text.secondary">
+                                                برند: <Box component="span" sx={{ color: "text.primary", fontWeight: 700 }}>{product.brand}</Box>
                                             </Typography>
-                                    ))}
+                                        </Box>
+                                    )}
+                                    {effectiveVariant?.barcode && (
+                                        <Box sx={{ px: 1.1, py: 0.55, borderRadius: 1.5, bgcolor: "background.default" }}>
+                                            <Typography variant="caption" color="text.secondary">
+                                                شناسه کالا: <Box component="span" dir="ltr" sx={{ color: "text.primary", fontWeight: 700 }}>{effectiveVariant.barcode}</Box>
+                                            </Typography>
+                                        </Box>
+                                    )}
                                 </Stack>
-                            </Stack>}
-                            <Stack justifyContent="space-between" alignItems="end" gap={1}>
-                                <Stack direction="row" alignItems="center" gap={1}>
-                                    <Typography fontSize={20} fontWeight={700}>
-                                        {formatPrice(effectiveVariant?.finalPrice ?? 0)}
-                                    </Typography>
-                                    {isPerUnit && effectiveVariant?.unitOfMeasure ? (
-                                        <Typography variant="caption" color="text.secondary">
-                                            / هر {formatCommerceUnit(effectiveVariant.unitOfMeasure)}
+                            )}
+                        </Stack>
+
+                        <Box
+                            sx={{
+                                p: { xs: 1.5, sm: 2 },
+                                borderRadius: 2.5,
+                                bgcolor: "rgba(42, 90, 68, .055)",
+                                border: "1px solid rgba(42, 90, 68, .12)",
+                            }}
+                        >
+                            <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
+                                <Stack spacing={0.35}>
+                                    <Typography variant="caption" color="text.secondary">قیمت</Typography>
+                                    <Stack direction="row" alignItems="baseline" gap={0.75} flexWrap="wrap">
+                                        <Typography sx={{ fontSize: { xs: 22, sm: 26 }, fontWeight: 800, lineHeight: 1.4, color: "primary.main" }}>
+                                            {formatPrice(effectiveVariant?.finalPrice ?? 0)}
                                         </Typography>
-                                    ) : null}
-                                </Stack>
-                                {effectiveVariant?.offerAmount ? (
-                                    <Stack direction="row" alignItems="center" gap={1}>
-                                        <Typography
-                                            variant="body2"
-                                            color="text.secondary"
-                                            sx={{ textDecoration: "line-through", opacity: 0.7 }}
-                                        >
-                                            {formatPrice(effectiveVariant.unitPrice)}
-                                        </Typography>
-                                        {effectiveVariant.discountPercent ? (
-                                            <Chip label={`${effectiveVariant.discountPercent}%`} color="error" size="small" />
+                                        {isPerUnit && effectiveVariant?.unitOfMeasure ? (
+                                            <Typography variant="body2" color="text.secondary">
+                                                برای هر {formatCommerceUnit(effectiveVariant.unitOfMeasure)}
+                                            </Typography>
                                         ) : null}
                                     </Stack>
-                                ) : null}
+                                </Stack>
+
+                                <Stack alignItems="flex-end" spacing={0.65}>
+                                    <Chip
+                                        size="small"
+                                        color={!inStock ? "error" : lowStock ? "warning" : "success"}
+                                        label={!inStock ? "ناموجود" : lowStock ? "موجودی محدود" : "موجود"}
+                                        sx={{ fontWeight: 700 }}
+                                    />
+                                    {effectiveVariant?.offerAmount ? (
+                                        <Stack direction="row" alignItems="center" gap={0.75}>
+                                            <Typography variant="caption" color="text.secondary" sx={{ textDecoration: "line-through" }}>
+                                                {formatPrice(effectiveVariant.unitPrice)}
+                                            </Typography>
+                                            {effectiveVariant.discountPercent ? (
+                                                <Chip label={`${FORMATTER.format(effectiveVariant.discountPercent)}٪ تخفیف`} color="error" size="small" />
+                                            ) : null}
+                                        </Stack>
+                                    ) : null}
+                                </Stack>
                             </Stack>
-                        </Stack>
+                        </Box>
 
-                        {!isMobile && variantAttributes.map((attribute) => renderAttributeControl(attribute))}
+                        {variantAttributes.length > 0 && (
+                            <Stack spacing={1.5}>
+                                {variantAttributes.map((attribute) => renderAttributeControl(attribute))}
+                            </Stack>
+                        )}
 
-
-                        {lowStock ? (
-                            <Typography color="warning.main" fontWeight={600}>
-                                موجودی محدود
-                            </Typography>
-                        ) : null}
                         {!inStock ? (
-                            <Typography color="error.main" fontWeight={600}>
-                                موجودی این گزینه به پایان رسیده است
+                            <Typography color="error.main" fontWeight={700} variant="body2">
+                                این مدل در حال حاضر موجود نیست. مدل دیگری را انتخاب کنید.
                             </Typography>
                         ) : null}
                         <Stack
@@ -1253,8 +1245,23 @@ export default function ProductDetailClient({
                                 borderColor: { xs: "divider", md: "transparent" },
                             }}
                         >
-                            <Stack spacing={0.5}>
-                                <Stack direction="row" alignItems="center" justifyContent="center">
+                            <Stack spacing={0.75} sx={{ flexShrink: 0 }}>
+                                <Typography variant="caption" color="text.secondary" textAlign="center" fontWeight={700}>
+                                    {isPerUnit ? "مقدار سفارش" : "تعداد"}
+                                </Typography>
+                                <Stack
+                                    direction="row"
+                                    alignItems="center"
+                                    justifyContent="center"
+                                    sx={{
+                                        minHeight: 48,
+                                        px: 0.5,
+                                        border: "1px solid",
+                                        borderColor: "divider",
+                                        borderRadius: 2,
+                                        bgcolor: "background.default",
+                                    }}
+                                >
                                     <IconButton
                                         size="small"
                                         aria-label="کاهش"
@@ -1270,7 +1277,7 @@ export default function ProductDetailClient({
                                             }
                                             setSelectionErrors((prev) => prev.filter((error) => error.key !== "qty"));
                                         }}
-                                        sx={{ fontSize: '1.1rem' }}
+                                        sx={{ width: 40, height: 40, color: "primary.main" }}
                                     >
                                         <svg xmlns="http://www.w3.org/2000/svg" width={18} height={18} viewBox="0 0 24 24">
                                             <path fill="currentColor" d="M19 12.998H5v-2h14z"></path>
@@ -1306,10 +1313,11 @@ export default function ProductDetailClient({
                                             setSelectionErrors((prev) => prev.filter((error) => error.key !== "qty"));
                                         }}
                                         sx={{
-                                    p: 0.5,
-                                            minWidth: 50,
-                                            width: 60,
+                                            px: 0.5,
+                                            minWidth: 46,
+                                            width: 54,
                                             textAlign: 'center',
+                                            fontWeight: 700,
                                             '& input[type=number]': {
                                                 MozAppearance: 'textfield',
                                             },
@@ -1323,8 +1331,6 @@ export default function ProductDetailClient({
                                             },
                                         }}
                                     />
-                                    <InputAdornment position="end">{isPerUnit ? "مقدار سفارشی" : "تعداد"}</InputAdornment>
-
                                     <IconButton
                                         size="small"
                                         aria-label="افزایش"
@@ -1340,7 +1346,7 @@ export default function ProductDetailClient({
                                             }
                                             setSelectionErrors((prev) => prev.filter((error) => error.key !== "qty"));
                                         }}
-                                        sx={{ fontSize: '1.1rem' }}
+                                        sx={{ width: 40, height: 40, color: "primary.main" }}
                                     >
                                         <svg xmlns="http://www.w3.org/2000/svg" width={18} height={18} viewBox="0 0 24 24">
                                             <path fill="currentColor" d="M18 12.998h-5v5a1 1 0 0 1-2 0v-5H6a1 1 0 0 1 0-2h5v-5a1 1 0 0 1 2 0v5h5a1 1 0 0 1 0 2"></path>
@@ -1360,6 +1366,13 @@ export default function ProductDetailClient({
                                 onClick={handleAddToCart}
                                 fullWidth
                                 disabled={!inStock}
+                                sx={{
+                                    minHeight: 52,
+                                    borderRadius: 2.5,
+                                    fontSize: { xs: 15, sm: 16 },
+                                    fontWeight: 800,
+                                    boxShadow: "0 8px 18px rgba(42, 90, 68, .16)",
+                                }}
                                 startIcon={
                                     <svg xmlns="http://www.w3.org/2000/svg" width={24} height={24} viewBox="0 0 24 24">
                                         <path fill="currentColor" d="M7.5 18a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3m9 0a1.5 1.5 0 1 1 0 3a1.5 1.5 0 0 1 0-3"></path>
