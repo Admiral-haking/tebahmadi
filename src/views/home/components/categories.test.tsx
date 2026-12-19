@@ -1,16 +1,30 @@
-import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { CategoryTile, getCategoryDisplayName } from "./categories";
 
 describe("home category visual identity", () => {
-  it("uses the Tab Ahmadi brand icon family for category tiles", () => {
-    const source = readFileSync(new URL("./categories.tsx", import.meta.url), "utf8");
+  it("shows the uploaded category image before the icon", () => {
+    const markup = renderToStaticMarkup(
+      <CategoryTile category={{
+        id: "category-oils", name: "روغن‌های طبیعی", slug: "oils", path: "oils",
+        depth: 0, parentId: null,
+        imageId: "6b269eb1d288fcbb569df15d", mediaId: "6b269eb3d288fcbb569df16a",
+      }} />,
+    );
 
-    expect(source).toContain("BrandIcon");
-    expect(source).toContain("resolveBrandIconName");
-    expect(source).not.toContain("<OptimizedImage");
+    expect(markup).toContain('src="/api/media/6b269eb1d288fcbb569df15d?type=thumb"');
+  });
+
+  it("uses the uploaded icon when there is no category image", () => {
+    const markup = renderToStaticMarkup(
+      <CategoryTile category={{
+        id: "category-oils", name: "روغن‌های طبیعی", slug: "oils", path: "oils",
+        depth: 0, parentId: null, mediaId: "6b269eb3d288fcbb569df16a",
+      }} />,
+    );
+
+    expect(markup).toContain('src="/api/media/6b269eb3d288fcbb569df16a?type=thumb"');
   });
 
   it("keeps media-less categories named and linked with the generic icon", () => {

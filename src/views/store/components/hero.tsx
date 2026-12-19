@@ -4,6 +4,7 @@ import { Box, Divider, Stack, Typography } from '@mui/material';
 import StoreFilters from './filters';
 import type { StoreCategoryContext } from '../data';
 import type { StoreViewSearchParams } from '..';
+import CategoryArtwork from '@/components/category-artwork';
 import Image from 'next/image';
 
 function extractSearchValue(searchParams: StoreViewSearchParams): string {
@@ -67,13 +68,9 @@ export default function Hero({
             bgcolor: 'rgba(42, 90, 68, .06)',
           }}
         >
-          <Image
-            alt={category.active.name}
-            src="/tebahmadi-mark.svg"
-            fill
-            sizes="(max-width: 600px) 62px, 76px"
-            style={{ objectFit: 'cover' }}
-          />
+          <CategoryArtwork category={category.active} fallback={
+            <Image alt="" src="/tebahmadi-mark.svg" fill sizes="(max-width: 600px) 62px, 76px" />
+          } />
         </Box>
 
         <Box sx={{ flex: '1 1 auto', minWidth: 0 }}>

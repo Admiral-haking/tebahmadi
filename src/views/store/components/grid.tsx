@@ -8,6 +8,7 @@ import { loadStoreProducts } from "./product-loader";
 import type { RawSearchParams } from "./search-params";
 import type { StoreCategoryContext } from "../data";
 import OptimizedImage from "@/components/image";
+import CategoryArtwork from "@/components/category-artwork";
 
 function serializeSearchParams(
     searchParams: RawSearchParams,
@@ -97,13 +98,9 @@ function SubcategoryNav({ category }: { category: StoreCategoryContext }) {
                           transform: 'scale(1.05)',
                         },
                     }}>
-                        <OptimizedImage
-                            src="/tebahmadi-mark.svg"
-                            alt={parent.name}
-                            fill
-                            loading="lazy"
-                            style={{ objectFit: 'cover' }}
-                        />
+                        <CategoryArtwork category={parent} fallback={
+                            <OptimizedImage src="/tebahmadi-mark.svg" alt="" fill loading="lazy" />
+                        } />
                     </Box>
 
 
@@ -159,13 +156,9 @@ function SubcategoryNav({ category }: { category: StoreCategoryContext }) {
                           transform: 'scale(1.05)',
                         },
                     }}>
-                        <OptimizedImage
-                            src="/tebahmadi-mark.svg"
-                            alt={child.name}
-                            fill
-                            loading="lazy"
-                            style={{ objectFit: 'cover' }}
-                        />
+                        <CategoryArtwork category={child} fallback={
+                            <OptimizedImage src="/tebahmadi-mark.svg" alt="" fill loading="lazy" />
+                        } />
                     </Box>
 
 

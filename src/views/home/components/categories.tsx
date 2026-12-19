@@ -4,6 +4,7 @@ import { Box, Button, Stack, Typography } from '@mui/material';
 import Link from 'next/link';
 import { BrandIcon } from '@/components/brand-icons';
 import { resolveBrandIconName } from '@/lib/brand-icons';
+import CategoryArtwork from '@/components/category-artwork';
 
 export default async function Categories({ siteInfo }: { siteInfo: SiteInfoDocument }) {
   const categories = await loadRootCategories();
@@ -123,20 +124,16 @@ export function CategoryTile({ category }: { category: StoreCategorySummary }) {
           backgroundImage: 'radial-gradient(circle at 25% 20%, rgba(197,160,89,.18), transparent 38%), linear-gradient(145deg, rgba(42,90,68,.08), rgba(249,248,246,.92))',
           boxShadow: '0 8px 24px rgba(42, 90, 68, .08)',
           transition: 'transform 180ms ease, border-color 180ms ease',
-          '&::after': {
-            content: '""',
-            position: 'absolute',
-            inset: 8,
-            border: '1px solid',
-            borderColor: 'rgba(42,90,68,.12)',
-            borderRadius: { xs: 2, md: 3 },
-            pointerEvents: 'none',
-          },
         }}
       >
-        <Box sx={{ position: 'relative', zIndex: 1, width: { xs: 38, sm: 46, md: 54 }, height: { xs: 38, sm: 46, md: 54 } }}>
-          <BrandIcon name={iconName} size="100%" />
-        </Box>
+        <CategoryArtwork
+          category={category}
+          fallback={
+            <Box sx={{ width: { xs: 38, sm: 46, md: 54 }, height: { xs: 38, sm: 46, md: 54 } }}>
+              <BrandIcon name={iconName} size="100%" />
+            </Box>
+          }
+        />
       </Box>
 
       <Typography
