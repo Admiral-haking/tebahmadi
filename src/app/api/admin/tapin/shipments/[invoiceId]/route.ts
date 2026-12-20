@@ -30,7 +30,10 @@ async function invoiceShipment(invoiceId: string) {
 }
 
 export async function GET(request: NextRequest, context: Context) {
-  await requirePermission(request, 'orders:read');
+  const user = await requirePermission(request, 'orders:read');
+  if (!user.roles?.some((role) => role === 'admin' || role === 'manager')) {
+    return NextResponse.json({ error: 'دسترسی به مدیریت مرسولهٔ تاپین ندارید.' }, { status: 403 });
+  }
   const { invoiceId } = await context.params;
   const invoice = await invoiceShipment(invoiceId);
   if (!invoice) return NextResponse.json({ error: 'سفارش یافت نشد.' }, { status: 404 });
@@ -67,6 +70,9 @@ export async function GET(request: NextRequest, context: Context) {
 
 export async function PATCH(request: NextRequest, context: Context) {
   const user = await requirePermission(request, 'orders:write');
+  if (!user.roles?.some((role) => role === 'admin' || role === 'manager')) {
+    return NextResponse.json({ error: 'دسترسی به مدیریت مرسولهٔ تاپین ندارید.' }, { status: 403 });
+  }
   try {
     const { status } = z
       .object({ status: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(80)]) })
@@ -115,6 +121,9 @@ export async function PATCH(request: NextRequest, context: Context) {
 
 export async function PUT(request: NextRequest, context: Context) {
   const user = await requirePermission(request, 'orders:write');
+  if (!user.roles?.some((role) => role === 'admin' || role === 'manager')) {
+    return NextResponse.json({ error: 'دسترسی به مدیریت مرسولهٔ تاپین ندارید.' }, { status: 403 });
+  }
   const { invoiceId } = await context.params;
   if (!Types.ObjectId.isValid(invoiceId)) {
     return NextResponse.json({ error: 'شناسه سفارش معتبر نیست.' }, { status: 400 });

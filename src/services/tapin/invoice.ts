@@ -45,6 +45,43 @@ function normalizeDigits(value: unknown): string {
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660));
 }
 
+function normalizedProductText(value: unknown): string {
+  return typeof value === 'string'
+    ? value.replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, ' ').trim()
+    : '';
+}
+
+function tapinVariantSummary(line: Record<string, any>): string {
+  const savedSummary = normalizedProductText(line.variantSummary).replace(/\s*\/\s*weightGrams:\s*\d+/gi, '');
+  if (savedSummary && !savedSummary.includes('[object Object]')) return savedSummary;
+
+  const snapshot = line.attributesSnapshot;
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return '';
+  return Object.entries(snapshot as Record<string, unknown>)
+    .map(([label, rawValue]) => {
+      const value = normalizedProductText(
+        typeof rawValue === 'string' || typeof rawValue === 'number' || typeof rawValue === 'boolean'
+          ? String(rawValue)
+          : '',
+      );
+      const cleanLabel = normalizedProductText(label);
+      return cleanLabel && value ? `${cleanLabel}: ${value}` : '';
+    })
+    .filter(Boolean)
+    .join(' / ');
+}
+
+function tapinProductTitle(line: Record<string, any>): string {
+  const title = normalizedProductText(line.title) || normalizedProductText(line.sku) || 'کالا';
+  const variant = tapinVariantSummary(line);
+  if (!variant || title.includes(variant)) return title.slice(0, 100);
+
+  const separator = ' — ';
+  const maxVariantLength = Math.min(variant.length, 100 - separator.length - Math.min(title.length, 30));
+  const maxTitleLength = Math.min(title.length, 100 - separator.length - maxVariantLength);
+  return `${title.slice(0, maxTitleLength)}${separator}${variant.slice(0, maxVariantLength)}`;
+}
+
 function itemWeightOverrides(options: TapinInvoiceOptions): Map<string, number> {
   return new Map(
     (options.itemWeights ?? [])
@@ -98,7 +135,7 @@ export function invoiceToTapin(
       count,
       discount: rial(basePrice - effectivePrice),
       price: rial(basePrice),
-      title: String(line.title || line.sku || 'کالا').slice(0, 100),
+      title: tapinProductTitle(line),
       // Tapin expects per-unit product weight; package weight is sent separately.
       weight: Math.max(0, Math.round(weight ?? 0)),
       product_id: null,

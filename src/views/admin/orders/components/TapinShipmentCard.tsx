@@ -150,6 +150,16 @@ function formatShipmentDate(value?: string) {
   return Number.isNaN(date.getTime()) ? 'ثبت نشده' : shipmentDateFormatter.format(date);
 }
 
+function tapinAdminNextStatus(status: number): { status: 1 | 2; title: string } | null {
+  if ([0, 3, 70, 71].includes(status)) {
+    return { status: 1, title: 'آمادهٔ چاپ برچسب' };
+  }
+  if (status === 1) {
+    return { status: 2, title: 'آمادهٔ تحویل به پست' };
+  }
+  return null;
+}
+
 function tapinErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'عملیات تاپین ناموفق بود.';
 }
@@ -380,6 +390,10 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
   };
 
   const syncOrStatus = async (status?: number) => {
+    if (status === 1 || status === 2) {
+      const target = status === 1 ? 'آمادهٔ چاپ برچسب' : 'آمادهٔ تحویل به پست';
+      if (!window.confirm(`وضعیت مرسوله در تاپین به «${target}» تغییر کند؟`)) return;
+    }
     setLoading(true);
     try {
       await requestTapin<object>(
@@ -429,6 +443,7 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
     const statusView = tapinStatusPresentation(tapinShipment.status);
     const statusChipColor = statusView.tone === 'neutral' ? 'default' : statusView.tone;
     const alertSeverity = statusView.tone === 'neutral' ? 'info' : statusView.tone;
+    const nextAdminStatus = tapinAdminNextStatus(tapinShipment.status);
 
     return (
       <Card variant="outlined" sx={{ borderRadius: 3, minWidth: 0 }}>
@@ -489,6 +504,49 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
                   {tapinShipment.syncLastError}
                 </Typography>
               </Alert>
+            ) : null}
+
+            {nextAdminStatus ? (
+              <Box
+                component="section"
+                aria-label="تغییر وضعیت مرسوله در تاپین"
+                sx={{
+                  p: { xs: 1.25, sm: 1.75 },
+                  border: 1,
+                  borderColor: 'primary.light',
+                  borderRadius: 2,
+                  bgcolor: 'action.hover',
+                }}
+              >
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  alignItems={{ xs: 'stretch', sm: 'center' }}
+                  justifyContent="space-between"
+                  gap={1.25}
+                >
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="subtitle2" fontWeight={850}>
+                      تغییر وضعیت در تاپین
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.35 }}>
+                      وضعیت فعلی: {statusView.label}؛ گام بعدی: {nextAdminStatus.title}.
+                    </Typography>
+                    {[70, 71].includes(tapinShipment.status) ? (
+                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                        اگر بسته برای چاپ برچسب آماده است، وضعیت عملیاتی بعدی را ثبت کنید.
+                      </Typography>
+                    ) : null}
+                  </Box>
+                  <Button
+                    disabled={loading}
+                    variant="contained"
+                    onClick={() => syncOrStatus(nextAdminStatus.status)}
+                    sx={{ flexShrink: 0 }}
+                  >
+                    ثبت «{nextAdminStatus.title}» در تاپین
+                  </Button>
+                </Stack>
+              </Box>
             ) : null}
 
             {tapinShipment.barcode ? (
@@ -572,16 +630,6 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
               {tapinShipment.orderId ? (
                 <Button component="a" target="_blank" rel="noopener noreferrer" href={`/api/admin/tapin/shipments/${invoice.id}/invoice`}>
                   فاکتور تاپین
-                </Button>
-              ) : null}
-              {tapinShipment.status === 0 ? (
-                <Button disabled={loading} onClick={() => syncOrStatus(1)}>
-                  آمادهٔ چاپ
-                </Button>
-              ) : null}
-              {tapinShipment.status === 1 ? (
-                <Button disabled={loading} onClick={() => syncOrStatus(2)}>
-                  آمادهٔ ارسال
                 </Button>
               ) : null}
               {[0, 1, 3].includes(tapinShipment.status) ? (
