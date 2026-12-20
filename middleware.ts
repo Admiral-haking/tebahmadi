@@ -264,6 +264,12 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     return NextResponse.next();
   }
 
+  // The Tapin worker validates its own bearer secret in the route handler.
+  // Let that request reach the handler instead of requiring a browser session.
+  if (pathname === "/api/sync/tapin-status" && method === "GET") {
+    return NextResponse.next();
+  }
+
   if (pathname.startsWith("/api/sync")) {
     const syncApiKey = process.env.SYNC_API_KEY;
     if (syncApiKey && (req.headers.get("apiKey") ?? req.headers.get("x-api-key")) === syncApiKey) {
