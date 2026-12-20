@@ -15,7 +15,6 @@ describe('manual Tapin shipment form payload', () => {
         provinceCode: 1,
         cityCode: 2,
         boxId: 0,
-        packetType: '',
         packageWeight: '',
         orderType: '',
         registerType: '',
@@ -33,9 +32,8 @@ describe('manual Tapin shipment form payload', () => {
         provinceCode: 1,
         cityCode: 2,
         boxId: 10,
-        packetType: 3,
         packageWeight: 180,
-        orderType: 5,
+        orderType: 1,
         registerType: 0,
         contentType: 3,
         hasInsurance: false,
@@ -48,9 +46,8 @@ describe('manual Tapin shipment form payload', () => {
       provinceCode: 1,
       cityCode: 2,
       boxId: 10,
-      packetType: 3,
       packageWeight: 180,
-      orderType: 5,
+      orderType: 1,
       registerType: 0,
       contentType: 3,
       hasInsurance: false,
@@ -62,7 +59,7 @@ describe('manual Tapin shipment form payload', () => {
   it('uses the stored line weight when a legacy line has no variant id', () => {
     expect(
       calculateTapinProductWeight(
-        [{ sku: 'SKU-1', quantity: 2, weightGrams: 140 }],
+        [{ sku: 'SKU-1', quantity: 2, weightGrams: 280 }],
         {},
       ),
     ).toBe(280);
@@ -75,7 +72,6 @@ describe('manual Tapin shipment form payload', () => {
       provinceCode: 1,
       cityCode: 2,
       boxId: 10,
-      packetType: 2 as const,
       packageWeight: 180,
       orderType: 1 as const,
       registerType: 0 as const,

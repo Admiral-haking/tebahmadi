@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { getImageProps } from 'next/image';
 import Link from 'next/link';
 import useSWR from 'swr';
 import { Box, Container, IconButton, Skeleton, Stack } from '@mui/material';
+import { Pause, Play } from 'lucide-react';
 
 type SlideItem = {
   id: string;
@@ -44,6 +44,9 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
   });
   const [index, setIndex] = useState(0);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
+  const [failedSlideId, setFailedSlideId] = useState<string | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   const items = useMemo<SlideItem[]>(() => {
     const list = data?.data ?? [];
@@ -60,12 +63,20 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
   }, [data?.data]);
 
   useEffect(() => {
-    if (items.length <= 1) return;
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const updatePreference = () => setPrefersReducedMotion(preference.matches);
+    updatePreference();
+    preference.addEventListener('change', updatePreference);
+    return () => preference.removeEventListener('change', updatePreference);
+  }, []);
+
+  useEffect(() => {
+    if (items.length <= 1 || isPaused || prefersReducedMotion) return;
     const timer = setInterval(() => {
       setIndex((prev) => (prev + 1) % items.length);
     }, 7000);
     return () => clearInterval(timer);
-  }, [items.length]);
+  }, [items.length, isPaused, prefersReducedMotion]);
 
   useEffect(() => {
     if (index >= items.length) {
@@ -74,13 +85,15 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
   }, [index, items.length]);
 
   const handleTouchStart = (e: React.TouchEvent) => {
-    setTouchStartX(e.touches[0].clientX);
+    setTouchStartX(e.touches[0]?.clientX ?? null);
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartX === null || items.length <= 1) return;
-    const touchEndX = e.changedTouches[0].clientX;
-    const diff = touchStartX - touchEndX;
+    const startX = touchStartX;
+    setTouchStartX(null);
+    const endX = e.changedTouches[0]?.clientX;
+    if (startX === null || endX === undefined || items.length <= 1) return;
+    const diff = startX - endX;
     // In RTL layout: dragging left (diff > 50) moves to next slide
     if (diff > 50) {
       setIndex((prev) => (prev + 1) % items.length);
@@ -100,36 +113,22 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
     || normalizeMediaId(active?.mediaDesktopId)
     || normalizeMediaId(active?.mediaId)
     || '';
-  const desktopSrc = desktopId ? '/api/media/' + desktopId + '?type=original' : FALLBACK_SRC;
-  const mobileSrc = mobileId ? '/api/media/' + mobileId + '?type=original' : desktopSrc;
+  const activeId = active?.id ?? FALLBACK_ID;
+  const useFallbackImage = failedSlideId === activeId;
+  const desktopSrc = useFallbackImage
+    ? FALLBACK_SRC
+    : desktopId
+      ? '/api/media/' + desktopId + '?type=original'
+      : FALLBACK_SRC;
+  const mobileSrc = useFallbackImage
+    ? FALLBACK_SRC
+    : mobileId
+      ? '/api/media/' + mobileId + '?type=original'
+      : desktopSrc;
   const href = active?.href && active.href.trim().length > 0 ? active.href.trim() : '/store';
-
-  const common = {
-    alt: active?.id === FALLBACK_ID ? 'محصولات طبیعی طب احمدی' : active ? 'slide-' + active.id : 'محصولات طبیعی طب احمدی',
-    sizes: '100vw',
-  };
-
-  const {
-    props: { srcSet: desktopSrcSet },
-  } = getImageProps({
-    ...common,
-    src: desktopSrc,
-    width: 1920,
-    height: 720,
-    quality: 75,
-    unoptimized: true,
-  });
-
-  const {
-    props: { srcSet: mobileSrcSet, ...rest },
-  } = getImageProps({
-    ...common,
-    src: mobileSrc,
-    width: 1200,
-    height: 675,
-    quality: 75,
-    unoptimized: true,
-  });
+  const imageAlt = active?.id === FALLBACK_ID
+    ? 'محصولات طبیعی طب احمدی'
+    : 'بنر اطلاع‌رسانی فروشگاه طب احمدی';
 
   const hasDots = items.length > 1;
 
@@ -138,17 +137,21 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
       <Container maxWidth="lg" sx={{ px: { xs: 1.5, sm: 2 } }}>
         <Stack alignItems="center" sx={{ width: '100%', position: 'relative' }}>
           <Box
+            role="region"
+            aria-label="بنرهای فروشگاه"
+            aria-roledescription="اسلایدشو"
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
+            onTouchCancel={() => setTouchStartX(null)}
             sx={{
               position: 'relative',
               width: '100%',
-              aspectRatio: { xs: '16 / 9', sm: '16 / 8.5', md: '16 / 8', lg: '16 / 7.5' },
-              minHeight: { xs: 180, sm: 240, md: 320, lg: 360 },
-              maxHeight: { xs: 300, sm: 380, md: 460, lg: 520 },
+              // These ratios match the upload guidance in the slide manager.
+              // Mobile uses its own 16:9 asset; desktop uses the 16:6 banner.
+              aspectRatio: { xs: '16 / 9', md: '16 / 6' },
               borderRadius: { xs: 3, sm: 4, md: 5 },
               overflow: 'hidden',
-              bgcolor: 'background.paper',
+              bgcolor: '#F6F7F1',
               border: '1px solid',
               borderColor: 'divider',
               boxShadow: '0 10px 32px rgba(42, 90, 68, 0.08)',
@@ -156,27 +159,26 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
             }}
           >
             <Link href={href} style={{ textDecoration: 'none', display: 'block', width: '100%', height: '100%' }}>
-              <picture>
-                <source media={DESKTOP_BREAKPOINT} srcSet={desktopSrcSet} />
-                <source media="(max-width: 899px)" srcSet={mobileSrcSet} />
+              <picture style={{ display: 'block', width: '100%', height: '100%' }}>
+                <source media="(max-width: 899px)" srcSet={mobileSrc} />
+                <source media={DESKTOP_BREAKPOINT} srcSet={desktopSrc} />
                 <img
-                  {...rest}
-                  alt={common.alt}
+                  src={desktopSrc}
+                  alt={imageAlt}
                   loading="eager"
                   fetchPriority="high"
+                  decoding="async"
                   style={{
                     width: '100%',
                     height: '100%',
-                    objectFit: "cover",
+                    // Preserve the entire uploaded artwork on every viewport.
+                    objectFit: 'contain',
                     objectPosition: "center",
                     display: 'block',
-                    backgroundColor: 'transparent',
+                    backgroundColor: '#F6F7F1',
                   }}
-                  onError={(e) => {
-                    const target = e.currentTarget;
-                    if (desktopSrc && target.src !== desktopSrc) {
-                      target.src = desktopSrc;
-                    }
+                  onError={() => {
+                    if (!useFallbackImage) setFailedSlideId(activeId);
                   }}
                 />
               </picture>
@@ -192,8 +194,10 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
             {hasDots && (
               <Stack
                 direction="row"
-                spacing={0.75}
+                spacing={0.25}
                 alignItems="center"
+                role="group"
+                aria-label="کنترل اسلایدها"
                 sx={{
                   position: 'absolute',
                   bottom: { xs: 10, sm: 14 },
@@ -202,11 +206,32 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
                   zIndex: 2,
                   bgcolor: 'rgba(0, 0, 0, 0.35)',
                   backdropFilter: 'blur(8px)',
-                  px: 1.25,
-                  py: 0.5,
-                  borderRadius: '10px',
+                  px: 0.5,
+                  borderRadius: 3,
+                  maxWidth: 'calc(100% - 28px)',
+                  overflowX: 'auto',
+                  overscrollBehaviorX: 'contain',
+                  scrollbarWidth: 'none',
+                  '&::-webkit-scrollbar': { display: 'none' },
                 }}
               >
+                {!prefersReducedMotion && (
+                  <IconButton
+                    aria-label={isPaused ? 'ادامهٔ پخش خودکار بنرها' : 'توقف پخش خودکار بنرها'}
+                    aria-pressed={isPaused}
+                    onClick={() => setIsPaused((paused) => !paused)}
+                    sx={{
+                      width: 44,
+                      height: 44,
+                      flexShrink: 0,
+                      color: '#FFFFFF',
+                      '&:hover': { bgcolor: 'rgba(255,255,255,.16)' },
+                      '&:focus-visible': { outline: '2px solid #FFFFFF', outlineOffset: -3 },
+                    }}
+                  >
+                    {isPaused ? <Play size={17} aria-hidden="true" /> : <Pause size={17} aria-hidden="true" />}
+                  </IconButton>
+                )}
                 {items.map((item, idx) => (
                   <Box
                     key={item.id}
@@ -216,15 +241,29 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
                     aria-current={idx === index ? 'true' : undefined}
                     onClick={() => setIndex(idx)}
                     sx={{
-                      width: idx === index ? 22 : 8,
-                      height: 8,
+                      position: 'relative',
+                      width: 32,
+                      minWidth: 32,
+                      height: 40,
                       p: 0,
                       border: 'none',
                       cursor: 'pointer',
-                      borderRadius: '10px',
-                      bgcolor: idx === index ? '#FFFFFF' : 'rgba(255, 255, 255, 0.5)',
-                      transition: 'all 200ms ease',
-                      '&:hover': { bgcolor: '#FFFFFF' },
+                      borderRadius: 2,
+                      bgcolor: 'transparent',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      '&::after': {
+                        content: '""',
+                        display: 'block',
+                        width: idx === index ? 22 : 8,
+                        height: 8,
+                        borderRadius: '10px',
+                        bgcolor: idx === index ? '#FFFFFF' : 'rgba(255, 255, 255, 0.58)',
+                        transition: 'width 200ms ease, background-color 200ms ease',
+                      },
+                      '&:hover::after': { bgcolor: '#FFFFFF' },
                       '&:focus-visible': { outline: '2px solid', outlineColor: '#FFFFFF', outlineOffset: 2 },
                     }}
                   />
@@ -235,7 +274,7 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
             {items.length > 1 && (
               <>
                 <IconButton
-                  aria-label="banner-prev"
+                  aria-label="بنر قبلی"
                   onClick={() => setIndex((prev) => (prev === 0 ? items.length - 1 : prev - 1))}
                   sx={{
                     position: 'absolute',
@@ -247,8 +286,10 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
                     backdropFilter: 'blur(8px)',
                     color: 'primary.main',
                     boxShadow: '0 4px 14px rgba(0, 0, 0, 0.12)',
-                    width: { xs: 34, sm: 40 },
-                    height: { xs: 34, sm: 40 },
+                    width: 44,
+                    height: 44,
+                    minWidth: 44,
+                    minHeight: 44,
                     transition: 'all 160ms ease',
                     '&:hover': {
                       bgcolor: '#FFFFFF',
@@ -262,7 +303,7 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
                 </IconButton>
 
                 <IconButton
-                  aria-label="banner-next"
+                  aria-label="بنر بعدی"
                   onClick={() => setIndex((prev) => (prev + 1) % items.length)}
                   sx={{
                     position: 'absolute',
@@ -274,8 +315,10 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
                     backdropFilter: 'blur(8px)',
                     color: 'primary.main',
                     boxShadow: '0 4px 14px rgba(0, 0, 0, 0.12)',
-                    width: { xs: 34, sm: 40 },
-                    height: { xs: 34, sm: 40 },
+                    width: 44,
+                    height: 44,
+                    minWidth: 44,
+                    minHeight: 44,
                     transition: 'all 160ms ease',
                     '&:hover': {
                       bgcolor: '#FFFFFF',

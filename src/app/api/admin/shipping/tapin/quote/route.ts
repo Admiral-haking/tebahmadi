@@ -1,26 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { requirePermission, HttpError } from '@/lib/auth';
-import { getTapinConfigFromEnv, quoteTapin } from '@/integrations/tapin';
-
-const inputSchema = z.object({
-  provinceCode: z.coerce.number().int().positive(),
-  cityCode: z.coerce.number().int().positive(),
-  weightGrams: z.coerce.number().int().positive().max(100000),
-});
 
 export const runtime = 'nodejs';
 
+/** @deprecated The old endpoint did not send the destination/contact/box fields
+ * required by Tapin v2. Keep a clear response for stale clients instead of
+ * issuing incomplete quotes. */
 export async function POST(request: NextRequest) {
   try {
-    await requirePermission(request, 'orders:write');
-    const parsed = inputSchema.safeParse(await request.json());
-    if (!parsed.success) return NextResponse.json({ error: 'اطلاعات وزن و مقصد معتبر نیست' }, { status: 400 });
-    const data = await quoteTapin(getTapinConfigFromEnv(), parsed.data);
-    return NextResponse.json({ ok: true, provider: 'tapin', data }, { headers: { 'Cache-Control': 'no-store' } });
+    await requirePermission(request, 'orders:read');
+    return NextResponse.json(
+      {
+        error: 'مسیر قدیمی استعلام تاپین غیرفعال است؛ از فرم مرسوله در جزئیات سفارش استفاده کنید.',
+        use: '/api/admin/tapin/quote',
+      },
+      { status: 410, headers: { 'Cache-Control': 'no-store' } },
+    );
   } catch (error) {
-    if (error instanceof HttpError) return NextResponse.json({ error: error.message }, { status: error.status });
-    const message = error instanceof Error ? error.message : 'استعلام تاپین ناموفق بود';
-    return NextResponse.json({ error: message }, { status: message === 'tapin_not_configured' ? 503 : 502 });
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    return NextResponse.json({ error: 'استعلام تاپین ناموفق بود.' }, { status: 500 });
   }
 }

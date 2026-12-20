@@ -12,10 +12,16 @@ type TapinWeightLine = {
   weightGrams?: number;
 };
 
+/** Invoice snapshots store total weight for the full line, while the Tapin
+ * form asks the admin for a per-unit weight. */
+export function storedTapinUnitWeight(line: TapinWeightLine): number {
+  const count = Math.max(1, Math.round(line.quantity ?? line.requestedQty ?? 1));
+  return Math.max(0, Math.round((line.weightGrams ?? 0) / count));
+}
+
 /**
- * Calculates the product-only weight used by both the form and the server.
- * Legacy invoices may not have a variant id, so their stored line weight must
- * remain usable instead of being replaced by zero in the UI.
+ * Calculates product weight from per-unit admin overrides. Without an
+ * override, the persisted invoice value is already the full line weight.
  */
 export function calculateTapinProductWeight(
   lines: TapinWeightLine[],
@@ -24,9 +30,11 @@ export function calculateTapinProductWeight(
   return lines.reduce((sum, line) => {
     const key = line.variantId ?? line.sku;
     const override = key ? itemWeights[key] : undefined;
-    const weight = override ?? line.weightGrams ?? 0;
     const count = Math.max(1, Math.round(line.quantity ?? line.requestedQty ?? 1));
-    return sum + Math.max(0, Math.round(weight)) * count;
+    const lineWeight = override === undefined
+      ? Math.max(0, Math.round(line.weightGrams ?? 0))
+      : Math.max(0, Math.round(override)) * count;
+    return sum + lineWeight;
   }, 0);
 }
 
@@ -58,7 +66,6 @@ export function buildManualTapinPayload(input: ManualTapinFormInput): ManualTapi
     input.provinceCode <= 0 ||
     input.cityCode <= 0 ||
     input.boxId <= 0 ||
-    input.packetType === '' ||
     !hasNumber(input.packageWeight) ||
     input.packageWeight < 0 ||
     input.orderType === '' ||
@@ -75,7 +82,6 @@ export function buildManualTapinPayload(input: ManualTapinFormInput): ManualTapi
     provinceCode: input.provinceCode,
     cityCode: input.cityCode,
     boxId: input.boxId,
-    packetType: input.packetType,
     packageWeight: input.packageWeight,
     orderType: input.orderType,
     registerType: input.registerType,
@@ -86,11 +92,8 @@ export function buildManualTapinPayload(input: ManualTapinFormInput): ManualTapi
   if (input.payType !== undefined && input.payType !== '') payload.payType = input.payType;
   if (hasNumber(input.employeeCode)) payload.employeeCode = input.employeeCode;
   if (hasNumber(input.prePaidPrice)) payload.prePaidPrice = input.prePaidPrice;
-  if (hasNumber(input.packagingPrice)) payload.packagingPrice = input.packagingPrice;
   if (hasNumber(input.presenterCode)) payload.presenterCode = input.presenterCode;
   if (hasNumber(input.kioskId)) payload.kioskId = input.kioskId;
-  if (hasNumber(input.duration)) payload.duration = input.duration;
-  if (input.parcelTurning !== undefined) payload.parcelTurning = input.parcelTurning;
   if (input.itemWeights !== undefined) payload.itemWeights = input.itemWeights;
 
   return payload;

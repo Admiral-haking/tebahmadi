@@ -11,11 +11,7 @@ import {
   tapinManualInvoiceRequestSchema,
   tapinShipmentSchema,
 } from '@/services/tapin/validation';
-import {
-  resolveTapinInsurance,
-  resolveTapinPayType,
-  resolveTapinPrePaidPrice,
-} from '@/services/tapin/payment';
+import { resolveTapinPayType } from '@/services/tapin/payment';
 
 export async function POST(request: NextRequest) {
   await requirePermission(request, 'orders:read');
@@ -31,7 +27,6 @@ export async function POST(request: NextRequest) {
       provinceCode: input.provinceCode,
       cityCode: input.cityCode,
       boxId: input.boxId,
-      packetType: input.packetType,
       packageWeight: input.packageWeight,
       orderType: input.orderType,
       registerType: input.registerType,
@@ -39,19 +34,29 @@ export async function POST(request: NextRequest) {
       hasInsurance: input.hasInsurance,
       itemWeights: input.itemWeights,
     });
-    const { register_type: _registerType, manual_id: _manualId, ...quotePayload } = payload;
-    if (input.shopId) quotePayload.shop_id = input.shopId;
     const payType = resolveTapinPayType(invoice, input.payType);
-    quotePayload.pay_type = payType;
-    quotePayload.has_insurance = resolveTapinInsurance(payType, input.hasInsurance);
-    quotePayload.employee_code = input.employeeCode;
-    quotePayload.pre_paid_price = resolveTapinPrePaidPrice(payType, input.prePaidPrice ?? 0);
-    quotePayload.packaging_price = input.packagingPrice;
-    if (input.kioskId) quotePayload.kiosk_id = input.kioskId;
-    if (input.duration) quotePayload.duration = input.duration;
-    if (input.parcelTurning !== undefined) quotePayload.parcel_turning = input.parcelTurning;
+    const quotePayload = tapinShipmentSchema.parse({
+      shop_id: input.shopId || payload.shop_id,
+      address: payload.address,
+      city_code: payload.city_code,
+      province_code: payload.province_code,
+      description: payload.description,
+      email: payload.email,
+      employee_code: input.employeeCode ?? payload.employee_code,
+      first_name: payload.first_name,
+      last_name: payload.last_name,
+      mobile: payload.mobile,
+      phone: payload.phone,
+      postal_code: payload.postal_code,
+      pay_type: payType,
+      order_type: payload.order_type,
+      box_id: payload.box_id,
+      package_weight: payload.package_weight,
+      kiosk_id: input.kioskId || undefined,
+      products: payload.products,
+    });
     return NextResponse.json({
-      data: await checkTapinPrice(tapinShipmentSchema.parse(quotePayload)),
+      data: await checkTapinPrice(quotePayload),
     });
   } catch (error) {
     if (error instanceof ZodError) {

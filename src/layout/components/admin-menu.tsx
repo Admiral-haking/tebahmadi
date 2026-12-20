@@ -15,6 +15,7 @@ import digikala from "../assets/digikala.jpeg";
 import snapp from "../assets/snapp.jpg";
 import basalaam from "../assets/basalaam.png";
 import { AccountBalanceRounded, AssessmentRounded, Category, Inventory2Rounded, LocalShippingRounded, SchoolRounded, SupportAgentRounded } from "@mui/icons-material";
+import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import { isAdminFeatureEnabled, type AdminFeature } from "@/config/admin-features";
 import { usePathname } from "next/navigation";
 import DeveloperMenu from "./developer-menu";
@@ -634,9 +635,43 @@ export default function AdminMenu() {
       }}
     >
       {grouped.filter((group) => group.items.length > 0).map((group) => (
-        <Box component="details" key={`${group.title}-${pathname}`} open={group.items.some((item) => pathname === item.href || (item.href !== "/admin" && pathname.startsWith(`${item.href}/`)))}
-          sx={{ borderBottom: "1px solid", borderColor: "divider", pb: 0.75, "& summary": { cursor: "pointer", color: "text.secondary", fontWeight: 700, fontSize: 13, py: 1.25, px: 1 } }}>
-          <Box component="summary">{group.title}</Box>
+        <Box
+          component="details"
+          key={group.title}
+          open={group.items.some((item) => pathname === item.href || (item.href !== "/admin" && pathname.startsWith(`${item.href}/`)))}
+          sx={{
+            overflow: "hidden",
+            borderBottom: "1px solid",
+            borderColor: "divider",
+            pb: 0.75,
+            "& summary": {
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 1,
+              minHeight: 44,
+              px: 1,
+              borderRadius: 1.5,
+              cursor: "pointer",
+              color: "text.secondary",
+              fontWeight: 700,
+              fontSize: 13,
+              listStyle: "none",
+              userSelect: "none",
+              "&::-webkit-details-marker": { display: "none" },
+              "&:hover": { color: "primary.main", bgcolor: "action.hover" },
+              "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
+            },
+            "&[open] .admin-menu-group-chevron": { transform: "rotate(180deg)" },
+          }}
+        >
+          <Box component="summary">
+            <Box component="span">{group.title}</Box>
+            <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, color: "text.disabled" }}>
+              <Box component="span" sx={{ fontSize: 11, fontWeight: 600 }}>{group.items.length}</Box>
+              <ExpandMoreRoundedIcon className="admin-menu-group-chevron" sx={{ fontSize: 19, transition: "transform 160ms ease" }} />
+            </Box>
+          </Box>
           <List disablePadding>
           {group.items.map((item) => (
         <ListItem key={item.href} disablePadding>

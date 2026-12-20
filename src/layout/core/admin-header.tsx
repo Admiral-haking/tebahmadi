@@ -42,6 +42,8 @@ export default function AdminHeaderDesktop() {
                 <IconButton
                     id="menu-admin-button"
                     aria-label="باز کردن منوی مدیریت"
+                    aria-controls="admin-navigation-drawer"
+                    aria-expanded="false"
                     sx={{
                         display: { xs: "inline-flex", lg: "none" },
                         border: `1px solid ${TEB_COLORS.border}`,

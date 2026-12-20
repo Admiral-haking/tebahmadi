@@ -23,6 +23,19 @@ export default function AdminDrawer() {
         };
     }, []);
 
+    useEffect(() => {
+        const buttons = [
+            window.document.getElementById("menu-admin-button"),
+            window.document.getElementById("menu-admin-button-xs"),
+        ];
+
+        for (const button of buttons) {
+            button?.setAttribute("aria-controls", "admin-navigation-drawer");
+            button?.setAttribute("aria-expanded", String(open));
+            button?.setAttribute("aria-label", open ? "بستن منوی مدیریت" : "باز کردن منوی مدیریت");
+        }
+    }, [open]);
+
     return (
         <Drawer
             anchor="right"
@@ -35,6 +48,7 @@ export default function AdminDrawer() {
                     bgcolor: "#FFFFFF",
                     borderLeft: `1px solid ${TEB_COLORS.border}`,
                 },
+                id: "admin-navigation-drawer",
             }}
         >
             <Stack
@@ -62,7 +76,13 @@ export default function AdminDrawer() {
             </Stack>
 
             <Box
-                onClick={() => setOpen(false)}
+                onClick={(event) => {
+                    // Keep the drawer open while a user expands a section or
+                    // opens a developer tool. Close it only after navigation.
+                    if (event.target instanceof Element && event.target.closest("a[href]")) {
+                        setOpen(false);
+                    }
+                }}
                 sx={{
                     flex: 1,
                     overflowY: "auto",

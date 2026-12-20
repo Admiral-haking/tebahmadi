@@ -6,9 +6,8 @@ type TapinInvoiceOptions = {
   provinceCode: number;
   cityCode: number;
   boxId: number;
-  packetType: number;
   packageWeight: number;
-  orderType: 0 | 1 | 3 | 5;
+  orderType: 0 | 1 | 3;
   registerType: 0 | 1 | 2;
   contentType: 1 | 2 | 3 | 4;
   hasInsurance: boolean;
@@ -29,7 +28,7 @@ export function hasTapinShipmentEditConfiguration(config: {
   provinceCode: number;
   cityCode: number;
   boxId: number;
-  orderType: 0 | 1 | 3 | 5;
+  orderType: 0 | 1 | 3;
 } {
   return (
     Boolean(config.provinceCode && config.cityCode && config.boxId) &&
@@ -61,12 +60,11 @@ export function invoiceTapinWeight(
   const overrides = itemWeightOverrides(options as TapinInvoiceOptions);
   return (invoice.lines || []).reduce((total: number, line: Record<string, any>) => {
     const variantId = String(line.variantId ?? '');
-    const weight = overrides.has(variantId) ? overrides.get(variantId) : line.weightGrams;
-    return (
-      total +
-      Math.max(0, Math.round(weight ?? 0)) *
-        Math.max(1, Math.round(line.qty ?? line.requestedQty ?? 1))
-    );
+    const count = Math.max(1, Math.round(line.qty ?? line.requestedQty ?? 1));
+    const weight = overrides.has(variantId)
+      ? Math.max(0, Math.round(overrides.get(variantId) ?? 0)) * count
+      : Math.max(0, Math.round(line.weightGrams ?? 0));
+    return total + weight;
   }, 0);
 }
 
@@ -88,6 +86,27 @@ export function invoiceToTapin(
   const overrides = itemWeightOverrides(options);
   const mobile = normalizeIranMobile(String(address.phone ?? ''));
   if (!mobile) throw new Error('شماره موبایل گیرنده معتبر نیست.');
+  const products: TapinRegisterInput['products'] = (invoice.lines || []).map((line: Record<string, any>) => {
+    const variantId = String(line.variantId ?? '');
+    const count = Math.max(1, Math.round(line.qty ?? line.requestedQty ?? 1));
+    const weight = overrides.has(variantId)
+      ? overrides.get(variantId)
+      : Math.round(Math.max(0, Number(line.weightGrams ?? 0)) / count);
+    const effectivePrice = Math.max(0, Number(line.unitPriceEffective ?? line.unitPriceBase ?? 0));
+    const basePrice = Math.max(effectivePrice, Number(line.unitPriceBase ?? effectivePrice));
+    return {
+      count,
+      discount: rial(basePrice - effectivePrice),
+      price: rial(basePrice),
+      title: String(line.title || line.sku || 'کالا').slice(0, 100),
+      // Tapin expects per-unit product weight; package weight is sent separately.
+      weight: Math.max(0, Math.round(weight ?? 0)),
+      product_id: null,
+    };
+  });
+  if (products.some((product) => product.weight <= 0)) {
+    throw new Error('وزن هر کالای سفارش باید جداگانه بیشتر از صفر باشد.');
+  }
 
   return {
     register_type: options.registerType,
@@ -106,24 +125,10 @@ export function invoiceToTapin(
     pay_type: invoice.shippingPaymentMethod === 'on_delivery' ? 2 : 1,
     order_type: options.orderType,
     box_id: options.boxId,
-    packet_type: options.packetType,
     pre_paid_price: 0,
-    packaging_price: 0,
     package_weight: options.packageWeight,
     has_insurance: options.hasInsurance,
     content_type: options.contentType,
-    products: (invoice.lines || []).map((line: Record<string, any>) => {
-      const variantId = String(line.variantId ?? '');
-      const weight = overrides.has(variantId) ? overrides.get(variantId) : line.weightGrams;
-      return {
-        count: Math.max(1, Math.round(line.qty ?? line.requestedQty ?? 1)),
-        discount: 0,
-        price: rial(line.unitPriceEffective),
-        title: String(line.title || line.sku || 'کالا').slice(0, 100),
-        // Tapin expects per-unit product weight; package weight is sent separately.
-        weight: Math.max(0, Math.round(weight ?? 0)),
-        product_id: null,
-      };
-    }),
+    products,
   };
 }
