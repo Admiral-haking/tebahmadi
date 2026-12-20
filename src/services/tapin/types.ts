@@ -51,7 +51,8 @@ export interface TapinRegisteredOrder {
   /** Tapin v2's documented register response may omit id and return order_id only. */
   id?: string;
   order_id: number;
-  barcode: string;
+  /** Empty until a barcode is issued for register_type=0. */
+  barcode?: string;
   status: number;
   total_price?: number;
   send_price?: number;

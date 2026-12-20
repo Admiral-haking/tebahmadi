@@ -9,7 +9,7 @@ import { InvoiceModel, type InvoiceDocument } from '@/orders/models/Invoice';
 import { actorFromUser, logAuditLater, requestContext } from '@/observability/audit-log';
 import { TapinError } from '@/services/tapin/client';
 import { invoiceToTapin } from '@/services/tapin/invoice';
-import { findTapinOrderByManualId, registerTapinOrder } from '@/services/tapin/orders';
+import { registerTapinOrder } from '@/services/tapin/orders';
 import {
   resolveTapinInsurance,
   resolveTapinPayType,
@@ -65,6 +65,11 @@ function prepareTapinRegistration(
 
 function dateOrFallback(value: string | undefined, fallback: Date): Date {
   if (!value) return fallback;
+  // Tapin documents dates as Jalali strings (for example 1405-09-29).
+  // JavaScript parses those as Gregorian year 1405, so keep the known local
+  // registration time instead of storing a misleading date centuries earlier.
+  const year = Number(/^(\d{4})[-/]/.exec(value)?.[1]);
+  if (!Number.isFinite(year) || year < 1900) return fallback;
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? fallback : parsed;
 }
@@ -76,10 +81,11 @@ function buildPersistedShipment(
   fallbackRegisteredAt: Date,
 ) {
   const now = new Date();
+  const barcode = registered.barcode?.trim() || undefined;
   return {
     id: registered.id || String(registered.order_id),
     orderId: registered.order_id,
-    barcode: registered.barcode,
+    ...(barcode ? { barcode } : {}),
     status: registered.status,
     statusChangedAt: now,
     totalPrice: registered.total_price,
@@ -106,7 +112,7 @@ function buildPersistedShipment(
     statusHistory: [
       {
         status: registered.status,
-        barcode: registered.barcode,
+        ...(barcode ? { barcode } : {}),
         changedAt: now,
         source: 'register' as const,
       },
@@ -170,90 +176,19 @@ function ambiguousRegistrationResponse(manualId: string, error: unknown) {
   );
 }
 
-async function reconcilePreviousAttempt(
-  invoice: any,
-  attempt: any,
-  user: any,
-  request: NextRequest,
-) {
+async function reconcilePreviousAttempt(invoice: any, attempt: any) {
   const manualId = String(attempt.manualId || '');
-  const parsedInput = tapinManualInvoiceRequestSchema.safeParse(attempt.input);
-  if (!manualId || !parsedInput.success) {
-    await markTapinAttemptUnknown(invoice._id.toString(), manualId, 'اطلاعات تلاش قبلی قابل بازیابی نیست.');
-    return NextResponse.json(
-      { error: 'اطلاعات تلاش قبلی ثبت ناقص است؛ ثبت مجدد خودکار انجام نشد.', manualId },
-      { status: 409 },
-    );
-  }
-
-  let remoteOrder;
-  try {
-    remoteOrder = await findTapinOrderByManualId(manualId, parsedInput.data.shopId);
-  } catch (error) {
-    await markTapinAttemptUnknown(invoice._id.toString(), manualId, error);
-    if (error instanceof TapinError) {
-      return NextResponse.json(
-        { error: 'نتیجه تلاش قبلی از تاپین قابل بررسی نیست؛ ثبت مجدد انجام نشد.', manualId },
-        { status: error.status >= 500 ? 502 : error.status },
-      );
-    }
-    return ambiguousRegistrationResponse(manualId, error);
-  }
-
-  if (!remoteOrder) {
-    const error = new Error('مرسوله‌ای با شناسه سفارش در تاپین پیدا نشد.');
-    await markTapinAttemptUnknown(invoice._id.toString(), manualId, error);
-    return ambiguousRegistrationResponse(manualId, error);
-  }
-
-  const parsedRemote = tapinRegisteredOrderSchema.safeParse(remoteOrder);
-  if (!parsedRemote.success) {
-    const error = new Error('پاسخ بازیابی‌شده از تاپین ناقص است.');
-    await markTapinAttemptUnknown(invoice._id.toString(), manualId, error);
-    return ambiguousRegistrationResponse(manualId, error);
-  }
-
-  let prepared: PreparedTapinRegistration;
-  try {
-    prepared = prepareTapinRegistration(invoice, parsedInput.data);
-  } catch (error) {
-    await markTapinAttemptUnknown(invoice._id.toString(), manualId, error);
-    return NextResponse.json(
-      { error: 'اطلاعات سفارش برای تکمیل بازیابی مرسوله معتبر نیست؛ ثبت مجدد انجام نشد.', manualId },
-      { status: 409 },
-    );
-  }
-
-  const startedAt = new Date(attempt.startedAt);
-  const shipment = buildPersistedShipment(
-    parsedRemote.data,
-    parsedInput.data,
-    prepared,
-    Number.isNaN(startedAt.getTime()) ? new Date() : startedAt,
+  // Tapin's documented order list does not filter or return manual_id. Picking
+  // the first order with a barcode can attach another customer's old shipment.
+  // Keep the attempt locked for an admin to inspect rather than guessing.
+  return NextResponse.json(
+    {
+      error:
+        'نتیجه ثبت قبلی در تاپین قطعی نیست و API امکان تطبیق امن با شناسهٔ دستی را نمی‌دهد. برای جلوگیری از اتصال مرسولهٔ اشتباه، ثبت خودکار انجام نشد؛ سفارش را در پنل تاپین بررسی کنید.',
+      manualId: manualId || undefined,
+    },
+    { status: 409 },
   );
-  try {
-    const persisted = await persistTapinShipment(invoice._id.toString(), manualId, shipment);
-    if (persisted.matchedCount !== 1) {
-      const error = new Error('ذخیره مرسوله در سفارش انجام نشد.');
-      await markTapinAttemptUnknown(invoice._id.toString(), manualId, error);
-      return ambiguousRegistrationResponse(manualId, error);
-    }
-  } catch (error) {
-    await markTapinAttemptUnknown(invoice._id.toString(), manualId, error);
-    return ambiguousRegistrationResponse(manualId, error);
-  }
-
-  logAuditLater({
-    action: 'create',
-    entity: 'tapinShipment',
-      entityId: parsedRemote.data.id || String(parsedRemote.data.order_id),
-    entityLabel: invoice.number,
-    summary: 'بازیابی مرسوله ثبت‌شده در تاپین',
-    actor: actorFromUser(user),
-    metadata: { invoiceId: invoice._id.toString(), tapinOrderId: parsedRemote.data.order_id },
-    ...requestContext(request),
-  });
-  return NextResponse.json({ data: shipment, reconciled: true }, { status: 200 });
 }
 
 export async function POST(request: NextRequest) {
@@ -272,7 +207,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (invoice.tapinRegistrationAttempt?.manualId) {
-      return reconcilePreviousAttempt(invoice, invoice.tapinRegistrationAttempt, user, request);
+      return reconcilePreviousAttempt(invoice, invoice.tapinRegistrationAttempt);
     }
 
     // Validate all invoice and admin packaging data before claiming the lock.
@@ -326,6 +261,11 @@ export async function POST(request: NextRequest) {
     const parsedRegistered = tapinRegisteredOrderSchema.safeParse(registeredRaw);
     if (!parsedRegistered.success) {
       const error = new Error('پاسخ ثبت تاپین ناقص است و نتیجه قابل تأیید نیست.');
+      await markTapinAttemptUnknown(invoice._id.toString(), manualId, error);
+      return ambiguousRegistrationResponse(manualId, error);
+    }
+    if (input.registerType !== 0 && !parsedRegistered.data.barcode.trim()) {
+      const error = new Error('تاپین برای نوع ثبت انتخاب‌شده بارکد صادر نکرد.');
       await markTapinAttemptUnknown(invoice._id.toString(), manualId, error);
       return ambiguousRegistrationResponse(manualId, error);
     }

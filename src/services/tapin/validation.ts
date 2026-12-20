@@ -92,7 +92,10 @@ export const tapinManualInvoiceRequestSchema = z
 export const tapinRegisteredOrderSchema = z.object({
   id: z.string().trim().min(1).optional(),
   order_id: z.coerce.number().int().positive(),
-  barcode: z.string().trim().min(1, 'بارکد واقعی تاپین در پاسخ وجود ندارد.'),
+  // Tapin's register_type=0 creates a valid shipment before a barcode exists.
+  // Its API returns an empty string for that case, so do not mark the
+  // successful registration ambiguous just because no label was generated.
+  barcode: z.string().trim().nullish().transform((value) => value ?? ''),
   status: z.coerce.number().int(),
   total_price: z.coerce.number().nonnegative().optional(),
   send_price: z.coerce.number().nonnegative().optional(),
