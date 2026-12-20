@@ -1,0 +1,22 @@
+[Unit]
+Description=Synchronize Tab Ahmadi Tapin shipment statuses
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ali
+Group=ali
+WorkingDirectory=/home/ali/tebahmadi
+EnvironmentFile=/home/ali/tebahmadi/.env.local
+ExecStart=/bin/bash -lc 'exec node /home/ali/tebahmadi/scripts/tapin-status-sync.mjs'
+TimeoutStartSec=150
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+
+[Install]
+WantedBy=multi-user.target

@@ -18,6 +18,8 @@ import {
   resolveTapinPayType,
   resolveTapinPrePaidPrice,
 } from '@/services/tapin/payment';
+import { persistTapinStatus, recordTapinSyncFailure } from '@/services/tapin/persist-status';
+import { advanceTapinInvoiceProgress } from '@/services/tapin/sync';
 
 type Context = { params: Promise<{ invoiceId: string }> };
 
@@ -28,7 +30,10 @@ async function invoiceShipment(invoiceId: string) {
 }
 
 export async function GET(request: NextRequest, context: Context) {
-  await requirePermission(request, 'orders:read');
+  const user = await requirePermission(request, 'orders:read');
+  if (!user.roles?.some((role) => role === 'admin' || role === 'manager')) {
+    return NextResponse.json({ error: 'دسترسی به مدیریت مرسولهٔ تاپین ندارید.' }, { status: 403 });
+  }
   const { invoiceId } = await context.params;
   const invoice = await invoiceShipment(invoiceId);
   if (!invoice) return NextResponse.json({ error: 'سفارش یافت نشد.' }, { status: 404 });
@@ -43,32 +48,19 @@ export async function GET(request: NextRequest, context: Context) {
     const status = typeof detail.status === 'number' ? detail.status : invoice.tapinShipment.status;
     const barcode =
       typeof detail.barcode === 'string' ? detail.barcode : invoice.tapinShipment.barcode;
-    const changed =
-      status !== invoice.tapinShipment.status || barcode !== invoice.tapinShipment.barcode;
-    await InvoiceModel.updateOne(
-      { _id: invoice._id },
-      {
-        $set: {
-          'tapinShipment.status': status,
-          'tapinShipment.barcode': barcode,
-          'tapinShipment.syncedAt': new Date(),
-        },
-        ...(changed
-          ? {
-              $push: {
-                'tapinShipment.statusHistory': {
-                  status,
-                  barcode,
-                  changedAt: new Date(),
-                  source: 'sync',
-                },
-              },
-            }
-          : {}),
-      },
-    );
-    return NextResponse.json({ data: detail });
+    const persisted = await persistTapinStatus({
+      invoiceId,
+      status,
+      barcode,
+      changedAt: typeof detail.last_change_status === 'string' ? detail.last_change_status : undefined,
+      source: 'sync',
+    });
+    if (persisted.found) {
+      await advanceTapinInvoiceProgress(invoiceId, status, persisted.barcode ?? undefined);
+    }
+    return NextResponse.json({ data: { ...detail, status, barcode: persisted.barcode } });
   } catch (error) {
+    await recordTapinSyncFailure(invoiceId, error).catch(() => undefined);
     if (error instanceof TapinError) {
       return NextResponse.json({ error: error.message, details: error.data }, { status: error.status });
     }
@@ -78,6 +70,9 @@ export async function GET(request: NextRequest, context: Context) {
 
 export async function PATCH(request: NextRequest, context: Context) {
   const user = await requirePermission(request, 'orders:write');
+  if (!user.roles?.some((role) => role === 'admin' || role === 'manager')) {
+    return NextResponse.json({ error: 'دسترسی به مدیریت مرسولهٔ تاپین ندارید.' }, { status: 403 });
+  }
   try {
     const { status } = z
       .object({ status: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(80)]) })
@@ -93,24 +88,15 @@ export async function PATCH(request: NextRequest, context: Context) {
       status,
       invoice.tapinShipment.shopId ?? undefined,
     );
-    await InvoiceModel.updateOne(
-      { _id: invoice._id },
-      {
-        $set: {
-          'tapinShipment.status': changed.status,
-          'tapinShipment.barcode': changed.barcode,
-          'tapinShipment.syncedAt': new Date(),
-        },
-        $push: {
-          'tapinShipment.statusHistory': {
-            status: changed.status,
-            barcode: changed.barcode,
-            changedAt: new Date(),
-            source: 'manual',
-          },
-        },
-      },
-    );
+    const persisted = await persistTapinStatus({
+      invoiceId,
+      status: changed.status,
+      barcode: changed.barcode,
+      source: 'manual',
+    });
+    if (persisted.found) {
+      await advanceTapinInvoiceProgress(invoiceId, changed.status, persisted.barcode ?? undefined);
+    }
     logAuditLater({
       action: 'update',
       entity: 'tapinShipment',
@@ -121,7 +107,7 @@ export async function PATCH(request: NextRequest, context: Context) {
       changes: [{ field: 'status', before: invoice.tapinShipment.status, after: changed.status }],
       ...requestContext(request),
     });
-    return NextResponse.json({ data: changed });
+    return NextResponse.json({ data: { ...changed, barcode: persisted.barcode } });
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json({ error: error.flatten() }, { status: 400 });
@@ -135,6 +121,9 @@ export async function PATCH(request: NextRequest, context: Context) {
 
 export async function PUT(request: NextRequest, context: Context) {
   const user = await requirePermission(request, 'orders:write');
+  if (!user.roles?.some((role) => role === 'admin' || role === 'manager')) {
+    return NextResponse.json({ error: 'دسترسی به مدیریت مرسولهٔ تاپین ندارید.' }, { status: 403 });
+  }
   const { invoiceId } = await context.params;
   if (!Types.ObjectId.isValid(invoiceId)) {
     return NextResponse.json({ error: 'شناسه سفارش معتبر نیست.' }, { status: 400 });
@@ -179,26 +168,19 @@ export async function PUT(request: NextRequest, context: Context) {
     editPayload.pre_paid_price = resolveTapinPrePaidPrice(payType, config.prePaidPrice ?? 0);
     if (config.kioskId) editPayload.kiosk_id = config.kioskId;
     const changed = await editTapinOrder(config.orderId, editPayload, config.shopId ?? undefined);
+    const persisted = await persistTapinStatus({
+      invoiceId,
+      status: changed.status,
+      barcode: changed.barcode,
+      source: 'manual',
+    });
     await InvoiceModel.updateOne(
       { _id: invoice._id },
-      {
-        $set: {
-          'tapinShipment.status': changed.status,
-          'tapinShipment.barcode': changed.barcode,
-          'tapinShipment.totalPrice': changed.total_price,
-          'tapinShipment.sendPrice': changed.send_price,
-          'tapinShipment.syncedAt': new Date(),
-        },
-        $push: {
-          'tapinShipment.statusHistory': {
-            status: changed.status,
-            barcode: changed.barcode,
-            changedAt: new Date(),
-            source: 'manual',
-          },
-        },
-      },
+      { $set: { 'tapinShipment.totalPrice': changed.total_price, 'tapinShipment.sendPrice': changed.send_price } },
     );
+    if (persisted.found) {
+      await advanceTapinInvoiceProgress(invoiceId, changed.status, persisted.barcode ?? undefined);
+    }
     logAuditLater({
       action: 'update',
       entity: 'tapinShipment',
@@ -209,7 +191,7 @@ export async function PUT(request: NextRequest, context: Context) {
       metadata: { orderId: config.orderId },
       ...requestContext(request),
     });
-    return NextResponse.json({ data: changed });
+    return NextResponse.json({ data: { ...changed, barcode: persisted.barcode } });
   } catch (error) {
     if (error instanceof TapinError) {
       return NextResponse.json({ error: error.message, details: error.data }, { status: error.status });

@@ -28,15 +28,16 @@ import LocalShippingRoundedIcon from '@mui/icons-material/LocalShippingRounded';
 import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded';
 import RouteRoundedIcon from '@mui/icons-material/RouteRounded';
 import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded';
-import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded';
+import { toast } from 'sonner';
 
 import { useAuth, useLoginDialog } from '@/auth';
 import { useCart } from '@/components/cart/useCart';
 import { BRAND } from '@/config/brand';
+import { tapinStatusPresentation } from '@/services/tapin/statuses';
 
 type InvoiceStatus = 'draft' | 'pending' | 'paid' | 'canceled' | 'refunded';
 
@@ -68,6 +69,13 @@ interface Invoice {
     packagedPostedAt?: string;
     packagedPostedTrackingNumber?: string;
     orderFinishedAt?: string;
+  };
+  tapinShipment?: {
+    status: number;
+    barcode?: string;
+    registeredAt?: string;
+    syncedAt?: string;
+    statusHistory?: Array<{ status: number; changedAt: string }>;
   };
   lines: InvoiceLine[];
   createdAt?: string;
@@ -184,14 +192,6 @@ function getProgressFallback(order: Invoice) {
     label: statusMeta[order.status]?.label ?? 'وضعیت سفارش',
     helper: statusMeta[order.status]?.helper ?? 'وضعیت سفارش در حال بررسی است.',
   };
-}
-
-function buildDekapostTrackingUrl(trackingCode?: string) {
-  const code = trackingCode?.trim();
-  if (!code) {
-    return null;
-  }
-  return `https://tracking.dekapost.ir/?pc=${encodeURIComponent(code)}`;
 }
 
 function stringifyId(value: unknown) {
@@ -711,6 +711,15 @@ export default function OrdersView() {
     }).catch(() => {});
   }, []);
 
+  const copyShipmentBarcode = useCallback(async (barcode: string) => {
+    try {
+      await navigator.clipboard.writeText(barcode);
+      toast.success('کد رهگیری کپی شد.');
+    } catch {
+      toast.error('کپی کد رهگیری انجام نشد؛ کد را انتخاب و کپی کنید.');
+    }
+  }, []);
+
   const { itemsCount } = useCart();
 
   const { data: siteInfo = {} } = useSWR<SiteInfo>('/api/settings/site-info', siteInfoFetcher, {
@@ -724,7 +733,8 @@ export default function OrdersView() {
     error,
     isLoading: ordersLoading,
   } = useSWR<Invoice[]>(userId ? `/api/invoices?userId=${userId}&limit=50` : null, fetcher, {
-    revalidateOnFocus: false,
+    revalidateOnFocus: true,
+    refreshInterval: 60_000,
     keepPreviousData: true,
   });
 
@@ -942,8 +952,12 @@ export default function OrdersView() {
                 .filter(Boolean)
                 .join('، ');
               const progressIndex = getProgressIndex(order.progress?.current);
-              const trackingCode = order.progress?.packagedPostedTrackingNumber?.trim();
-              const trackingUrl = buildDekapostTrackingUrl(trackingCode);
+              const trackingCode =
+                order.tapinShipment?.barcode?.trim() ||
+                order.progress?.packagedPostedTrackingNumber?.trim();
+              const tapinStatus = order.tapinShipment
+                ? tapinStatusPresentation(order.tapinShipment.status)
+                : null;
               const latestProgress = progressIndex >= 0 ? progressSteps[progressIndex] : null;
               const fallbackProgress = getProgressFallback(order);
 
@@ -1028,25 +1042,22 @@ export default function OrdersView() {
                             </Box>
                             <Stack spacing={0.25}>
                               <Typography variant="subtitle1" fontWeight={800}>
-                                وضعیت فعلی: {latestProgress?.label ?? fallbackProgress.label}
+                                وضعیت فعلی: {tapinStatus?.label ?? latestProgress?.label ?? fallbackProgress.label}
                               </Typography>
                               <Typography variant="body2" color="text.secondary">
-                                {latestProgress?.helper ?? fallbackProgress.helper}
+                                {tapinStatus?.customerMessage ?? latestProgress?.helper ?? fallbackProgress.helper}
                               </Typography>
                             </Stack>
                           </Stack>
-                          {trackingUrl ? (
+                          {trackingCode ? (
                             <Button
-                              component="a"
-                              href={trackingUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              variant="contained"
+                              onClick={() => void copyShipmentBarcode(trackingCode)}
+                              variant="outlined"
                               size="small"
-                              endIcon={<OpenInNewRoundedIcon />}
+                              endIcon={<ContentCopyRoundedIcon />}
                               sx={{ alignSelf: { xs: 'stretch', sm: 'center' }, borderRadius: "10px" }}
                             >
-                              پیگیری مرسوله
+                              کپی کد رهگیری
                             </Button>
                           ) : (
                             <Chip
@@ -1058,6 +1069,76 @@ export default function OrdersView() {
                             />
                           )}
                         </Stack>
+
+                        {order.tapinShipment && tapinStatus ? (
+                          <Box
+                            sx={{
+                              p: { xs: 1.5, sm: 2 },
+                              borderRadius: 2.5,
+                              border: '1px solid rgba(var(--mui-palette-dividerChannel) / 0.8)',
+                              bgcolor: 'rgba(var(--mui-palette-background-paperChannel) / 0.72)',
+                            }}
+                          >
+                            <Alert
+                              severity={tapinStatus.tone === 'neutral' ? 'info' : tapinStatus.tone}
+                              sx={{ mb: trackingCode ? 1.5 : 0, borderRadius: 2 }}
+                            >
+                              <Typography variant="body2" fontWeight={750}>
+                                اقدام بعدی: {tapinStatus.nextStep}
+                              </Typography>
+                              <Typography variant="caption" display="block" sx={{ mt: 0.4 }}>
+                                {order.tapinShipment.syncedAt
+                                  ? `آخرین دریافت وضعیت از تاپین: ${formatDateTime(order.tapinShipment.syncedAt)}`
+                                  : 'وضعیت از تاپین دریافت شده؛ زمان همگام‌سازی در دسترس نیست.'}
+                              </Typography>
+                            </Alert>
+                            {trackingCode ? (
+                              <Stack
+                                direction={{ xs: 'column', sm: 'row' }}
+                                spacing={0.75}
+                                alignItems={{ xs: 'stretch', sm: 'center' }}
+                                justifyContent="space-between"
+                              >
+                                <Typography variant="caption" color="text.secondary">
+                                  بارکد پستی مرسوله
+                                </Typography>
+                                <Typography
+                                  dir="ltr"
+                                  component="code"
+                                  sx={{ fontWeight: 800, letterSpacing: '0.04em', overflowWrap: 'anywhere' }}
+                                >
+                                  {trackingCode}
+                                </Typography>
+                              </Stack>
+                            ) : null}
+                            {order.tapinShipment.statusHistory?.length ? (
+                              <Stack spacing={0.8} sx={{ mt: 1.5 }}>
+                                <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                                  آخرین رویدادهای مرسوله
+                                </Typography>
+                                {order.tapinShipment.statusHistory.slice(-4).reverse().map((entry, index) => {
+                                  const entryStatus = tapinStatusPresentation(entry.status);
+                                  return (
+                                    <Stack
+                                      key={`${entry.status}-${entry.changedAt}-${index}`}
+                                      direction="row"
+                                      spacing={1}
+                                      justifyContent="space-between"
+                                      alignItems="baseline"
+                                    >
+                                      <Typography variant="caption" fontWeight={index === 0 ? 750 : 500}>
+                                        {entryStatus.label}
+                                      </Typography>
+                                      <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
+                                        {formatDateTime(entry.changedAt)}
+                                      </Typography>
+                                    </Stack>
+                                  );
+                                })}
+                              </Stack>
+                            ) : null}
+                          </Box>
+                        ) : null}
 
                         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25}>
                           {progressSteps.map((step, stepIndex) => {
@@ -1319,20 +1400,6 @@ export default function OrdersView() {
                         >
                           دانلود فاکتور
                         </Button>
-                        {trackingUrl ? (
-                          <Button
-                            component="a"
-                            href={trackingUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            variant="outlined"
-                            size="small"
-                            endIcon={<OpenInNewRoundedIcon />}
-                            sx={{ borderRadius: "10px" }}
-                          >
-                            رهگیری دکاپست
-                          </Button>
-                        ) : null}
                       </Stack>
                     </Stack>
 

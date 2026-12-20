@@ -69,6 +69,7 @@ const tapinShipmentSchema = new Schema(
     orderId: { type: Number, required: true },
     barcode: { type: String, trim: true },
     status: { type: Number, required: true },
+    statusChangedAt: { type: Date },
     totalPrice: { type: Number, min: 0 },
     sendPrice: { type: Number, min: 0 },
     registeredAt: { type: Date, required: true },

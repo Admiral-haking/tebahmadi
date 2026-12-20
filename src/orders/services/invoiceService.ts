@@ -31,6 +31,7 @@ import { syncServiceStock, type SyncStockProps } from '@/sync/service-stock';
 import { TrackerModel } from '@/tracking';
 import { normalizeTrackerItems } from '@/tracking/service/tracker-items';
 import { scheduleHolooInvoiceSync, scheduleHolooReturnSync } from '@/holoo/services/sync-invoice';
+import { tapinStatusMeansDelivered } from '@/services/tapin/statuses';
 // Side-effect import: boots the Holoo auto-sync sweep (no-op unless HOLOO_AUTO_SWEEP=1).
 import '@/holoo/services/auto-sync-sweep';
 
@@ -1430,8 +1431,25 @@ export async function listInvoicesForUser(userId: string, limit = 50) {
   return invoices.map((invoice) => {
     const id = toStringId(invoice._id);
     const review = id ? reviewMap.get(id) : null;
+    const shipment = invoice.tapinShipment;
     return {
       ...invoice,
+      // Customer APIs receive only the fields needed for their shipment
+      // timeline. Never expose the Tapin shop id or private package settings.
+      tapinShipment: shipment
+        ? {
+            status: shipment.status,
+            barcode: shipment.barcode,
+            registeredAt: shipment.registeredAt,
+            syncedAt: shipment.syncedAt,
+            statusHistory: Array.isArray(shipment.statusHistory)
+              ? shipment.statusHistory.slice(-12).map((entry) => ({
+                  status: entry.status,
+                  changedAt: entry.changedAt,
+                }))
+              : [],
+          }
+        : undefined,
       reviewToken: review?.token,
       reviewStatus: review?.status,
       reviewExpiresAt: review?.expiresAt,
@@ -1691,6 +1709,12 @@ async function cancelExpiredPendingInvoicesBatch(): Promise<void> {
 async function forceCompleteInvoiceProgress(invoiceId: string): Promise<void> {
   const invoice = await InvoiceModel.findById(invoiceId);
   if (!invoice) {
+    return;
+  }
+  if (
+    invoice.tapinShipment?.orderId &&
+    !tapinStatusMeansDelivered(invoice.tapinShipment.status)
+  ) {
     return;
   }
   if (invoice.progress?.current === 'order-finished') {

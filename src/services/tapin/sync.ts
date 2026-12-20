@@ -4,11 +4,16 @@ import { updateInvoiceProgress } from '@/orders/services/invoiceService';
 const notifyAdminInventoryAlertLater = (..._args: unknown[]) => undefined;
 import { logErrorLater } from '@/observability/error-log';
 import { getTapinOrderStatuses } from './orders';
+import { persistTapinStatus, recordTapinSyncFailure } from './persist-status';
+import {
+  TAPIN_TERMINAL_STATUSES,
+  tapinStatusAdvancesToShipment,
+  tapinStatusMeansDelivered,
+} from './statuses';
 
 const SYNC_INTERVAL_MS = 5 * 60_000;
 const SYNC_BATCH_SIZE = 50;
 const MAX_SYNC_BACKOFF_MS = 6 * 60 * 60_000;
-const TERMINAL_STATUSES = new Set([7, 80, 102]);
 const state = globalThis as typeof globalThis & {
   __tapinSyncLastRun?: number;
   __tapinSyncRunning?: boolean;
@@ -65,20 +70,21 @@ export async function advanceTapinInvoiceProgress(
   tapinStatus: number,
   barcode?: string,
 ) {
-  if (tapinStatus < 5 || tapinStatus === 80) return;
+  if (!tapinStatusAdvancesToShipment(tapinStatus)) return;
   const invoice = await InvoiceModel.findById(invoiceId).select('status progress').lean();
   if (!invoice || invoice.status !== 'paid') return;
-  const current = invoice.progress?.current;
-  if (!current) await updateInvoiceProgress(invoiceId, 'in-progress');
-  if (
-    tapinStatus >= 5 &&
-    current !== 'packaged-posted' &&
-    current !== 'order-finished' &&
-    barcode
-  ) {
-    await updateInvoiceProgress(invoiceId, 'packaged-posted', { trackingCode: barcode });
+  let current = invoice.progress?.current;
+  if (!current) {
+    const initialized = await updateInvoiceProgress(invoiceId, 'in-progress');
+    if (initialized.ok) current = 'in-progress';
   }
-  if (tapinStatus === 7) {
+
+  if (current === 'in-progress' && barcode) {
+    const shipped = await updateInvoiceProgress(invoiceId, 'packaged-posted', { trackingCode: barcode });
+    if (shipped.ok) current = 'packaged-posted';
+  }
+
+  if (tapinStatusMeansDelivered(tapinStatus)) {
     const fresh = await InvoiceModel.findById(invoiceId).select('progress.current').lean();
     if (fresh?.progress?.current === 'packaged-posted') {
       await updateInvoiceProgress(invoiceId, 'order-finished');
@@ -99,7 +105,7 @@ export async function runTapinStatusSync(options: { forceRetryFailures?: boolean
     await connectMongoose();
     const invoices = await InvoiceModel.find({
       'tapinShipment.orderId': { $type: 'number' },
-      'tapinShipment.status': { $nin: [...TERMINAL_STATUSES] },
+      'tapinShipment.status': { $nin: TAPIN_TERMINAL_STATUSES },
     })
       .select('_id tapinShipment')
       .sort({ 'tapinShipment.syncedAt': 1 })
@@ -145,62 +151,36 @@ export async function runTapinStatusSync(options: { forceRetryFailures?: boolean
         const remote = byOrderId.get(invoice.tapinShipment!.orderId);
         if (!remote) {
           failed += 1;
-          await InvoiceModel.updateOne(
-            { _id: invoice._id },
-            {
-              $inc: { 'tapinShipment.syncFailureCount': 1 },
-              $set: {
-                'tapinShipment.syncLastError': 'وضعیت این مرسوله در پاسخ تاپین موجود نبود.',
-                'tapinShipment.syncLastErrorAt': new Date(),
-                'tapinShipment.syncedAt': new Date(),
-              },
-            },
+          await recordTapinSyncFailure(
+            String(invoice._id),
+            new Error('وضعیت این مرسوله در پاسخ تاپین موجود نبود.'),
           );
           continue;
         }
-        const changed =
-          remote.status !== invoice.tapinShipment!.status ||
-          (remote.barcode && remote.barcode !== invoice.tapinShipment!.barcode);
-        const changedAt = remote.last_change_status
-          ? new Date(remote.last_change_status)
-          : new Date();
-        const update: Record<string, unknown> = {
-          $set: {
-            'tapinShipment.status': remote.status,
-            'tapinShipment.barcode': remote.barcode || invoice.tapinShipment!.barcode,
-            'tapinShipment.syncedAt': new Date(),
-            'tapinShipment.syncFailureCount': 0,
-          },
-          $unset: { 'tapinShipment.syncLastError': 1, 'tapinShipment.syncLastErrorAt': 1 },
-        };
-        if (changed) {
-          update.$push = {
-            'tapinShipment.statusHistory': {
-              status: remote.status,
-              barcode: remote.barcode || invoice.tapinShipment!.barcode,
-              changedAt: Number.isNaN(changedAt.getTime()) ? new Date() : changedAt,
-              source: 'sync',
-            },
-          };
+        const persisted = await persistTapinStatus({
+          invoiceId: String(invoice._id),
+          status: remote.status,
+          barcode: remote.barcode,
+          changedAt: remote.last_change_status,
+          source: 'sync',
+        });
+        if (persisted.changed) updated += 1;
+        if (persisted.found) {
+          await advanceTapinInvoiceProgress(String(invoice._id), remote.status, persisted.barcode ?? undefined);
         }
-        await InvoiceModel.updateOne({ _id: invoice._id }, update);
-        if (changed) {
-          updated += 1;
-          await advanceTapinInvoiceProgress(String(invoice._id), remote.status, remote.barcode);
-          if (remote.status === 102) {
-            const key = invoice.tapinShipment?.orderId ?? invoice._id;
-            notifyAdminInventoryAlertLater({
-              title: 'مرسوله تاپین عودت داده شد — دریافت کالا لازم است',
-              dedupeKey: `tapin-return-receive:${String(key)}`,
-              payloadSummary: `tapin order ${String(key)} returned`,
-              lines: [
-                `شناسه سفارش تاپین: ${String(key)}`,
-                `بارکد مرسوله: ${remote.barcode || invoice.tapinShipment?.barcode || 'ثبت نشده'}`,
-                'وضعیت مرسوله عودت داده شده است؛ موجودی به‌صورت خودکار آزاد نشد.',
-                'پس از دریافت فیزیکی کالا، آن را در انبار دریافت و تطبیق کنید.',
-              ],
-            });
-          }
+        if (persisted.changed && remote.status === 102) {
+          const key = invoice.tapinShipment?.orderId ?? invoice._id;
+          notifyAdminInventoryAlertLater({
+            title: 'مرسوله تاپین عودت داده شد — دریافت کالا لازم است',
+            dedupeKey: `tapin-return-receive:${String(key)}`,
+            payloadSummary: `tapin order ${String(key)} returned`,
+            lines: [
+              `شناسه سفارش تاپین: ${String(key)}`,
+              `بارکد مرسوله: ${persisted.barcode || 'ثبت نشده'}`,
+              'وضعیت مرسوله عودت داده شده است؛ موجودی به‌صورت خودکار آزاد نشد.',
+              'پس از دریافت فیزیکی کالا، آن را در انبار دریافت و تطبیق کنید.',
+            ],
+          });
         }
       }
     }

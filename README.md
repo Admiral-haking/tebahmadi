@@ -552,8 +552,8 @@ variables, database/media transfer, PM2, Nginx, and cron automation) lives in
   processes: public `app` on `:3000` and background `worker` on `:3001`).
 - **Database:** MongoDB; media is stored in **GridFS**, so a single
   `mongodump`/`mongorestore` migrates everything — no media files on disk.
-- **Automation:** `./cron.sh` installs the inventory/order sync cron jobs that hit
-  `/api/sync/*`.
+- **Automation:** production synchronization jobs are installed as systemd timers
+  and call authenticated `/api/sync/*` endpoints on the local application.
 
 ### Tab Ahmadi backup service
 
@@ -582,6 +582,31 @@ systemctl status tebahmadi-backup.timer --no-pager
 systemctl list-timers tebahmadi-backup.timer --no-pager
 journalctl -u tebahmadi-backup.service -n 80 --no-pager
 sha256sum -c /var/backups/tebahmadi/<timestamp>/SHA256SUMS
+```
+
+### Tapin shipment status synchronization
+
+The Tapin status endpoint is protected by `SYNC_CRON_SECRET` (or `CRON_SECRET`).
+The production timer calls it locally every five minutes and writes only a
+bounded summary to the system journal. It does not expose the secret or customer
+address details in logs.
+
+Install and enable the versioned units as root after deploying the repository:
+
+```bash
+install -m 0644 deploy/systemd/tebahmadi-tapin-sync.service /etc/systemd/system/tebahmadi-tapin-sync.service
+install -m 0644 deploy/systemd/tebahmadi-tapin-sync.timer /etc/systemd/system/tebahmadi-tapin-sync.timer
+systemctl daemon-reload
+systemctl enable --now tebahmadi-tapin-sync.timer
+systemctl start tebahmadi-tapin-sync.service
+```
+
+Check the timer and its last run without printing environment values:
+
+```bash
+systemctl status tebahmadi-tapin-sync.timer --no-pager
+systemctl list-timers tebahmadi-tapin-sync.timer --no-pager
+journalctl -u tebahmadi-tapin-sync.service -n 40 --no-pager
 ```
 
 For a planned restore, stop application writes first and use the matching

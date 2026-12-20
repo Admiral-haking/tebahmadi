@@ -81,6 +81,7 @@ function buildPersistedShipment(
     orderId: registered.order_id,
     barcode: registered.barcode,
     status: registered.status,
+    statusChangedAt: now,
     totalPrice: registered.total_price,
     sendPrice: registered.send_price,
     registeredAt: dateOrFallback(registered.created_at, fallbackRegisteredAt),
