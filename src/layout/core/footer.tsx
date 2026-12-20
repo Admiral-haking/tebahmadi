@@ -10,6 +10,7 @@ import { BRAND } from "@/config/brand";
 import { loadSiteInfo } from "@/lib/cache";
 import Socials from "../components/socials";
 import ZibalTrustBadge from "./zibal-trust-badge";
+import EnamadTrustBadge from "./enamad-trust-badge";
 import { normalizePersianText } from "@/lib/format";
 
 const quickLinks = [
@@ -49,13 +50,22 @@ export default async function Footer() {
   }
 
   return (
-    <Box component="footer" sx={{ mt: { xs: 5, md: 8 }, bgcolor: "rgba(42, 90, 68, .055)", borderTop: "1px solid", borderColor: "divider" }}>
-      <Container maxWidth="lg" sx={{ px: { xs: 2, sm: 3 }, py: { xs: 4, md: 6 } }}>
-        <Grid container spacing={{ xs: 4, md: 3 }}>
+    <Box
+      component="footer"
+      dir="rtl"
+      sx={{
+        mt: { xs: 1, md: 2 },
+        bgcolor: "rgba(42, 90, 68, .055)",
+        borderTop: "1px solid",
+        borderColor: "divider",
+      }}
+    >
+      <Container maxWidth="lg" sx={{ px: { xs: 2, sm: 3 }, pt: { xs: 3.5, md: 5 }, pb: { xs: 12, md: 5 } }}>
+        <Grid container columnSpacing={{ xs: 2, md: 4 }} rowSpacing={{ xs: 3.5, md: 0 }} alignItems="flex-start">
           <Grid size={{ xs: 12, md: 4 }}>
-            <Stack gap={2} alignItems="flex-start">
-              <Logo size={52} showName />
-              <Typography color="text.secondary" sx={{ lineHeight: 2, maxWidth: 420, fontSize: 14 }}>
+            <Stack gap={{ xs: 1.25, md: 1.5 }} alignItems="flex-start">
+              <Logo size={48} showName />
+              <Typography color="text.secondary" sx={{ lineHeight: 1.9, maxWidth: 410, fontSize: { xs: 13, sm: 13.5, md: 14 } }}>
                 {bio}
               </Typography>
               <Socials links={socials} />
@@ -70,25 +80,46 @@ export default async function Footer() {
           </Grid>
 
           <Grid size={{ xs: 12, md: 4 }}>
-            <Stack gap={1.5} alignItems="flex-start">
-              <Typography fontWeight={700}>ارتباط با طب احمدی</Typography>
+            <Stack gap={1.25} alignItems="flex-start" sx={{ minWidth: 0 }}>
+              <Typography component="h2" sx={{ fontSize: 14.5, fontWeight: 800, lineHeight: 1.5 }}>
+                ارتباط با طب احمدی
+              </Typography>
               {phones.length > 0 ? phones.map((phone, index) => (
-                <Typography
+                <Box
                   key={`${phone.number}-${index}`}
                   component="a"
                   href={`tel:${phone.number.replace(/\s+/g, "")}`}
-                  dir="ltr"
-                  sx={{ color: "primary.main", fontWeight: 700 }}
+                  dir="rtl"
+                  sx={{
+                    display: "inline-flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    columnGap: 0.75,
+                    rowGap: 0.25,
+                    minHeight: 38,
+                    maxWidth: "100%",
+                    px: 1.25,
+                    borderRadius: 2,
+                    bgcolor: "rgba(42, 90, 68, .07)",
+                    color: "primary.main",
+                    fontSize: { xs: 13, sm: 13.5 },
+                    fontWeight: 750,
+                    textDecoration: "none",
+                    transition: "background-color 160ms ease, color 160ms ease",
+                    "&:hover": { bgcolor: "rgba(42, 90, 68, .12)" },
+                    "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
+                  }}
                 >
-                  {phone.label ? `${phone.label}: ` : ""}{phone.number}
-                </Typography>
+                  {phone.label ? <span>{phone.label}</span> : null}
+                  <span dir="ltr">{phone.number}</span>
+                </Box>
               )) : (
                 <Typography component={Link} href="/page/contact" color="text.secondary">
                   مشاهده راه‌های ارتباطی و ثبت تیکت
                 </Typography>
               )}
               {addresses.map((item, index) => (
-                <Typography key={`${item.address}-${index}`} variant="body2" color="text.secondary" sx={{ lineHeight: 1.9 }}>
+                <Typography key={`${item.address}-${index}`} variant="body2" color="text.secondary" sx={{ lineHeight: 1.8, fontSize: { xs: 12.5, sm: 13 } }}>
                   {item.label ? `${item.label}: ` : ""}{item.address}
                 </Typography>
               ))}
@@ -97,12 +128,12 @@ export default async function Footer() {
           </Grid>
         </Grid>
 
-        <Divider sx={{ my: 3 }} />
-        <Stack direction={{ xs: "column", sm: "row" }} gap={1} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }}>
-          <Typography variant="caption" color="text.secondary">
+        <Divider sx={{ my: { xs: 2.25, md: 2.75 } }} />
+        <Stack direction={{ xs: "column", sm: "row" }} gap={{ xs: 0.5, sm: 1.5 }} justifyContent="space-between" alignItems={{ xs: "flex-start", sm: "center" }}>
+          <Typography variant="caption" color="text.secondary" sx={{ fontSize: 12 }}>
             © {new Date().getFullYear()} {appName} — تمامی حقوق محفوظ است.
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="text.secondary" sx={{ fontSize: 12 }}>
             اصالت طبیعت، عیار تندرستی
           </Typography>
         </Stack>
@@ -112,29 +143,6 @@ export default async function Footer() {
 }
 
 function TrustBadges({ enamadImageSrc, enamadLink }: { enamadImageSrc: string | null; enamadLink: string }) {
-  const badgeFrameSx = {
-    width: 96,
-    height: 96,
-    flex: "0 0 96px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-    borderRadius: 2,
-    bgcolor: "#fff",
-    border: "1px solid",
-    borderColor: "divider",
-    p: 0.5,
-    "& img": {
-      display: "block",
-      width: "88px",
-      height: "88px",
-      maxWidth: "100%",
-      maxHeight: "100%",
-      objectFit: "contain",
-    },
-  } as const;
-
   return (
     <Box
       component="section"
@@ -145,24 +153,13 @@ function TrustBadges({ enamadImageSrc, enamadLink }: { enamadImageSrc: string | 
         display: "flex",
         alignItems: "center",
         justifyContent: "flex-start",
-        gap: 1.5,
+        gap: 1.25,
         flexWrap: "wrap",
         minWidth: 0,
       }}
     >
       {enamadImageSrc ? (
-        <Box sx={badgeFrameSx}>
-          <Link href={enamadLink} target="_blank" referrerPolicy="origin" aria-label="نماد اعتماد الکترونیکی طب احمدی">
-            <Box
-              component="img"
-              src={enamadImageSrc}
-              alt="نماد اعتماد الکترونیکی طب احمدی"
-              width={88}
-              height={88}
-              loading="lazy"
-            />
-          </Link>
-        </Box>
+        <EnamadTrustBadge imageSrc={enamadImageSrc} href={enamadLink} />
       ) : null}
 
       <ZibalTrustBadge />
@@ -172,13 +169,39 @@ function TrustBadges({ enamadImageSrc, enamadLink }: { enamadImageSrc: string | 
 
 function FooterLinks({ title, items }: { title: string; items: Array<{ href: string; label: string }> }) {
   return (
-    <Stack gap={1.25} alignItems="flex-start">
-      <Typography fontWeight={700} sx={{ mb: 0.5 }}>{title}</Typography>
-      {items.map((item) => (
-        <Typography key={item.href} component={Link} href={item.href} variant="body2" color="text.secondary" sx={{ "&:hover": { color: "primary.main" } }}>
-          {item.label}
-        </Typography>
-      ))}
-    </Stack>
+    <Box component="nav" aria-label={title} sx={{ minWidth: 0 }}>
+      <Typography component="h2" sx={{ mb: 1, fontSize: 14.5, fontWeight: 800, lineHeight: 1.5 }}>
+        {title}
+      </Typography>
+      <Stack gap={0.25} alignItems="flex-start">
+        {items.map((item) => (
+          <Typography
+            key={item.href}
+            component={Link}
+            href={item.href}
+            variant="body2"
+            color="text.secondary"
+            sx={{
+              display: "inline-flex",
+              alignItems: "center",
+              width: "100%",
+              minHeight: 44,
+              maxWidth: "100%",
+              px: 1,
+              py: 0.5,
+              borderRadius: 1.5,
+              fontSize: { xs: 13, sm: 13.5 },
+              lineHeight: 1.45,
+              textDecoration: "none",
+              transition: "color 160ms ease, background-color 160ms ease",
+              "&:hover": { color: "primary.main", bgcolor: "rgba(42, 90, 68, .06)", textDecoration: "underline", textUnderlineOffset: "3px" },
+              "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
+            }}
+          >
+            {item.label}
+          </Typography>
+        ))}
+      </Stack>
+    </Box>
   );
 }

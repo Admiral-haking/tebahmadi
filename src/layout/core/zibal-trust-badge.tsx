@@ -46,18 +46,18 @@ export default function ZibalTrustBadge() {
       id="zibal"
       aria-label="نماد اعتماد پرداخت آنلاین زیبال"
       sx={{
-        width: 96,
-        height: 96,
-        flex: "0 0 96px",
+        width: 88,
+        height: 88,
+        flex: "0 0 88px",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
         overflow: "hidden",
-        borderRadius: 2,
+        borderRadius: 1.75,
         bgcolor: "#fff",
         border: "1px solid",
         borderColor: "divider",
-        p: 0.5,
+        p: 0.75,
         "& > a": {
           display: "flex",
           alignItems: "center",
@@ -67,9 +67,9 @@ export default function ZibalTrustBadge() {
         },
         "& > a img": {
           width: "auto",
-          height: "85px",
+          height: "76px",
           maxWidth: "100%",
-          maxHeight: "88px",
+          maxHeight: "76px",
           objectFit: "contain",
           display: "block",
         },
