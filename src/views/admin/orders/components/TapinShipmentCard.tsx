@@ -17,6 +17,7 @@ import {
   Typography,
 } from '@mui/material';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
+import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import { toast } from 'sonner';
 
 import type { InvoiceLineView } from './InvoiceLinesTable';
@@ -35,7 +36,7 @@ import type {
   TapinQuoteResponse,
   TapinShipmentView,
 } from './tapin-shipment.types';
-import { TAPIN_STATUS_LABELS as STATUS_LABELS } from '@/services/tapin/statuses';
+import { tapinStatusPresentation } from '@/services/tapin/statuses';
 import { normalizeIranMobile } from '@/utils/iran-mobile';
 
 type TapinInvoiceView = {
@@ -136,6 +137,17 @@ function formatPrice(value: unknown): string {
 function formatGrams(value: unknown): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '—';
   return value.toLocaleString('fa-IR') + ' گرم';
+}
+
+const shipmentDateFormatter = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
+function formatShipmentDate(value?: string) {
+  if (!value) return 'ثبت نشده';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'ثبت نشده' : shipmentDateFormatter.format(date);
 }
 
 function tapinErrorMessage(error: unknown): string {
@@ -384,8 +396,18 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
       onChanged();
     } catch (error) {
       toast.error(tapinErrorMessage(error));
+      if (status === undefined) onChanged();
     } finally {
       setLoading(false);
+    }
+  };
+
+  const copyShipmentBarcode = async (barcode: string) => {
+    try {
+      await navigator.clipboard.writeText(barcode);
+      toast.success('بارکد رهگیری کپی شد.');
+    } catch {
+      toast.error('کپی بارکد انجام نشد.');
     }
   };
 
@@ -404,6 +426,10 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
   };
 
   if (tapinShipment) {
+    const statusView = tapinStatusPresentation(tapinShipment.status);
+    const statusChipColor = statusView.tone === 'neutral' ? 'default' : statusView.tone;
+    const alertSeverity = statusView.tone === 'neutral' ? 'info' : statusView.tone;
+
     return (
       <Card variant="outlined" sx={{ borderRadius: 3, minWidth: 0 }}>
         <CardContent sx={{ p: { xs: 1.5, sm: 2.5 } }}>
@@ -421,8 +447,8 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
                 </Typography>
               </Box>
               <Chip
-                color="primary"
-                label={STATUS_LABELS[tapinShipment.status] ?? `وضعیت ${tapinShipment.status}`}
+                color={statusChipColor}
+                label={statusView.label}
                 sx={{ fontWeight: 750 }}
               />
             </Stack>
@@ -445,9 +471,86 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
               <ShipmentInfo label="مبلغ کل تاپین" value={formatPrice(tapinShipment.totalPrice)} />
             </Box>
 
-            <Alert severity="info" sx={{ borderRadius: 2 }}>
-              لیبل مرسوله را دریافت و چاپ کنید؛ سپس آن را روی بسته بچسبانید.
+            <Alert severity={alertSeverity} sx={{ borderRadius: 2 }}>
+              <Typography variant="body2" fontWeight={800}>
+                اقدام بعدی: {statusView.nextStep}
+              </Typography>
+              <Typography variant="caption" display="block" sx={{ mt: 0.4 }}>
+                آخرین همگام‌سازی: {formatShipmentDate(tapinShipment.syncedAt)}
+              </Typography>
             </Alert>
+
+            {tapinShipment.syncLastError ? (
+              <Alert severity="error" sx={{ borderRadius: 2 }}>
+                <Typography variant="body2" fontWeight={750}>
+                  آخرین همگام‌سازی ناموفق بود
+                </Typography>
+                <Typography variant="caption" display="block" sx={{ mt: 0.4 }}>
+                  {tapinShipment.syncLastError}
+                </Typography>
+              </Alert>
+            ) : null}
+
+            {tapinShipment.barcode ? (
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                alignItems={{ xs: 'stretch', sm: 'center' }}
+                justifyContent="space-between"
+                gap={1}
+                sx={{ p: 1.25, border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: 'action.hover' }}
+              >
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography variant="caption" color="text.secondary">بارکد قابل پیگیری برای مشتری</Typography>
+                  <Typography dir="ltr" sx={{ fontWeight: 850, overflowWrap: 'anywhere' }}>
+                    {tapinShipment.barcode}
+                  </Typography>
+                </Box>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<ContentCopyRoundedIcon />}
+                  onClick={() => void copyShipmentBarcode(tapinShipment.barcode!)}
+                >
+                  کپی بارکد
+                </Button>
+              </Stack>
+            ) : null}
+
+            {tapinShipment.statusHistory?.length ? (
+              <Box component="section" aria-label="تاریخچه وضعیت مرسوله">
+                <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1 }}>
+                  تاریخچهٔ تغییر وضعیت در تاپین
+                </Typography>
+                <Stack spacing={0.75}>
+                  {tapinShipment.statusHistory.slice(-6).reverse().map((entry, index) => {
+                    const entryView = tapinStatusPresentation(entry.status);
+                    return (
+                      <Stack
+                        key={`${entry.status}-${entry.changedAt}-${index}`}
+                        direction={{ xs: 'column', sm: 'row' }}
+                        justifyContent="space-between"
+                        gap={0.25}
+                        sx={{
+                          px: 1.25,
+                          py: 0.9,
+                          borderRadius: 1.5,
+                          bgcolor: index === 0 ? 'action.hover' : 'transparent',
+                          border: 1,
+                          borderColor: index === 0 ? 'divider' : 'transparent',
+                        }}
+                      >
+                        <Typography variant="body2" fontWeight={index === 0 ? 800 : 600}>
+                          {entryView.label}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          {formatShipmentDate(entry.changedAt)}
+                        </Typography>
+                      </Stack>
+                    );
+                  })}
+                </Stack>
+              </Box>
+            ) : null}
 
             <Stack direction="row" gap={1} flexWrap="wrap" useFlexGap>
               <Button disabled={loading} variant="outlined" onClick={() => syncOrStatus()}>

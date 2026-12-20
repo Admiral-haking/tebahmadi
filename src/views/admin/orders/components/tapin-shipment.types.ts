@@ -43,10 +43,20 @@ export type TapinShipmentView = {
   orderId: number;
   barcode?: string;
   status: number;
+  statusChangedAt?: string;
   totalPrice?: number;
   sendPrice?: number;
   registeredAt?: string;
   syncedAt?: string;
+  syncFailureCount?: number;
+  syncLastError?: string;
+  syncLastErrorAt?: string;
+  statusHistory?: Array<{
+    status: number;
+    barcode?: string;
+    changedAt: string;
+    source: 'register' | 'sync' | 'manual';
+  }>;
   provinceCode?: number;
   cityCode?: number;
   boxId?: number;

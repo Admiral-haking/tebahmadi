@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/auth';
 import { connectMongoose } from '@/lib/mongoose';
 import { InvoiceModel } from '@/orders/models/Invoice';
+import { TAPIN_TERMINAL_STATUSES } from '@/services/tapin/statuses';
 import {
   getTapinCredit,
   getTapinShop,
@@ -82,7 +83,7 @@ export async function GET(request: NextRequest) {
         InvoiceModel.countDocuments({ 'tapinShipment.orderId': { $type: 'number' } }),
         InvoiceModel.countDocuments({
           'tapinShipment.orderId': { $type: 'number' },
-          'tapinShipment.status': { $nin: [7, 80, 102] },
+          'tapinShipment.status': { $nin: TAPIN_TERMINAL_STATUSES },
         }),
         InvoiceModel.countDocuments({ 'tapinShipment.syncFailureCount': { $gt: 0 } }),
       ]);
