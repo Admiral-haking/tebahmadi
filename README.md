@@ -609,6 +609,16 @@ systemctl list-timers tebahmadi-tapin-sync.timer --no-pager
 journalctl -u tebahmadi-tapin-sync.service -n 40 --no-pager
 ```
 
+When the deployment account does not have root access and the system cron
+service is active, the same job can run under that account's crontab:
+
+```cron
+*/5 * * * * /usr/bin/node --env-file=/home/ali/tebahmadi/.env.local /home/ali/tebahmadi/scripts/tapin-status-sync.mjs >> /home/ali/.local/state/tapin-status-sync.log 2>&1
+```
+
+This uses Node's environment-file support and logs only the bounded sync result;
+it does not put the cron secret in the command line.
+
 For a planned restore, stop application writes first and use the matching
 archive with `mongorestore --gzip --archive=...`; never use `--drop` without a
 fresh backup of the current database.
