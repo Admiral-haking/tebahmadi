@@ -12,6 +12,15 @@ type TapinInvoiceOptions = {
   contentType: 1 | 2 | 3 | 4;
   hasInsurance: boolean;
   itemWeights?: Array<{ variantId: string; weightGrams: number }>;
+  recipient?: {
+    fname: string;
+    lname: string;
+    phone: string;
+    state: string;
+    city: string;
+    address: string;
+    postalCode: string;
+  };
 };
 
 /**
@@ -109,7 +118,7 @@ export function invoiceToTapin(
   invoice: InvoiceDocument | Record<string, any>,
   options: TapinInvoiceOptions,
 ): TapinRegisterInput {
-  const address = invoice.addressSnapshot;
+  const address = options.recipient ?? invoice.addressSnapshot;
   if (!address) throw new Error('نشانی گیرنده روی سفارش ثبت نشده است.');
   const productWeight = invoiceTapinWeight(invoice, options);
   const totalWeight = productWeight + options.packageWeight;

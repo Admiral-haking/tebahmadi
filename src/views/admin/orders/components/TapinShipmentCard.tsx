@@ -21,6 +21,7 @@ import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import { toast } from 'sonner';
 
 import type { InvoiceLineView } from './InvoiceLinesTable';
+import TapinShipmentEditDialog from './TapinShipmentEditDialog';
 import { requestTapin } from './tapin-shipment-api';
 import {
   buildManualTapinPayload,
@@ -165,6 +166,7 @@ function tapinErrorMessage(error: unknown): string {
 }
 
 function useTapinShipmentCardView({ invoice, onChanged }: Props) {
+  const [editOpen, setEditOpen] = useState(false);
   const [options, setOptions] = useState<TapinOptionsResponse['data']>();
   const [loading, setLoading] = useState(false);
   const [optionsError, setOptionsError] = useState('');
@@ -425,20 +427,6 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
     }
   };
 
-  const updateShipment = async () => {
-    if (!window.confirm('اطلاعات فعلی سفارش در تاپین به‌روزرسانی شود؟')) return;
-    setLoading(true);
-    try {
-      await requestTapin<object>(`/api/admin/tapin/shipments/${invoice.id}`, { method: 'PUT' });
-      toast.success('اطلاعات مرسوله در تاپین ویرایش شد.');
-      onChanged();
-    } catch (error) {
-      toast.error(tapinErrorMessage(error));
-    } finally {
-      setLoading(false);
-    }
-  };
-
   if (tapinShipment) {
     const statusView = tapinStatusPresentation(tapinShipment.status);
     const statusChipColor = statusView.tone === 'neutral' ? 'default' : statusView.tone;
@@ -446,6 +434,7 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
     const nextAdminStatus = tapinAdminNextStatus(tapinShipment.status);
 
     return (
+      <>
       <Card variant="outlined" sx={{ borderRadius: 3, minWidth: 0 }}>
         <CardContent sx={{ p: { xs: 1.5, sm: 2.5 } }}>
           <Stack spacing={2}>
@@ -617,9 +606,9 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
               <Button disabled={loading} variant="outlined" onClick={() => syncOrStatus()}>
                 به‌روزرسانی وضعیت
               </Button>
-              {[0, 1, 100, -1].includes(tapinShipment.status) && tapinShipment.provinceCode ? (
-                <Button disabled={loading} variant="outlined" onClick={updateShipment}>
-                  همگام‌سازی ویرایش‌ها
+              {[0, 1, 100, -1].includes(tapinShipment.status) ? (
+                <Button disabled={loading} variant="outlined" onClick={() => setEditOpen(true)}>
+                  ویرایش مشخصات مرسوله
                 </Button>
               ) : null}
               {tapinShipment.id ? (
@@ -645,6 +634,14 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
           </Stack>
         </CardContent>
       </Card>
+      <TapinShipmentEditDialog
+        open={editOpen}
+        invoice={invoice}
+        shipment={tapinShipment}
+        onClose={() => setEditOpen(false)}
+        onSaved={onChanged}
+      />
+      </>
     );
   }
 

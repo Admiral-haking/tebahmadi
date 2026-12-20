@@ -8,7 +8,7 @@ import { checkTapinPrice } from '@/services/tapin/orders';
 import { invoiceToTapin } from '@/services/tapin/invoice';
 import { TapinError } from '@/services/tapin/client';
 import {
-  tapinManualInvoiceRequestSchema,
+  tapinShipmentQuoteRequestSchema,
   tapinShipmentSchema,
 } from '@/services/tapin/validation';
 import { resolveTapinPayType } from '@/services/tapin/payment';
@@ -16,7 +16,7 @@ import { resolveTapinPayType } from '@/services/tapin/payment';
 export async function POST(request: NextRequest) {
   await requirePermission(request, 'orders:read');
   try {
-    const input = tapinManualInvoiceRequestSchema.parse(await request.json());
+    const input = tapinShipmentQuoteRequestSchema.parse(await request.json());
     if (!Types.ObjectId.isValid(input.invoiceId)) {
       return NextResponse.json({ error: 'شناسه سفارش معتبر نیست.' }, { status: 400 });
     }
@@ -33,6 +33,7 @@ export async function POST(request: NextRequest) {
       contentType: input.contentType,
       hasInsurance: input.hasInsurance,
       itemWeights: input.itemWeights,
+      recipient: input.recipient,
     });
     const payType = resolveTapinPayType(invoice, input.payType);
     const quotePayload = tapinShipmentSchema.parse({

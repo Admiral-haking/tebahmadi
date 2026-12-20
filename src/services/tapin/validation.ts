@@ -15,6 +15,24 @@ const tapinVariantId = z
   .trim()
   .regex(/^[0-9a-fA-F]{24}$/, 'شناسه واریانت معتبر نیست.');
 
+const normalizeDigits = (value: unknown) =>
+  String(value ?? '')
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660));
+
+export const tapinRecipientSchema = z.object({
+  fname: requiredText(30),
+  lname: requiredText(40),
+  phone: tapinMobile,
+  state: requiredText(100),
+  city: requiredText(100),
+  address: requiredText(300),
+  postalCode: z.preprocess(
+    (value) => normalizeDigits(value).replace(/\D/g, ''),
+    z.string().regex(/^\d{10}$/, 'کد پستی باید ۱۰ رقم باشد.'),
+  ),
+});
+
 export const tapinProductSchema = z.object({
   count: z.coerce.number().int().positive(),
   discount: z.coerce.number().int().nonnegative().default(0),
@@ -88,6 +106,22 @@ export const tapinManualInvoiceRequestSchema = z
       )
       .optional(),
   });
+
+/** Quote requests may override the order's recipient snapshot for Tapin. */
+export const tapinShipmentQuoteRequestSchema = tapinManualInvoiceRequestSchema.extend({
+  recipient: tapinRecipientSchema.optional(),
+});
+
+/** Editing an existing Tapin shipment requires a fresh, reviewed quote. */
+export const tapinShipmentEditRequestSchema = tapinShipmentQuoteRequestSchema.extend({
+  recipient: tapinRecipientSchema,
+  expectedQuote: z.object({
+    sendPrice: z.coerce.number().int().nonnegative(),
+    totalPrice: z.coerce.number().int().nonnegative(),
+  }),
+  presenterCode: z.coerce.number().int().positive().nullable().optional(),
+  kioskId: z.coerce.number().int().positive().nullable().optional(),
+});
 
 export const tapinRegisteredOrderSchema = z.object({
   id: z.string().trim().min(1).optional(),
