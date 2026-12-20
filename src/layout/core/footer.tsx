@@ -10,6 +10,7 @@ import { BRAND } from "@/config/brand";
 import { loadSiteInfo } from "@/lib/cache";
 import Socials from "../components/socials";
 import ZibalTrustBadge from "./zibal-trust-badge";
+import EnamadTrustBadge from "./enamad-trust-badge";
 import { normalizePersianText } from "@/lib/format";
 
 const quickLinks = [
@@ -49,8 +50,11 @@ export default async function Footer() {
   }
 
   return (
-    <Box component="footer" sx={{ mt: { xs: 5, md: 8 }, bgcolor: "rgba(42, 90, 68, .055)", borderTop: "1px solid", borderColor: "divider" }}>
-      <Container maxWidth="lg" sx={{ px: { xs: 2, sm: 3 }, py: { xs: 4, md: 6 } }}>
+    <Box component="footer" sx={{ mt: { xs: 3, md: 5 }, bgcolor: "rgba(42, 90, 68, .055)", borderTop: "1px solid", borderColor: "divider" }}>
+      <Container
+        maxWidth="lg"
+        sx={{ px: { xs: 2, sm: 3 }, pt: { xs: 4, md: 6 }, pb: { xs: 12, md: 6 } }}
+      >
         <Grid container spacing={{ xs: 4, md: 3 }}>
           <Grid size={{ xs: 12, md: 4 }}>
             <Stack gap={2} alignItems="flex-start">
@@ -112,29 +116,6 @@ export default async function Footer() {
 }
 
 function TrustBadges({ enamadImageSrc, enamadLink }: { enamadImageSrc: string | null; enamadLink: string }) {
-  const badgeFrameSx = {
-    width: 96,
-    height: 96,
-    flex: "0 0 96px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-    borderRadius: 2,
-    bgcolor: "#fff",
-    border: "1px solid",
-    borderColor: "divider",
-    p: 0.5,
-    "& img": {
-      display: "block",
-      width: "88px",
-      height: "88px",
-      maxWidth: "100%",
-      maxHeight: "100%",
-      objectFit: "contain",
-    },
-  } as const;
-
   return (
     <Box
       component="section"
@@ -151,18 +132,7 @@ function TrustBadges({ enamadImageSrc, enamadLink }: { enamadImageSrc: string | 
       }}
     >
       {enamadImageSrc ? (
-        <Box sx={badgeFrameSx}>
-          <Link href={enamadLink} target="_blank" referrerPolicy="origin" aria-label="نماد اعتماد الکترونیکی طب احمدی">
-            <Box
-              component="img"
-              src={enamadImageSrc}
-              alt="نماد اعتماد الکترونیکی طب احمدی"
-              width={88}
-              height={88}
-              loading="lazy"
-            />
-          </Link>
-        </Box>
+        <EnamadTrustBadge imageSrc={enamadImageSrc} href={enamadLink} />
       ) : null}
 
       <ZibalTrustBadge />

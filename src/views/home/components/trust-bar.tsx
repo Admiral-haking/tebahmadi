@@ -32,39 +32,54 @@ const ITEMS: TrustItem[] = [
 
 export default function TrustBar() {
   return (
-    <Container maxWidth="lg" sx={{ px: { xs: 1.5, sm: 2 }, my: { xs: 4, md: 7 } }}>
+    <Container maxWidth="lg" sx={{ px: { xs: 1.5, sm: 2 }, my: { xs: 3, md: 5 } }}>
       <Box
+        role="list"
+        aria-label="مزیت‌های خرید از طب احمدی"
         sx={{
           display: "grid",
           gridTemplateColumns: { xs: "repeat(2, 1fr)", md: "repeat(4, 1fr)" },
-          gap: { xs: 0, md: 1.5 },
           border: 1,
           borderColor: "divider",
-          borderRadius: 6,
+          borderRadius: { xs: 3, sm: 4 },
           bgcolor: "background.paper",
-          py: { xs: 1.5, sm: 2 },
-          px: { xs: 0.5, sm: 1.5 },
-          boxShadow: "0 14px 44px rgba(42, 90, 68, .07)",
+          overflow: "hidden",
+          py: { xs: 0, sm: 0.75 },
+          px: { xs: 0, sm: 0.75 },
         }}
       >
-        {ITEMS.map((item) => (
+        {ITEMS.map((item, index) => (
           <Stack
             key={item.label}
+            role="listitem"
+            direction={{ xs: "row", md: "column" }}
             alignItems="center"
-            spacing={0.25}
-            sx={{ textAlign: "center", color: "text.primary", p: 1.25 }}
+            justifyContent="center"
+            spacing={{ xs: 1.25, md: 0.5 }}
+            sx={{
+              minWidth: 0,
+              minHeight: { xs: 68, sm: 76 },
+              px: { xs: 1.25, sm: 2 },
+              py: { xs: 1.25, sm: 1.5 },
+              textAlign: { xs: "right", md: "center" },
+              color: "text.primary",
+              borderInlineEnd: {
+                xs: index % 2 === 0 ? "1px solid" : 0,
+                md: index < ITEMS.length - 1 ? "1px solid" : 0,
+              },
+              borderBottom: { xs: index < 2 ? "1px solid" : 0, md: 0 },
+              borderColor: "rgba(42, 90, 68, .14)",
+            }}
           >
-            <Box sx={{ color: "primary.main", display: "flex", mb: 0.5 }}>{item.icon}</Box>
-            <Typography sx={{ fontSize: { xs: 12, sm: 14 }, fontWeight: 700, lineHeight: 1.3 }}>
-              {item.label}
-            </Typography>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ fontSize: { xs: 9, sm: 11 }, display: { xs: "none", sm: "block" } }}
-            >
-              {item.sub}
-            </Typography>
+            <Box sx={{ color: "primary.main", display: "flex", flex: "0 0 auto" }}>{item.icon}</Box>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography sx={{ fontSize: { xs: 11.5, sm: 13, md: 14 }, fontWeight: 700, lineHeight: 1.4 }}>
+                {item.label}
+              </Typography>
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.25, fontSize: { xs: 10, sm: 11 }, lineHeight: 1.45 }}>
+                {item.sub}
+              </Typography>
+            </Box>
           </Stack>
         ))}
       </Box>
