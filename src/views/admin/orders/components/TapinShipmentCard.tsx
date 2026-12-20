@@ -517,9 +517,12 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
             ) : null}
 
             {tapinShipment.statusHistory?.length ? (
-              <Box component="section" aria-label="تاریخچه وضعیت مرسوله">
+              <Box component="section" aria-label="وضعیت‌های دریافت‌شده از تاپین">
                 <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1 }}>
-                  تاریخچهٔ تغییر وضعیت در تاپین
+                  وضعیت‌های دریافت‌شده از تاپین
+                </Typography>
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1 }}>
+                  این فهرست وضعیت‌هایی را نشان می‌دهد که سایت از تاپین دریافت کرده است و ممکن است همهٔ رویدادهای قدیمی‌تر پنل را شامل نشود.
                 </Typography>
                 <Stack spacing={0.75}>
                   {tapinShipment.statusHistory.slice(-6).reverse().map((entry, index) => {

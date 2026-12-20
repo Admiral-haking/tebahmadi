@@ -1042,7 +1042,9 @@ export default function OrdersView() {
                             </Box>
                             <Stack spacing={0.25}>
                               <Typography variant="subtitle1" fontWeight={800}>
-                                وضعیت فعلی: {tapinStatus?.label ?? latestProgress?.label ?? fallbackProgress.label}
+                                {tapinStatus
+                                  ? `آخرین وضعیت تاپین: ${tapinStatus.label}`
+                                  : `وضعیت سفارش: ${latestProgress?.label ?? fallbackProgress.label}`}
                               </Typography>
                               <Typography variant="body2" color="text.secondary">
                                 {tapinStatus?.customerMessage ?? latestProgress?.helper ?? fallbackProgress.helper}
@@ -1114,7 +1116,10 @@ export default function OrdersView() {
                             {order.tapinShipment.statusHistory?.length ? (
                               <Stack spacing={0.8} sx={{ mt: 1.5 }}>
                                 <Typography variant="caption" color="text.secondary" fontWeight={700}>
-                                  آخرین رویدادهای مرسوله
+                                  وضعیت‌های دریافت‌شده از تاپین
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                  این فهرست وضعیت‌هایی را نشان می‌دهد که سایت از تاپین دریافت کرده است و ممکن است همهٔ رویدادهای قدیمی‌تر را شامل نشود.
                                 </Typography>
                                 {order.tapinShipment.statusHistory.slice(-4).reverse().map((entry, index) => {
                                   const entryStatus = tapinStatusPresentation(entry.status);
