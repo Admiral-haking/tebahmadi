@@ -73,43 +73,30 @@ async function callTapin(config: TapinConfig, path: string, body: Record<string,
   return result;
 }
 
-export async function quoteTapin(config: TapinConfig, input: Pick<TapinShipmentInput, 'provinceCode' | 'cityCode' | 'weightGrams'>, fetchImpl: typeof fetch = fetch) {
-  return callTapin(config, '/order/post/check-price/', {
-    shop_id: config.shopId,
-    province: input.provinceCode,
-    city: input.cityCode,
-    weight: input.weightGrams,
-    pay_type: 1,
-    order_type: 1,
-    packet_type: 2,
-    content_type: 1,
-  }, fetchImpl);
+export async function quoteTapin(
+  _config: TapinConfig,
+  _input: Pick<TapinShipmentInput, 'provinceCode' | 'cityCode' | 'weightGrams'>,
+  _fetchImpl: typeof fetch = fetch,
+): Promise<never> {
+  throw new TapinError(
+    'مسیر استعلام قدیمی تاپین فیلدهای الزامی را ندارد؛ از سرویس سفارش‌محور استفاده کنید.',
+    410,
+  );
 }
 
-export async function registerTapin(config: TapinConfig, input: TapinShipmentInput, fetchImpl: typeof fetch = fetch) {
+export async function registerTapin(
+  _config: TapinConfig,
+  input: TapinShipmentInput,
+  _fetchImpl: typeof fetch = fetch,
+) {
   if (!input.recipient.name || !input.recipient.mobile || !input.recipient.address || !/^\d{10}$/.test(input.recipient.postalCode)) {
     throw new TapinError('tapin_recipient_details_required', 422);
   }
   if (!input.weightGrams || !input.items.length) throw new TapinError('tapin_shipment_details_required', 422);
-  return callTapin(config, '/order/post/register/', {
-    shop_id: config.shopId,
-    manual_id: input.manualId,
-    province: input.provinceCode,
-    city: input.cityCode,
-    order_type: input.orderType ?? 1,
-    register_type: 0,
-    content_type: input.contentType ?? 1,
-    packet_type: input.packetType ?? 2,
-    weight: input.weightGrams,
-    pay_type: input.payType ?? 1,
-    first_name: input.recipient.firstName || input.recipient.name.split(/\s+/)[0],
-    last_name: input.recipient.lastName || input.recipient.name.split(/\s+/).slice(1).join(' ') || input.recipient.name,
-    mobile: input.recipient.mobile,
-    address: input.recipient.address,
-    postal_code: input.recipient.postalCode,
-    package_weight: Math.max(0, input.weightGrams - input.items.reduce((sum, item) => sum + item.weightGrams * item.quantity, 0)),
-    products: input.items.map((item) => ({ title: item.name, count: item.quantity, price: item.priceToman * 10, weight: item.weightGrams, discount: 0, product_id: null })),
-  }, fetchImpl);
+  throw new TapinError(
+    'ثبت مستقیم قدیمی تاپین غیرفعال است؛ برای حفظ ارتباط سفارش و جلوگیری از ثبت تکراری از سرویس سفارش‌محور استفاده کنید.',
+    410,
+  );
 }
 
 export async function trackTapin(config: TapinConfig, orderId: number, fetchImpl: typeof fetch = fetch) {

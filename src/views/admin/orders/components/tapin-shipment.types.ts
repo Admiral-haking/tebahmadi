@@ -19,6 +19,7 @@ export type TapinOptions = {
   states: StateOption[];
   boxes: BoxOption[];
   shops: ShopOption[];
+  defaultShopId?: string;
   warnings?: string[];
 };
 
@@ -72,20 +73,16 @@ export type ManualTapinFormInput = {
   provinceCode: number;
   cityCode: number;
   boxId: number;
-  packetType: 1 | 2 | 3 | '';
   packageWeight: number | '';
-  orderType: 0 | 1 | 3 | 5 | '';
+  orderType: 0 | 1 | 3 | '';
   registerType: 0 | 1 | 2 | '';
   contentType: 1 | 2 | 3 | 4 | '';
   hasInsurance: boolean | null;
   payType?: 0 | 1 | 2 | 3 | '';
   employeeCode?: number | '';
   prePaidPrice?: number | '';
-  packagingPrice?: number | '';
   presenterCode?: number | '';
   kioskId?: number | '';
-  duration?: number | '';
-  parcelTurning?: boolean;
   itemWeights?: Array<{ variantId: string; weightGrams: number }>;
 };
 
@@ -95,19 +92,15 @@ export type ManualTapinPayload = {
   provinceCode: number;
   cityCode: number;
   boxId: number;
-  packetType: 1 | 2 | 3;
   packageWeight: number;
-  orderType: 0 | 1 | 3 | 5;
+  orderType: 0 | 1 | 3;
   registerType: 0 | 1 | 2;
   contentType: 1 | 2 | 3 | 4;
   hasInsurance: boolean;
   payType?: 0 | 1 | 2 | 3;
   employeeCode?: number;
   prePaidPrice?: number;
-  packagingPrice?: number;
   presenterCode?: number;
   kioskId?: number;
-  duration?: number;
-  parcelTurning?: boolean;
   itemWeights?: Array<{ variantId: string; weightGrams: number }>;
 };

@@ -7,8 +7,8 @@ describe('Tapin shipment helpers', () => {
   it('calculates item weight using quantities and explicit overrides', () => {
     const invoice = {
       lines: [
-        { variantId: 'v-1', qty: 2, weightGrams: 120 },
-        { variantId: 'v-2', requestedQty: 3, weightGrams: 80 },
+        { variantId: 'v-1', qty: 2, weightGrams: 240 },
+        { variantId: 'v-2', requestedQty: 3, weightGrams: 240 },
       ],
     };
 

@@ -11,10 +11,8 @@ import {
   Card,
   CardContent,
   Chip,
-  FormControlLabel,
   MenuItem,
   Stack,
-  Switch,
   TextField,
   Typography,
 } from '@mui/material';
@@ -27,6 +25,7 @@ import {
   buildManualTapinPayload,
   calculateTapinProductWeight,
   manualTapinPayloadFingerprint,
+  storedTapinUnitWeight,
 } from './tapin-shipment-form';
 import type {
   KioskOption,
@@ -37,6 +36,7 @@ import type {
   TapinShipmentView,
 } from './tapin-shipment.types';
 import { TAPIN_STATUS_LABELS as STATUS_LABELS } from '@/services/tapin/statuses';
+import { normalizeIranMobile } from '@/utils/iran-mobile';
 
 type TapinInvoiceView = {
   id: string;
@@ -150,20 +150,17 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
   const [cityCode, setCityCode] = useState(0);
   const [boxId, setBoxId] = useState(0);
   const [packageWeight, setPackageWeight] = useState<number | ''>('');
-  const [orderType, setOrderType] = useState<1 | 3 | 5 | ''>('');
+  const [orderType, setOrderType] = useState<0 | 1 | 3 | ''>('');
   const [registerType, setRegisterType] = useState<0 | 1 | 2 | ''>('');
   const [shopId, setShopId] = useState('');
   const [payType, setPayType] = useState<0 | 1 | 2 | 3 | ''>('');
-  const [packetType, setPacketType] = useState<1 | 2 | 3 | ''>('');
   const [contentType, setContentType] = useState<1 | 2 | 3 | 4 | ''>('');
   const [hasInsurance, setHasInsurance] = useState<boolean | null>(null);
-  const [packagingPriceToman, setPackagingPriceToman] = useState<number | ''>('');
   const [prePaidPriceToman, setPrePaidPriceToman] = useState<number | ''>('');
   const [employeeCode, setEmployeeCode] = useState<number | ''>('');
   const [presenterCode, setPresenterCode] = useState('');
   const [kiosks, setKiosks] = useState<KioskOption[]>([]);
   const [kioskId, setKioskId] = useState<number | ''>('');
-  const [parcelTurning, setParcelTurning] = useState(false);
   const [quote, setQuote] = useState<Record<string, number> | null>(null);
   const [quoteFingerprint, setQuoteFingerprint] = useState<string | null>(null);
   const quoteRequestRef = useRef(0);
@@ -181,6 +178,12 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
         const next = result.data;
         setOptions(next);
         if (!next) return;
+        if (next.warnings?.length) {
+          setOptionsError(`بخشی از تنظیمات تاپین در دسترس نیست: ${next.warnings.join('، ')}`);
+        } else {
+          setOptionsError('');
+        }
+        if (next.defaultShopId) setShopId(next.defaultShopId);
 
         // Destination codes come from the customer's saved order address. The
         // admin still sees and can correct the selections before registering.
@@ -205,7 +208,7 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
         invoice.lines
           .map((line) => {
             const key = line.variantId ?? line.sku;
-            return key ? [key, Math.max(0, Math.round(line.weightGrams ?? 0))] : null;
+            return key ? [key, storedTapinUnitWeight(line)] : null;
           })
           .filter((entry): entry is [string, number] => Boolean(entry)),
       ),
@@ -223,6 +226,8 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
         setOptions(next);
         if (next.warnings?.length) {
           setOptionsError(`بخشی از تنظیمات تاپین در دسترس نیست: ${next.warnings.join('، ')}`);
+        } else {
+          setOptionsError('');
         }
         // Do not choose a box for the admin. The selected shop only refreshes
         // the official box list; packaging remains an explicit decision.
@@ -247,9 +252,20 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
       variantId: line.variantId as string,
       weightGrams: Math.max(
         0,
-        Math.round(itemWeights[line.variantId as string] ?? line.weightGrams ?? 0),
+        Math.round(itemWeights[line.variantId as string] ?? storedTapinUnitWeight(line)),
       ),
     }));
+
+  const effectivePayType = invoice.shippingPaymentMethod === 'on_delivery'
+    ? 2
+    : payType === ''
+      ? 1
+      : payType;
+  const effectiveInsurance = effectivePayType === 1 ? hasInsurance : false;
+  const missingProductWeight = invoice.lines.some((line) => {
+    const key = line.variantId ?? line.sku;
+    return !key || Math.max(0, Math.round(itemWeights[key] ?? storedTapinUnitWeight(line))) <= 0;
+  });
 
   const formInput: ManualTapinFormInput = {
     invoiceId: invoice.id,
@@ -257,26 +273,36 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
     provinceCode,
     cityCode,
     boxId,
-    packetType,
     packageWeight,
     orderType,
     registerType,
     contentType,
-    hasInsurance,
+    hasInsurance: effectiveInsurance,
     payType,
     employeeCode,
     prePaidPrice: prePaidPriceToman === '' ? '' : Math.round(prePaidPriceToman * 10),
-    packagingPrice: packagingPriceToman === '' ? '' : Math.round(packagingPriceToman * 10),
     presenterCode: presenterCode ? Number(presenterCode) : '',
     kioskId,
-    duration: kioskId === '' ? '' : 48,
-    parcelTurning: kioskId === '' ? undefined : parcelTurning,
     itemWeights: itemWeightsPayload,
   };
   const payload = buildManualTapinPayload(formInput);
   const payloadFingerprint = payload ? manualTapinPayloadFingerprint(payload) : null;
   const quoteIsCurrent = Boolean(quote && quoteFingerprint && quoteFingerprint === payloadFingerprint);
-  const ready = Boolean(payload && productWeight > 0);
+  const address = invoice.addressSnapshot;
+  const postalCode = String(address?.postalCode ?? '')
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/\D/g, '');
+  const missingRecipientFields = [
+    !String(address?.fname ?? '').trim() && 'نام گیرنده',
+    !String(address?.lname ?? '').trim() && 'نام خانوادگی گیرنده',
+    !normalizeIranMobile(String(address?.phone ?? '')) && 'شماره موبایل معتبر',
+    String(address?.address ?? '').trim().length < 5 && 'نشانی کامل',
+    !/^\d{10}$/.test(postalCode) && 'کدپستی ۱۰ رقمی',
+  ].filter((field): field is string => Boolean(field));
+  const ready = Boolean(
+    payload && productWeight > 0 && !missingProductWeight && missingRecipientFields.length === 0,
+  );
 
   const clearQuote = () => {
     quoteRequestRef.current += 1;
@@ -285,8 +311,12 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
   };
 
   const run = async (action: 'quote' | 'register') => {
+    if (missingRecipientFields.length) {
+      toast.error(`اطلاعات گیرنده کامل نیست: ${missingRecipientFields.join('، ')}.`);
+      return;
+    }
     if (!payload || !ready) {
-      toast.error('ابتدا همهٔ مشخصات بسته‌بندی و وزن کالا را تکمیل کنید.');
+      toast.error('ابتدا مقصد، جعبه و وزن کالاها را تکمیل کنید.');
       return;
     }
     if (action === 'register' && !quoteIsCurrent) {
@@ -474,11 +504,12 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
     !boxId && 'جعبهٔ مناسب',
     packageWeight === '' && 'وزن بسته‌بندی',
     orderType === '' && 'نوع سرویس',
-    packetType === '' && 'نوع بسته‌بندی',
     contentType === '' && 'محتوای مرسوله',
-    hasInsurance === null && 'وضعیت بیمه',
+    effectiveInsurance === null && 'وضعیت بیمه',
     registerType === '' && 'وضعیت ثبت',
     productWeight <= 0 && 'وزن کالاها',
+    missingProductWeight && 'وزن هر کالا',
+    ...missingRecipientFields,
   ].filter((field): field is string => Boolean(field));
 
   return (
@@ -666,24 +697,19 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
           >
             <TextField
               select fullWidth size="small" label="نوع سرویس *" value={orderType}
-              onChange={(event) => { setOrderType(event.target.value === '' ? '' : Number(event.target.value) as 1 | 3 | 5); clearQuote(); }}
+              onChange={(event) => { setOrderType(event.target.value === '' ? '' : Number(event.target.value) as 0 | 1 | 3); clearQuote(); }}
             >
-              <MenuItem value="">انتخاب سرویس</MenuItem><MenuItem value={1}>پیشتاز</MenuItem><MenuItem value={3}>ویژه</MenuItem><MenuItem value={5}>اکسپرس</MenuItem>
-            </TextField>
-            <TextField
-              select fullWidth size="small" label="نوع بسته‌بندی *" value={packetType}
-              onChange={(event) => { setPacketType(event.target.value === '' ? '' : Number(event.target.value) as 1 | 2 | 3); clearQuote(); }}
-            >
-              <MenuItem value="">انتخاب نوع بسته</MenuItem><MenuItem value={1}>پاکت</MenuItem><MenuItem value={2}>بسته</MenuItem><MenuItem value={3}>پاکت جوف</MenuItem>
+              <MenuItem value="">انتخاب سرویس</MenuItem><MenuItem value={0}>سفارشی</MenuItem><MenuItem value={1}>پیشتاز</MenuItem><MenuItem value={3}>ویژه</MenuItem>
             </TextField>
             <TextField
               select fullWidth size="small" label="محتوای مرسوله *" value={contentType}
               onChange={(event) => { setContentType(event.target.value === '' ? '' : Number(event.target.value) as 1 | 2 | 3 | 4); clearQuote(); }}
             >
-              <MenuItem value="">انتخاب محتوا</MenuItem><MenuItem value={1}>عادی</MenuItem><MenuItem value={2}>مایعات</MenuItem><MenuItem value={3}>شکستنی</MenuItem><MenuItem value={4}>سایر</MenuItem>
+              <MenuItem value="">انتخاب محتوا</MenuItem><MenuItem value={1}>عادی</MenuItem><MenuItem value={2}>شکستنی</MenuItem><MenuItem value={3}>مایعات</MenuItem><MenuItem value={4}>غیراستاندارد</MenuItem>
             </TextField>
             <TextField
-              select fullWidth size="small" label="بیمهٔ مرسوله *" value={hasInsurance === null ? '' : hasInsurance ? 'yes' : 'no'}
+              select fullWidth size="small" label="بیمهٔ مرسوله *" value={effectiveInsurance === null ? '' : effectiveInsurance ? 'yes' : 'no'}
+              disabled={effectivePayType !== 1}
               onChange={(event) => { setHasInsurance(event.target.value === '' ? null : event.target.value === 'yes'); clearQuote(); }}
             >
               <MenuItem value="">انتخاب وضعیت بیمه</MenuItem><MenuItem value="yes">با بیمه</MenuItem><MenuItem value="no">بدون بیمه</MenuItem>
@@ -696,6 +722,7 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
             </TextField>
             <TextField
               select fullWidth size="small" label="نحوهٔ پرداخت" value={payType}
+              disabled={invoice.shippingPaymentMethod === 'on_delivery'}
               onChange={(event) => { setPayType(event.target.value === '' ? '' : Number(event.target.value) as 0 | 1 | 2 | 3); clearQuote(); }}
             >
               <MenuItem value="">مطابق سفارش</MenuItem><MenuItem value={0}>پرداخت در محل</MenuItem><MenuItem value={1}>آنلاین</MenuItem><MenuItem value={2}>پس‌کرایه</MenuItem><MenuItem value={3}>ارسال رایگان</MenuItem>
@@ -715,17 +742,12 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
             <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />} sx={{ px: { xs: 1.25, sm: 1.75 }, minHeight: 56 }}>
               <Box>
                 <Typography variant="subtitle2" fontWeight={800}>گزینه‌های اختیاری</Typography>
-                <Typography variant="caption" color="text.secondary">هزینه‌ها، شناسه‌ها و ارسال به لاکر</Typography>
+                <Typography variant="caption" color="text.secondary">شناسه‌های اختیاری و ارسال به لاکر</Typography>
               </Box>
             </AccordionSummary>
             <AccordionDetails sx={{ px: { xs: 1.25, sm: 1.75 }, pb: 1.75 }}>
               <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }, gap: 1.25 }}>
-                <TextField
-                  fullWidth size="small" type="number" label="هزینهٔ بسته‌بندی (تومان)" value={packagingPriceToman}
-                  onChange={(event) => { setPackagingPriceToman(event.target.value === '' ? '' : Math.max(0, Number(event.target.value))); clearQuote(); }}
-                  inputProps={{ min: 0, inputMode: 'numeric' }}
-                />
-                {payType === 0 ? (
+                {effectivePayType === 0 ? (
                   <TextField
                     fullWidth size="small" type="number" label="پیش‌پرداخت (تومان)" value={prePaidPriceToman}
                     onChange={(event) => { setPrePaidPriceToman(event.target.value === '' ? '' : Math.max(0, Number(event.target.value))); clearQuote(); }}
@@ -759,17 +781,6 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
                     </TextField>
                   ) : null}
                 </Stack>
-                <FormControlLabel
-                  sx={{ gridColumn: { xs: 'auto', sm: '1 / -1' }, m: 0 }}
-                  control={
-                    <Switch
-                      checked={parcelTurning}
-                      disabled={kioskId === ''}
-                      onChange={(event) => { setParcelTurning(event.target.checked); clearQuote(); }}
-                    />
-                  }
-                  label="مرسوله در لاکر قابلیت چرخش دارد"
-                />
               </Box>
             </AccordionDetails>
           </Accordion>

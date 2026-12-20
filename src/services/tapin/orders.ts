@@ -210,7 +210,7 @@ export const listTapinShops = (fast = false) =>
       : { retrySafe: true, includeShopId: false },
   );
 
-export const getTapinShop = (shopId?: string) =>
+export const getTapinShop = (shopId?: string, fast = false) =>
   tapinRequest<{
     title: string;
     status: number;
@@ -219,7 +219,11 @@ export const getTapinShop = (shopId?: string) =>
     owner_last_name: string;
     owner_mobile: string;
     address: string;
-  }>('shop/detail', { shop_id: shopId }, { retrySafe: true });
+  }>(
+    'shop/detail',
+    { shop_id: shopId },
+    fast ? { timeoutMs: 8_000, retryAttempts: 1 } : { retrySafe: true },
+  );
 
 export const listTapinCustomers = (
   page = 1,

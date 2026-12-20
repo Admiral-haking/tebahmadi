@@ -1,5 +1,5 @@
 export type TapinPayType = 0 | 1 | 2 | 3;
-export type TapinOrderType = 0 | 1 | 3 | 5;
+export type TapinOrderType = 0 | 1 | 3;
 export type TapinRegisterType = 0 | 1 | 2;
 export type TapinContentType = 1 | 2 | 3 | 4;
 
@@ -19,7 +19,7 @@ export interface TapinShipmentInput {
   province_code: number;
   description?: string | null;
   email?: string | null;
-  employee_code?: number;
+  employee_code: number;
   first_name: string;
   last_name: string;
   mobile: string;
@@ -28,21 +28,17 @@ export interface TapinShipmentInput {
   pay_type: TapinPayType;
   order_type: TapinOrderType;
   box_id: number;
-  packet_type: number;
-  pre_paid_price?: number;
-  packaging_price?: number;
   package_weight: number;
-  has_insurance?: boolean;
-  content_type?: TapinContentType;
   kiosk_id?: number;
-  duration?: number;
-  parcel_turning?: boolean;
   products: TapinProductInput[];
 }
 
 export interface TapinRegisterInput extends TapinShipmentInput {
   register_type: TapinRegisterType;
   manual_id: string;
+  has_insurance?: boolean;
+  content_type?: TapinContentType;
+  pre_paid_price?: number;
   presenter_code?: number;
 }
 
@@ -52,7 +48,8 @@ export interface TapinEnvelope<T> {
 }
 
 export interface TapinRegisteredOrder {
-  id: string;
+  /** Tapin v2's documented register response may omit id and return order_id only. */
+  id?: string;
   order_id: number;
   barcode: string;
   status: number;

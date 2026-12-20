@@ -18,6 +18,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
   TableRow,
   Typography,
@@ -84,7 +85,7 @@ function formatDate(value?: string): string {
   return new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
-function renderPreview(mediaId?: string) {
+function renderPreview(mediaId?: string, kind: 'desktop' | 'mobile' = 'desktop', fluid = false) {
   if (!mediaId) {
     return <Typography variant="caption" color="text.secondary">—</Typography>;
   }
@@ -92,20 +93,21 @@ function renderPreview(mediaId?: string) {
   return (
     <Box
       sx={{
-        width: 120,
-        height: 70,
-        borderRadius: 1,
+        width: fluid ? '100%' : 120,
+        aspectRatio: kind === 'desktop' ? '16 / 6' : '16 / 9',
+        borderRadius: 1.5,
         overflow: 'hidden',
-        bgcolor: 'background.default',
+        bgcolor: '#F6F7F1',
         border: 1,
         borderColor: 'divider',
       }}
     >
       <Box
         component="img"
-        src={`/api/media/${mediaId}`}
-        alt="Slide preview"
-        sx={{ width: '100%', height: '100%', objectFit: "contain" }}
+        src={`/api/media/${mediaId}?type=original`}
+        alt={kind === 'desktop' ? 'پیش‌نمایش بنر دسکتاپ' : 'پیش‌نمایش بنر موبایل'}
+        loading="lazy"
+        sx={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
       />
     </Box>
   );
@@ -253,7 +255,71 @@ export default function SlideAdminView() {
           {slides.length === 0 ? (
             <Typography color="text.secondary">هنوز اسلایدی ثبت نشده است.</Typography>
           ) : (
-            <Table size="small">
+            <>
+              <Box sx={{ display: { xs: 'block', md: 'none' } }}>
+                <Stack spacing={1.5}>
+                  {slides.map((slide, index) => {
+                    const desktopPreview = slide.mediaDesktopId || slide.mediaId;
+                    const mobilePreview = slide.mediaMobileId || slide.mediaDesktopId || slide.mediaId;
+
+                    return (
+                      <Card key={slide.id} variant="outlined" sx={{ borderRadius: 2.5, minWidth: 0 }}>
+                        <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+                          <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
+                            <Typography fontWeight={800}>اسلاید {index + 1}</Typography>
+                            <IconButton
+                              aria-label={`حذف اسلاید ${index + 1}`}
+                              color="error"
+                              onClick={() => handleDelete(slide.id)}
+                              disabled={deletingId === slide.id}
+                            >
+                              <DeleteOutlineIcon />
+                            </IconButton>
+                          </Stack>
+
+                          <Box
+                            sx={{
+                              display: 'grid',
+                              gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                              gap: 1,
+                              mt: 0.5,
+                            }}
+                          >
+                            <Stack spacing={0.5} sx={{ minWidth: 0 }}>
+                              <Typography variant="caption" color="text.secondary">دسکتاپ</Typography>
+                              {renderPreview(desktopPreview, 'desktop', true)}
+                            </Stack>
+                            <Stack spacing={0.5} sx={{ minWidth: 0 }}>
+                              <Typography variant="caption" color="text.secondary">موبایل</Typography>
+                              {renderPreview(mobilePreview, 'mobile', true)}
+                            </Stack>
+                          </Box>
+
+                          <Box sx={{ mt: 1.25, minWidth: 0 }}>
+                            <Typography variant="caption" color="text.secondary">لینک مقصد</Typography>
+                            <Typography
+                              component="a"
+                              href={slide.href}
+                              target="_blank"
+                              rel="noreferrer"
+                              dir="ltr"
+                              sx={{ display: 'block', mt: 0.25, overflowWrap: 'anywhere', textAlign: 'left' }}
+                            >
+                              {slide.href}
+                            </Typography>
+                          </Box>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                            ثبت‌شده: {formatDate(slide.createdAt)}
+                          </Typography>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
+                </Stack>
+              </Box>
+
+              <TableContainer sx={{ display: { xs: 'none', md: 'block' }, overflowX: 'auto' }}>
+                <Table size="small" sx={{ minWidth: 620 }}>
               <TableHead>
                 <TableRow>
                   <TableCell>دسکتاپ</TableCell>
@@ -270,10 +336,10 @@ export default function SlideAdminView() {
 
                   return (
                     <TableRow key={slide.id}>
-                      <TableCell>{renderPreview(desktopPreview)}</TableCell>
-                      <TableCell>{renderPreview(mobilePreview)}</TableCell>
+                      <TableCell>{renderPreview(desktopPreview, 'desktop')}</TableCell>
+                      <TableCell>{renderPreview(mobilePreview, 'mobile')}</TableCell>
                       <TableCell>
-                        <Box component="a" href={slide.href} target="_blank" rel="noreferrer">
+                        <Box component="a" href={slide.href} target="_blank" rel="noreferrer" sx={{ overflowWrap: 'anywhere' }}>
                           {slide.href}
                         </Box>
                       </TableCell>
@@ -292,7 +358,9 @@ export default function SlideAdminView() {
                   );
                 })}
               </TableBody>
-            </Table>
+                </Table>
+              </TableContainer>
+            </>
           )}
         </CardContent>
       </Card>

@@ -39,7 +39,6 @@ function prepareTapinRegistration(
     provinceCode: input.provinceCode,
     cityCode: input.cityCode,
     boxId: input.boxId,
-    packetType: input.packetType,
     packageWeight: input.packageWeight,
     orderType: input.orderType,
     registerType: input.registerType,
@@ -57,11 +56,8 @@ function prepareTapinRegistration(
   payload.has_insurance = resolveTapinInsurance(payType, input.hasInsurance);
   if (input.employeeCode !== undefined) payload.employee_code = input.employeeCode;
   payload.pre_paid_price = resolveTapinPrePaidPrice(payType, input.prePaidPrice ?? 0);
-  if (input.packagingPrice !== undefined) payload.packaging_price = input.packagingPrice;
   if (input.presenterCode !== undefined) payload.presenter_code = input.presenterCode;
   if (input.kioskId !== undefined) payload.kiosk_id = input.kioskId;
-  if (input.duration !== undefined) payload.duration = input.duration;
-  if (input.parcelTurning !== undefined) payload.parcel_turning = input.parcelTurning;
 
   const parsed = tapinRegisterSchema.parse(payload);
   return { payload: parsed };
@@ -81,7 +77,7 @@ function buildPersistedShipment(
 ) {
   const now = new Date();
   return {
-    id: registered.id,
+    id: registered.id || String(registered.order_id),
     orderId: registered.order_id,
     barcode: registered.barcode,
     status: registered.status,
@@ -92,7 +88,6 @@ function buildPersistedShipment(
     provinceCode: prepared.payload.province_code,
     cityCode: prepared.payload.city_code,
     boxId: prepared.payload.box_id,
-    packetType: prepared.payload.packet_type,
     packageWeight: prepared.payload.package_weight,
     orderType: prepared.payload.order_type,
     contentType: prepared.payload.content_type,
@@ -101,11 +96,8 @@ function buildPersistedShipment(
     payType: prepared.payload.pay_type,
     employeeCode: prepared.payload.employee_code,
     prePaidPrice: prepared.payload.pre_paid_price,
-    packagingPrice: prepared.payload.packaging_price,
     presenterCode: prepared.payload.presenter_code,
     kioskId: prepared.payload.kiosk_id,
-    duration: prepared.payload.duration,
-    parcelTurning: prepared.payload.parcel_turning,
     itemWeights: input.itemWeights?.map((item) => ({
       variantId: new Types.ObjectId(item.variantId),
       weightGrams: item.weightGrams,
@@ -253,7 +245,7 @@ async function reconcilePreviousAttempt(
   logAuditLater({
     action: 'create',
     entity: 'tapinShipment',
-    entityId: parsedRemote.data.id,
+      entityId: parsedRemote.data.id || String(parsedRemote.data.order_id),
     entityLabel: invoice.number,
     summary: 'بازیابی مرسوله ثبت‌شده در تاپین',
     actor: actorFromUser(user),
@@ -353,7 +345,7 @@ export async function POST(request: NextRequest) {
     logAuditLater({
       action: 'create',
       entity: 'tapinShipment',
-      entityId: parsedRegistered.data.id,
+      entityId: parsedRegistered.data.id || String(parsedRegistered.data.order_id),
       entityLabel: invoice.number,
       summary: 'ثبت مرسوله در تاپین',
       actor: actorFromUser(user),

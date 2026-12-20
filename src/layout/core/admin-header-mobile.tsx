@@ -47,6 +47,8 @@ export default function AdminHeaderMobile() {
                 <IconButton
                     id="menu-admin-button-xs"
                     aria-label="باز کردن منوی مدیریت"
+                    aria-controls="admin-navigation-drawer"
+                    aria-expanded="false"
                     sx={{
                         width: 44,
                         height: 44,

@@ -159,9 +159,8 @@ export async function PUT(request: NextRequest, context: Context) {
       provinceCode: config.provinceCode,
       cityCode: config.cityCode,
       boxId: config.boxId,
-      packetType: config.packetType ?? 2,
       packageWeight: config.packageWeight ?? 0,
-      orderType: config.orderType as 0 | 1 | 3 | 5,
+      orderType: config.orderType as 0 | 1 | 3,
       registerType: 0,
       contentType: (config.contentType ?? 1) as 1 | 2 | 3 | 4,
       hasInsurance: config.hasInsurance ?? true,
@@ -178,12 +177,7 @@ export async function PUT(request: NextRequest, context: Context) {
     editPayload.has_insurance = resolveTapinInsurance(payType, Boolean(config.hasInsurance));
     editPayload.employee_code = config.employeeCode ?? -1;
     editPayload.pre_paid_price = resolveTapinPrePaidPrice(payType, config.prePaidPrice ?? 0);
-    editPayload.packaging_price = config.packagingPrice ?? 0;
     if (config.kioskId) editPayload.kiosk_id = config.kioskId;
-    if (config.duration) editPayload.duration = config.duration;
-    if (config.parcelTurning !== null && config.parcelTurning !== undefined) {
-      editPayload.parcel_turning = config.parcelTurning;
-    }
     const changed = await editTapinOrder(config.orderId, editPayload, config.shopId ?? undefined);
     await InvoiceModel.updateOne(
       { _id: invoice._id },

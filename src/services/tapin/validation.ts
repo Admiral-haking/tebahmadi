@@ -41,80 +41,26 @@ export const tapinShipmentSchema = z.object({
     .trim()
     .regex(/^\d{10}$/, 'کد پستی باید ۱۰ رقم باشد.'),
   pay_type: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
-  order_type: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(5)]),
+  order_type: z.union([z.literal(0), z.literal(1), z.literal(3)]),
   box_id: z.coerce.number().int().positive(),
-  packet_type: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-  pre_paid_price: z.coerce.number().int().nonnegative().default(0),
-  packaging_price: z.coerce.number().int().nonnegative().default(0),
   package_weight: z.coerce.number().int().nonnegative(),
-  has_insurance: z.boolean().default(true),
-  content_type: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).default(1),
   kiosk_id: z.coerce.number().int().positive().optional(),
-  duration: z.coerce.number().int().positive().optional(),
-  parcel_turning: z.boolean().optional(),
   products: z.array(tapinProductSchema).min(1),
 });
 
 export const tapinRegisterSchema = tapinShipmentSchema.extend({
   register_type: z.union([z.literal(0), z.literal(1), z.literal(2)]).default(0),
   manual_id: z.string().trim().min(1).max(128),
+  pre_paid_price: z.coerce.number().int().nonnegative().optional(),
+  has_insurance: z.boolean().optional(),
+  content_type: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
   presenter_code: z.coerce.number().int().positive().optional(),
 });
 
-export const tapinInvoiceRequestSchema = z
-  .object({
-    invoiceId: z.string().trim().min(1),
-    shopId: z.string().uuid().optional(),
-    provinceCode: z.coerce.number().int().positive(),
-    cityCode: z.coerce.number().int().positive(),
-    boxId: z.coerce.number().int().positive(),
-    packetType: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
-    packageWeight: z.coerce.number().int().nonnegative().default(0),
-    orderType: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(5)]).default(1),
-    registerType: z.union([z.literal(0), z.literal(1), z.literal(2)]).default(0),
-    contentType: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).default(1),
-    hasInsurance: z.boolean().default(true),
-    payType: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(),
-    employeeCode: z.coerce.number().int().default(-1),
-    prePaidPrice: z.coerce.number().int().nonnegative().default(0),
-    packagingPrice: z.coerce.number().int().nonnegative().default(0),
-    presenterCode: z.coerce.number().int().positive().optional(),
-    kioskId: z.coerce.number().int().positive().optional(),
-    duration: z.coerce.number().int().positive().max(48).optional(),
-    parcelTurning: z.boolean().optional(),
-    itemWeights: z
-      .array(
-        z.object({
-          variantId: z.string().trim().min(1),
-          weightGrams: z.coerce.number().int().nonnegative(),
-        }),
-      )
-      .optional(),
-  })
-  .superRefine((value, context) => {
-    if (value.kioskId && value.duration !== 48) {
-      context.addIssue({
-        code: 'custom',
-        path: ['duration'],
-        message: 'مدت نگهداری لاکر باید ۴۸ ساعت باشد.',
-      });
-    }
-    if (!value.kioskId && value.duration !== undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['duration'],
-        message: 'مدت نگهداری فقط برای لاکر قابل ارسال است.',
-      });
-    }
-  });
-
 /**
  * Request contract used by the admin's explicit quote/register form.
- *
- * Keep packaging fields required here. The legacy request schema above keeps
- * backwards-compatible defaults for older internal callers, but an admin
- * action must never silently turn a missing packaging choice into a Tapin
- * decision.
+ * Fields here match the documented Tapin v2 contract; package type and
+ * packaging cost are not Tapin v2 fields and must not be sent.
  */
 export const tapinManualInvoiceRequestSchema = z
   .object({
@@ -123,20 +69,16 @@ export const tapinManualInvoiceRequestSchema = z
     provinceCode: z.coerce.number().int().positive(),
     cityCode: z.coerce.number().int().positive(),
     boxId: z.coerce.number().int().positive(),
-    packetType: z.union([z.literal(1), z.literal(2), z.literal(3)]),
     packageWeight: z.coerce.number().int().nonnegative(),
-    orderType: z.union([z.literal(0), z.literal(1), z.literal(3), z.literal(5)]),
+    orderType: z.union([z.literal(0), z.literal(1), z.literal(3)]),
     registerType: z.union([z.literal(0), z.literal(1), z.literal(2)]),
     contentType: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
     hasInsurance: z.boolean(),
     payType: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(),
     employeeCode: z.coerce.number().int().optional(),
     prePaidPrice: z.coerce.number().int().nonnegative().optional(),
-    packagingPrice: z.coerce.number().int().nonnegative().optional(),
     presenterCode: z.coerce.number().int().positive().optional(),
     kioskId: z.coerce.number().int().positive().optional(),
-    duration: z.coerce.number().int().positive().max(48).optional(),
-    parcelTurning: z.boolean().optional(),
     itemWeights: z
       .array(
         z.object({
@@ -145,26 +87,10 @@ export const tapinManualInvoiceRequestSchema = z
         }),
       )
       .optional(),
-  })
-  .superRefine((value, context) => {
-    if (value.kioskId && value.duration !== 48) {
-      context.addIssue({
-        code: 'custom',
-        path: ['duration'],
-        message: 'مدت نگهداری لاکر باید ۴۸ ساعت باشد.',
-      });
-    }
-    if (!value.kioskId && value.duration !== undefined) {
-      context.addIssue({
-        code: 'custom',
-        path: ['duration'],
-        message: 'مدت نگهداری فقط برای لاکر قابل ارسال است.',
-      });
-    }
   });
 
 export const tapinRegisteredOrderSchema = z.object({
-  id: z.string().trim().min(1),
+  id: z.string().trim().min(1).optional(),
   order_id: z.coerce.number().int().positive(),
   barcode: z.string().trim().min(1, 'بارکد واقعی تاپین در پاسخ وجود ندارد.'),
   status: z.coerce.number().int(),
