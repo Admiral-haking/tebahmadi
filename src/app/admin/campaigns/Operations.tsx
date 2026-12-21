@@ -323,12 +323,18 @@ export default function Operations({
                             order: r.order,
                             version: report.rows.find((p) => p._id === r.pool)
                               ?.version,
+                            parts:f.has("split")?[...(report.items?.[r.order]??[]).map((_,line)=>({line,amount:Number(f.get("part"+line))})),{line:"shipping",amount:Number(f.get("freightRefund"))}].filter(p=>p.amount>0):undefined,
                             reference: f.get("ref"),
                             returnAll: f.has("returnAll"),
                             amount: Number(f.get("amount")),
                           });
                       }}
                     >
+                      <label>
+                        <input type="checkbox" name="split"/> ثبت تفکیک مبلغ رسید
+                      </label>
+                      {report.items?.[r.order]?.map((line,i)=><label key={i}>{line.title} · {line.sku} · تومان<input type="number" min="0" name={"part"+i}/></label>)}
+                      <label>بازپرداخت ارسال به تومان<input name="freightRefund" type="number" min="0"/></label>
                       <label>
                         شناسه یکتای رسید
                         <input name="ref" required pattern="[a-zA-Z0-9_\-]+" />

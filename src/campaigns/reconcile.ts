@@ -1,3 +1,4 @@
+import {allocateRefund,type RefundPart} from "./refundAllocation";
 import { ObjectId, type MongoClient } from "mongodb";
 import { settle, type Entry } from "./ledger";
 
@@ -128,6 +129,7 @@ export async function recordRefund(
   amount: number,
   actor: string,
   returnAll = false,
+  parts?: RefundPart[],
 ) {
   if (
     !ObjectId.isValid(order) ||
@@ -145,6 +147,7 @@ export async function recordRefund(
     restored: number;
     actor: string;
     returnAll?: boolean;
+    parts?: RefundPart[];
     created: Date;
   }>("campaign_adjustments");
   return client.withSession((s) =>
@@ -155,6 +158,7 @@ export async function recordRefund(
         if (prior) {
           if (
             Boolean(prior.returnAll) !== returnAll ||
+            JSON.stringify(prior.parts)!==JSON.stringify(parts) ||
             prior.amount !== amount ||
             prior.order !== order ||
             prior.pool !== pool
@@ -162,7 +166,7 @@ export async function recordRefund(
             throw Error("REFERENCE_CONFLICT");
           return prior;
         }
-        const entries = db.collection<Entry>("campaign_ledger");
+        const entries = db.collection<Entry & {allocated?:Record<string,number>}>("campaign_ledger");
         const row = await entries.findOne(
           { pool, order, status: "redeemed" },
           options,
@@ -186,6 +190,7 @@ export async function recordRefund(
           !row.receipt
         )
           throw Error("REVIEW");
+        const allocated=parts?allocateRefund(parts,amount,invoice.lines,invoice.shippingTotal,row.allocated):undefined;
         const paid = row.quote.payable;
         const refunded = (row.refunded ?? 0) + amount;
         if (refunded > paid || !Number.isSafeInteger(refunded))
@@ -222,7 +227,7 @@ export async function recordRefund(
         await entries.updateOne(
           { _id: row._id },
           {
-            $set: { refunded, restored: total },
+            $set: { refunded, restored: total, ...(allocated && {allocated}) },
             $unset: { cancellationPending: "" },
           },
           options,
@@ -235,6 +240,7 @@ export async function recordRefund(
           restored,
           actor,
           returnAll,
+          ...(parts && {parts}),
           created: new Date(),
         };
         await adjustments.insertOne(adjustment, options);

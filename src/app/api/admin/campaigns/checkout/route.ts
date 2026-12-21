@@ -24,6 +24,7 @@ const input = z.discriminatedUnion("operation", [
     reference: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
     amount: z.int().positive(),
     returnAll: z.boolean().optional(),
+    parts:z.array(z.strictObject({line:z.union([z.int().nonnegative(),z.literal("shipping")]),amount:z.int().positive()})).min(1).max(500).optional(),
   }),
   z.strictObject({
     operation: z.literal("enable"),
@@ -140,6 +141,7 @@ async function handle(req: NextRequest, write: boolean) {
           command.amount,
           actor,
           command.returnAll,
+          command.parts,
         ),
       });
     if (command.operation === "retry")
@@ -255,6 +257,7 @@ async function handle(req: NextRequest, write: boolean) {
     await pools.insertOne(row, { writeConcern: { w: "majority" } });
     return reply({ result: "enabled" });
   } catch (e) {
+    if(e instanceof Error && e.message==="INVALID_ALLOCATION")return reply({error:"جمع ردیف‌ها باید با رسید برابر باشد و از مانده هر ردیف بیشتر نشود."},400);
     if (e instanceof HttpError)
       return reply({ error: "دسترسی ندارید" }, e.status);
     if (e instanceof z.ZodError || e instanceof SyntaxError)
