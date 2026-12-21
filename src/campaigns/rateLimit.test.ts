@@ -17,3 +17,17 @@ it("allows only the configured request count in each UTC minute bucket",async()=
  expect(await allowCampaignRequest(db,"fortune","203.0.113.2",20,new Date(+now+60_000))).toBe(true);
  expect(await allowCampaignRequest(db,"fortune","203.0.113.3",20,now)).toBe(true);
 });
+
+import {MongoClient} from "mongodb";
+import {randomUUID} from "node:crypto";
+it.runIf(process.env.CAMPAIGN_TEST_REPLICA==="1")("enforces the shared limit under concurrent requests",async()=>{
+ const client=new MongoClient("mongodb://127.0.0.1:27862/rate_"+randomUUID()+"?replicaSet=campaignDev");
+ await client.connect();
+ try{
+  const db=client.db();
+  const now=new Date("2026-12-21T10:00:10Z");
+  const results=await Promise.all(Array.from({length:35},()=>allowCampaignRequest(db,"fortune","203.0.113.9",20,now)));
+  expect(results.filter(Boolean)).toHaveLength(20);
+  expect(await db.collection("campaign_rate_limits").countDocuments()).toBe(1);
+ }finally{await client.close()}
+},15000);
