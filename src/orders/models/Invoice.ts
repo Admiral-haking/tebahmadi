@@ -18,6 +18,7 @@ const lineSchema = new Schema(
       type: String,
       enum: ['unit', 'pair', 'kg', 'g', 'lb', 'oz', 'l', 'ml'],
     },
+    receivedQty: { type: Number, min: 0 },
     qty: { type: Number, min: 0 },
     requestedQty: { type: Number, min: 0 },
     requestedUnit: { type: String, trim: true },

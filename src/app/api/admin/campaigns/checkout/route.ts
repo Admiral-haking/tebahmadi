@@ -1,3 +1,4 @@
+import {ObjectId} from "mongodb";
 import {dailyReport,reportPeriod} from "@/campaigns/report";
 import { giftRules, giftInventory } from "@/campaigns/gifts";
 import { NextRequest } from "next/server";
@@ -11,6 +12,10 @@ import { checkScope, type Pool } from "@/campaigns/checkout";
 import { reconcileOrder, recordRefund } from "@/campaigns/reconcile";
 const key = z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/);
 const input = z.discriminatedUnion("operation", [
+  z.strictObject({
+    operation:z.literal("receive"),slug:key,version:z.int().positive(),
+    order:z.string().regex(/^[a-f0-9]{24}$/),index:z.int().nonnegative(),target:z.int().positive()
+  }),
   z.strictObject({
     operation: z.literal("refund"),
     slug: key,
@@ -97,7 +102,12 @@ async function handle(req: NextRequest, write: boolean) {
         .sort({ created: -1 })
         .limit(50)
         .toArray();
+      const invoices=await db.collection("invoices").find({
+        _id:{$in:recent.filter(r=>r.status==="redeemed" && ObjectId.isValid(r.order)).map(r=>new ObjectId(r.order))},
+        status:"paid","campaignSnapshot.pool":{$in:rows.map(r=>r._id)}
+      },{projection:{"lines.title":1,"lines.sku":1,"lines.qty":1,"lines.receivedQty":1,"lines.giftRule":1,"lines.priceModel":1}}).toArray();
       return reply({
+        items:Object.fromEntries(invoices.map(i=>[String(i._id),i.lines])),
         enabled: process.env.CAMPAIGN_CHECKOUT === "1",
         transactions: supportsMongoTransactions(),
         rows,
@@ -113,6 +123,11 @@ async function handle(req: NextRequest, write: boolean) {
     const { slug, version } = command;
     const _id = slug + "_" + version;
     const actor = String(user._id);
+    if(command.operation==="receive"){
+      await requirePermission(req,"orders:write");
+      const {receiveLine}=await import("@/campaigns/returns");
+      return reply({result:await receiveLine(mongo.connection.getClient(),_id,command.order,command.index,command.target,actor)});
+    }
     if (command.operation === "refund")
       await requirePermission(req, "orders:write");
     if (command.operation === "refund")

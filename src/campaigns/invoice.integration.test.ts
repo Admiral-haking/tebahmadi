@@ -413,6 +413,12 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
           true,
         ),
       ).rejects.toThrow("REVIEW");
+      const {receiveLine}=await import("./returns");
+      const giftIndex=purchased.lines.findIndex(line=>line.giftRule);
+      const receive=()=>receiveLine(client,giftPool._id,returned,giftIndex,1,"admin");
+      await Promise.all([receive(),receive()]);
+      expect(await db.collection("campaign_returns").countDocuments({order:returned})).toBe(1);
+      await expect(receiveLine(client,giftPool._id,returned,giftIndex,99,"admin")).rejects.toThrow("INVALID_RETURN");
       const receipt = randomUUID();
       for (let i = 0; i < 2; i++)
         await recordRefund(

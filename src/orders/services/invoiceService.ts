@@ -561,6 +561,7 @@ export async function adjustInventoryForInvoice(
   invoice: InvoiceDocument,
   mode: 'deduct' | 'restore',
   session?: ClientSession,
+  deferredStock?: SyncStockProps,
 ) {
   const lines = invoice.lines ?? [];
   if (lines.length === 0) {
@@ -602,7 +603,12 @@ export async function adjustInventoryForInvoice(
         throw new InventoryAdjustmentError('variant_not_found', `Variant ${variantId} not found for product ${productId}`);
       }
 
-      const delta = computeInventoryDelta(line, variant);
+      let delta = computeInventoryDelta(line, variant);
+      if (mode === "restore" && line.receivedQty) {
+        if (line.priceModel !== "fixed" || line.receivedQty > delta) throw Error("INVALID_RETURN");
+        delta -= line.receivedQty;
+        if (!delta) continue;
+      }
       if (delta <= 0) {
         throw new InventoryAdjustmentError('invalid_inventory_configuration', 'Computed inventory delta is not positive');
       }
@@ -623,7 +629,7 @@ export async function adjustInventoryForInvoice(
       modifiedProducts.add(productId);
       product.markModified('variants');
     } catch (error) {
-      if (!invoice.campaignSnapshot?.gifts?.length && mode === 'restore' && error instanceof InventoryAdjustmentError) {
+      if (!deferredStock && !invoice.campaignSnapshot?.gifts?.length && mode === 'restore' && error instanceof InventoryAdjustmentError) {
         console.warn(
           `Skipping inventory restore for invoice ${invoice.number ?? invoice._id.toString()} line ${variantId}`,
           error.reason,
@@ -644,6 +650,7 @@ export async function adjustInventoryForInvoice(
 
   await Promise.all(saveOperations);
 
+  if (deferredStock) { deferredStock.push(...stockSyncPayload); return; }
   syncServiceStock(stockSyncPayload).catch((error) => {
     console.error('Failed to sync invoice inventory with external services', error);
   });
