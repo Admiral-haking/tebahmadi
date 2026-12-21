@@ -125,6 +125,7 @@ function requiredPermFor(pathname: string, method: string): Perm | null {
 }
 
 function isPublic(pathname: string, method: string): boolean {
+  if (pathname === '/api/campaigns/yalda/fortune' && method === 'POST') return true;
   const upper = method.toUpperCase();
 
   if (pathname.startsWith('/api/auth/')) {

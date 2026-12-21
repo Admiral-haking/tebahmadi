@@ -40,7 +40,9 @@ export type ProductVariantMedia = {
     url?: string;
 };
 
+import {catalogPrices,reducedPrice} from "@/campaigns/catalog";
 export type ProductVariantDetail = {
+    campaignPrice?: number;
     id: string;
     sku: string;
     priceModel: "fixed" | "per_unit";
@@ -439,6 +441,7 @@ export async function loadProductDetail(slug: string): Promise<ProductDetailData
 
     const now = new Date();
 
+    const prices=await catalogPrices();
     const variants: ProductVariantDetail[] = activeVariants.map((variant) => {
         const variantId = toStringId((variant as { _id?: unknown })._id)!;
         const priceModel = variant.price?.model === "per_unit" ? "per_unit" : "fixed";
@@ -534,6 +537,7 @@ export async function loadProductDetail(slug: string): Promise<ProductDetailData
         return {
             id: variantId,
             sku: variant.sku,
+            campaignPrice: priceModel==="fixed" && inventoryQuantity>0 ? reducedPrice(finalPrice,prices.get(variant.sku)):undefined,
             priceModel,
             unitPrice,
             unitOfMeasure: normalizeUnit(variant.price?.unitOfMeasure ?? variant.inventory?.trackingUnit),

@@ -1,5 +1,6 @@
 "use server";
 
+import {catalogPrices,reducedPrice} from "@/campaigns/catalog";
 import ProductModel, { type ProductDocument } from "@/catalog/models/Product";
 import { effectiveUnitPrice } from "@/catalog/services/productService";
 import { subtreeIds } from "@/catalog/services/categoryService";
@@ -282,6 +283,7 @@ export async function formatFinalProduct(
       thumbId?: Types.ObjectId;
     }
   >,
+  prices:Map<string,number>=new Map(),
 ): Promise<ProductCardProps> {
   const variants = Array.isArray(product.activeVariants)
     ? product.activeVariants
@@ -291,6 +293,7 @@ export async function formatFinalProduct(
   let selectedBasePrice: number | undefined;
   let selectedDiscountPercent: number | undefined;
   let inventoryTotal = 0;
+    let campaignPrice: number | undefined;
 
   variants.forEach((variant) => {
     const basePrice = Number(variant?.price?.amount ?? Number.NaN);
@@ -302,7 +305,11 @@ export async function formatFinalProduct(
     if (Number.isNaN(basePrice)) {
       return;
     }
-    if (finalPrice < selectedFinalPrice) {
+    if(quantity>0 && variant.price.model==="fixed"){
+          const offer=reducedPrice(finalPrice, prices.get(variant.sku));
+          if(offer!==undefined)campaignPrice=Math.min(campaignPrice??offer,offer);
+      }
+      if (finalPrice < selectedFinalPrice) {
       selectedFinalPrice = finalPrice;
       selectedBasePrice = basePrice;
       if (variant.offer && finalPrice < basePrice) {
@@ -357,6 +364,7 @@ export async function formatFinalProduct(
     id: product._id.toString(),
     slug: product.slug,
     title: normalizePersianText(product.title).trim(),
+    campaignPrice,
     finalPrice: selectedFinalPrice,
     originalPrice:
       selectedBasePrice && selectedFinalPrice < selectedBasePrice
@@ -521,9 +529,10 @@ export async function loadStoreProducts(
     }
   }
 
+  const prices=await catalogPrices();
   const products: ProductCardProps[] = await Promise.all(
     aggregated.map(
-      async (product) => await formatFinalProduct(product, mediaMap),
+      async (product) => await formatFinalProduct(product, mediaMap, prices),
     ),
   );
 

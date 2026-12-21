@@ -1,0 +1,54 @@
+# Pre-integration audit
+Inspection of the working tree before checkout changes, 2026-12-21.
+
+| Capability | Initial status | Evidence |
+|---|---|---|
+| Persistence | Verified locally in prior suite | store.ts appends revision IDs and tracks live pointers |
+| Engine | Partial | evaluate.ts uses numeric inputs and 17 policies, no cross-campaign execution |
+| Admin | Partial | page.tsx stores drafts and simulates, publication blocks financial data |
+| Storefront | Partial | events render messages, Yalda runs under preview flag |
+| Pricing | Missing | computePricing only considers catalog, coupon and shipping |
+| Cart | Missing | priceCartAction has no promotion state, stale requests can win |
+| Checkout | Missing | executeInvoiceCreation does not call ledger |
+| Inventory | Partial | existing invoice stock deduction and separate pool units |
+| Payments | Missing | finalizeSuccessfulPayment updates transaction and invoice only |
+| Refund | Missing | invoice transitions restore merchandise and coupon only |
+| Reporting | Missing | revision history only |
+| Performance | Partial | public timing available, origin telemetry unavailable |
+| Security | Partial | permissions checked on admin mutations, no operational checkout controls |
+| Automation | Missing | no reconciliation runner |
+| Deployment | Blocked | production topology, provider test credentials and poetry rights unverified |
+
+## After integration, 2026-12-21
+
+Verified means observed locally under the conditions in [testing](testing.md). No production activation.
+
+| Capability | Status | Evidence and boundaries |
+|---|---|---|
+| Persistence | Verified locally | Invoice snapshot, pool, ledger and refund adjustments exercised on replica set. Index script ran twice. |
+| Domain engine | Partial | Shared evaluate.ts. checkout.ts accepts a deterministic subset and one priority winner. No cross-pool stacking. |
+| Admin | Partial | Operations, SKU picker, ordered workflow and relationships, revision history. No arbitrary graph, pan, reusable blocks or autosave. |
+| Storefront | Partial | Guest fortune, PNG, authenticated choice. Physical gift choice in cart and admin variant search. No dedicated Yalda reveal, persisted locks or campaign collections. |
+| Pricing | Partial | Fixed SKU reductions and freight in invoice pricing. Optional conditional amounts on home cards, listings, categories, search, product variants, related products and cart. Regular prices remain authoritative for public feeds, sorting and structured data. Favorites and drawer unverified. |
+| Cart | Partial | Server quote and selection in CartSummary. Requires login and applicable shipping. Drawer, identity merge and all mutation combinations unverified. |
+| Checkout | Verified locally for subset | Real invoice service rejects stale tokens, reuses attempt key and prevents concurrent cap overrun. History, print and admin rendering changed but unverified. |
+| Inventory | Partial | Paid stock deduction and cancellation verified. Physical gift and paid lines can share one variant. Tested exhaustion, rollback and full restoration. Live warehouse and external stock sync unverified. |
+| Payment | Implemented, provider unverified | Zibal verification and SnappPay cancellation use stubbed provider adapters with real invoice and transaction services. Torob settlement hook unverified. Late conflicting receipts require manual investigation. |
+| Refund | Partial | Duplicate, partial, excessive and full adjustment checks. SnappPay cancellation, confirmed full returns with gifts and existing coupon reversal path. Missing generic direct gateway refunds, partial line allocation and wallet restoration. |
+| Reporting | Partial | Recent ledger and CSV only. Missing visitor funnel, sales attribution, full exports and historical analytics. |
+| Performance | Partial | [Measurements](../performance/latency-report.md). Origin diagnosis blocked by missing telemetry. |
+| Security | Partial | Role checks observed, invalid financial configurations rejected. No independent audit. |
+| Automation | Partial | Request-time schedule, bounded reservation sweep, no scheduled reports or full discrepancy management. |
+| Deployment | Blocked | Production topology, provider sandbox and poetry clearance unverified. Keep financial flag off. |
+
+### Implementation map
+
+- src/campaigns/{catalog,catalog.test,gifts,checkout,ledger,reconcile,invoice.integration.test}.ts and scripts/campaign-indexes.mjs
+- src/app/api/admin/campaigns/checkout/route.ts and src/app/admin/campaigns/{Operations,VariantPicker,Workflow,page}.tsx
+- src/app/(public)/cart/actions.ts, src/components/cart/{CartSummary,CartProvider}.tsx, src/orders/{services/invoiceService,models/Invoice}.ts
+- src/payments/paymentService.ts, src/views/admin/orders/detail.tsx and src/views/orders/index.tsx
+- src/observability/store-timing.ts, src/lib/{cache,mongoose}.ts and src/seo/services/metadataGenerator.ts
+- src/app/(public)/yalda and public/images/yalda-table.svg
+
+- src/views/{home/components/loaders,store/components/product-loader,product/data}.ts, product detail and related components, src/components/product/card.tsx
+- src/orders/services/cartAvailabilityService.ts, src/components/cart/{CartLineItem.tsx,cart-availability.ts}, src/payments/snappPayCalc.ts

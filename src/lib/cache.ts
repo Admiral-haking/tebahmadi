@@ -1,3 +1,5 @@
+import {timed} from "@/observability/store-timing";
+import { cache } from 'react';
 import { unstable_cache, revalidateTag, revalidatePath } from 'next/cache';
 import type { Document } from 'mongoose';
 import { connectMongoose, isMongoConfigured } from '@/lib/mongoose';
@@ -62,12 +64,12 @@ function createCachedFunction<Args extends unknown[], Result>(
     }
     const keyParts = [...keyFactory(...args)];
     const tags = tagFactory ? [...tagFactory(...args)] : undefined;
-    const cached = unstable_cache(() => fn(...args), keyParts, tags ? { tags } : undefined);
+    const cached = unstable_cache(() => timed("cache.loader",()=>fn(...args)), keyParts, tags ? { tags } : undefined);
     if (!fallback) {
-      return cached();
+      return timed("cache.read",cached);
     }
     try {
-      return await cached();
+      return await timed("cache.read",cached);
     } catch (error) {
       console.warn(`Cache loader [${keyParts.join(':')}] failed; returning fallback`, error);
       return fallback(...args);
@@ -85,9 +87,9 @@ const loadSiteInfoCached = createCachedFunction(
   () => DEFAULT_SITE_INFO as unknown as Lean<SiteInfoDocument>,
 );
 
-export async function loadSiteInfo(): Promise<Lean<SiteInfoDocument> | null> {
+export const loadSiteInfo = cache(async function (): Promise<Lean<SiteInfoDocument> | null> {
   return loadSiteInfoCached();
-}
+});
 
 const loadSiteConfigCached = createCachedFunction(
   async () => {
@@ -99,9 +101,9 @@ const loadSiteConfigCached = createCachedFunction(
   () => null,
 );
 
-export async function loadSiteConfig(): Promise<Lean<SiteConfigDocument> | null> {
+export const loadSiteConfig = cache(async function (): Promise<Lean<SiteConfigDocument> | null> {
   return loadSiteConfigCached();
-}
+});
 
 const loadCategoryTreeCached = createCachedFunction(
   async () => {

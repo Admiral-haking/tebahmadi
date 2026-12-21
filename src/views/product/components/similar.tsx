@@ -1,3 +1,4 @@
+import {catalogPrices,reducedPrice} from "@/campaigns/catalog";
 import ProductCard, { type ProductCardProps } from "@/components/product";
 import ProductModel, { type ProductDocument, type VariantSchema } from "@/catalog/models/Product";
 import { effectiveUnitPrice } from "@/catalog/services/productService";
@@ -42,7 +43,7 @@ function toPlainAttrs(value: SimilarProductDoc["attrs"]): Record<string, unknown
 function formatSimilarProduct(
     product: SimilarProductDoc,
     mediaMap: Map<string, MediaProjection>,
-    now: Date,
+    now: Date, prices:Map<string,number>,
 ): ProductCardProps | null {
     const variants = Array.isArray(product.variants)
         ? product.variants.filter((variant) => variant?.active)
@@ -55,6 +56,7 @@ function formatSimilarProduct(
     let selectedBasePrice: number | undefined;
     let selectedDiscountPercent: number | undefined;
     let inventoryTotal = 0;
+    let campaignPrice: number | undefined;
 
     variants.forEach((variant) => {
         const basePrice = Number(variant?.price?.amount ?? Number.NaN);
@@ -66,7 +68,11 @@ function formatSimilarProduct(
         if (Number.isNaN(basePrice)) {
             return;
         }
-        if (finalPrice < selectedFinalPrice) {
+        if(quantity>0 && variant.price.model==="fixed"){
+          const offer=reducedPrice(finalPrice, prices.get(variant.sku));
+          if(offer!==undefined)campaignPrice=Math.min(campaignPrice??offer,offer);
+      }
+      if (finalPrice < selectedFinalPrice) {
             selectedFinalPrice = finalPrice;
             selectedBasePrice = basePrice;
             if (variant.offer && finalPrice < basePrice) {
@@ -120,7 +126,8 @@ function formatSimilarProduct(
         id: product._id.toString(),
         slug: product.slug,
         title: product.title,
-        finalPrice: selectedFinalPrice,
+        campaignPrice,
+    finalPrice: selectedFinalPrice,
         originalPrice:
             selectedBasePrice && selectedFinalPrice < selectedBasePrice ? selectedBasePrice : undefined,
         discountPercent: selectedDiscountPercent,
@@ -212,12 +219,13 @@ async function loadSimilarProducts(product: ProductDetailData): Promise<ProductC
     }
 
     const now = new Date();
+    const prices=await catalogPrices();
     const products: ProductCardProps[] = [];
     rawProducts.forEach((doc) => {
         if (products.length >= SIMILAR_LIMIT) {
             return;
         }
-        const card = formatSimilarProduct(doc, mediaMap, now);
+        const card = formatSimilarProduct(doc, mediaMap, now, prices);
         if (card) {
             products.push(card);
         }

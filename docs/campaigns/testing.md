@@ -1,0 +1,24 @@
+# Verification
+Run npm run lint, node_modules/.bin/tsc --noEmit, npm run build and npm test. The complete local run used MONGO_URI=mongodb://127.0.0.1:27861/campaign_test and CAMPAIGN_TEST_REPLICA=1 with a separate single-member campaignDev replica set at 127.0.0.1:27862. Use isolated disposable instances only. Without those switches the database suites skip. The expanded run passed 217 tests in 80 files.
+
+Ten concurrent draft inserts produced one winner. Six duplicate reservations returned one draw. Six distinct accounts competing for one unit produced one winner. Repeated settlement and release changed balances once. These tests exercise a dedicated pool, not gateway callbacks. Rule tests cover configuration changes, nested predicates, exclusions, locks, replacement, shared stock, pricing and time boundaries.
+
+The original three failures were reproduced on archived 5b2c7aa1b. Carousel tests now check the rendered Persian labels. Footer checks follow the extracted eNAMAD component and still verify that the footer includes it.
+
+Browser verification used local Chrome and isolated Mongo. The admin API returned 401 to a guest, 403 to a customer and 200 to an administrator. The editor was checked at 390 and 1440 px. Paused event HTML omitted the message and contained a Next not-found boundary. Prior guest reading tests covered eight widths, reduced motion and a downloaded PNG. Native mobile sharing, assistive technology, live checkout, production database and external providers remain unverified.
+
+The final browser run verified that saved Persian copy rendered for the editor and was hidden from guests. Two test units at 37 Toman plus 12 shipping yielded 86. Publishing that financial draft was rejected. The synthetic amounts are test inputs only.
+
+## Operational integration run
+
+Next 15.5.7 production build (164 generated pages), ESLint, standalone TypeScript and full Vitest suite passed. The invoice fixture exercises actual MongoDB writes, stale rollback, duplicate attempt, manual paid evidence, repeat settlement, cancellation, over-refund guard, partial and full restoration. Two distinct attempts raced for one remaining use. Exactly one succeeded and cancellation restored eligibility. Stopping the version rejected the outstanding quote. The final test-only expansion was followed by the full suite, standalone TypeScript and targeted lint.
+
+Chrome on the local production build verified the three admin access results, isolated activation, stored cart and customer choice (86 to 81 Toman, synthetic data). No hydration error was reported on rerun. The Yalda section fit widths 320, 360, 390, 430, 768, 1024, 1440 and 1920 with reduced motion. A reading returned 200 and a PNG downloaded. Captures include [studio](studio-1440.png), [workflow](workflow.png), [pricing](pricing.png), [operations](operations.png), [mobile choice](cart-choice.png), [cart](cart-checkout.png), [mobile Yalda](yalda-390.png), [desktop Yalda](yalda-1440.png) and [reading](reading-390.png). No gateway, order-detail, complete reporting or physical-gift screenshot is claimed. Browser probes used temporary local scripts outside the repository.
+
+## Catalog, physical gift and payment pass
+
+219 tests passed in 81 files with both MongoDB switches enabled. The invoice integration scenario uses a local replica set with the actual invoice, status, inventory and payment services. Only the provider boundary and external notifications/sync are simulated. The scenario includes a valid Zibal response, duplicate callback, incorrect Rial amount, late verification after cancellation, shared gift and purchased SKU, insufficient stock, complete return with repeated receipt, and two concurrent SnappPay cancellations. Only one cancellation succeeded. A separate pair of tests checks visibility, priority, expiration and non-increasing prices. No provider sandbox or production access was used.
+
+Local Chrome captures show [conditional product pricing](product-conditional.png), [physical gift choice](physical-gift.png) and [full cart](gift-checkout.png). Values and products are isolated fixtures. These checks do not prove separate external fulfillment, real transfer of funds or correctness across all provider integrations.
+
+Final run after the cancellation concurrency guard passed npm run build, npm run lint, standalone tsc --noEmit, git diff --check and all 219 tests. A repeat Chrome run checked the checkout and product captures above and the [search result card](search-conditional.png). After disabling the isolated pool directly in the test database, a new search navigation no longer displayed the conditional price. No live pool was accessed.

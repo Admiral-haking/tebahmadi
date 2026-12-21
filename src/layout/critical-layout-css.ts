@@ -136,13 +136,16 @@ export const criticalLayoutCss = `
   }
 
   .teb-announcement {
+    position: relative;
+    isolation: isolate;
     display: flex;
     align-items: center;
     width: 100%;
-    min-height: 38px;
+    min-height: 58px;
     overflow: hidden;
-    background: #171b12;
+    background: #193d2e;
     color: #fff;
+    border-bottom: 1px solid #c5a059;
   }
   .teb-announcement__container { width: 100%; min-width: 0; margin: 0 auto; padding: 0 12px; }
   .teb-announcement__inner {
@@ -151,17 +154,53 @@ export const criticalLayoutCss = `
     justify-content: space-between;
     width: 100%;
     min-width: 0;
-    gap: 8px;
-    min-height: 36px;
+    gap: 12px;
+    min-height: 56px;
     padding: 4px 0;
   }
   .teb-announcement__content {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     flex: 1 1 auto;
     min-width: 0;
-    gap: 8px;
+    gap: 12px;
+    direction: rtl;
+  }
+  .teb-announcement__ornament {
+    display: inline-flex;
+    align-items: flex-start;
+    justify-content: center;
+    flex: 0 0 38px;
+    width: 38px;
+    height: 48px;
+    transform-origin: 50% 8px;
+    animation: teb-yalda-sway 5.5s ease-in-out infinite;
+    filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .22));
+  }
+  .teb-announcement__ornament svg {
+    display: block;
+    width: 36px;
+    height: 46px;
+    overflow: visible;
+  }
+  .teb-announcement__copy {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    min-width: 0;
+    gap: 1px;
+    direction: rtl;
+    text-align: right;
+  }
+  .teb-announcement__eyebrow {
+    display: block;
+    color: #efd28f;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.35;
   }
   .teb-announcement__text {
     flex: 1 1 auto;
@@ -169,33 +208,67 @@ export const criticalLayoutCss = `
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    text-align: center;
-    font-size: 11px;
+    text-align: right;
+    font-size: 12px;
     line-height: 1.6;
   }
   .teb-announcement__link {
     display: none;
     flex: 0 0 auto;
-    padding: 3px 10px;
-    border: 1px solid rgba(255, 255, 255, .35);
-    border-radius: 999px;
-    color: #fff;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 4px 12px;
+    border: 1px solid #c5a059;
+    border-radius: 8px;
+    background: #c5a059;
+    color: #193d2e;
     font-size: 11px;
     font-weight: 700;
     white-space: nowrap;
+    text-decoration: none;
+    transition: background-color .16s ease, transform .16s ease;
+  }
+  .teb-announcement__link:hover {
+    background: #dec27d;
+    transform: translateY(-1px);
+  }
+  .teb-announcement__link:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
   }
   .teb-announcement__close {
     display: grid;
     place-items: center;
-    flex: 0 0 28px;
-    width: 28px;
-    height: 28px;
-    min-width: 28px;
+    flex: 0 0 32px;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
     padding: 0;
     border: 0;
     border-radius: 50%;
     background: transparent;
     color: rgba(255,255,255,.78);
+  }
+  .teb-announcement__close:focus-visible { outline: 2px solid #f5dda0; outline-offset: 1px; }
+  @keyframes teb-yalda-sway {
+    0%, 100% { transform: rotate(-2deg); }
+    50% { transform: rotate(2deg); }
+  }
+  @media (min-width: 380px) {
+    .teb-announcement__link { display: inline-flex; }
+  }
+  @media (max-width: 379px) {
+    .teb-announcement__inner { gap: 5px; }
+    .teb-announcement__content { gap: 7px; }
+    .teb-announcement__ornament { flex-basis: 33px; width: 33px; }
+    .teb-announcement__ornament svg { width: 32px; }
+    .teb-announcement__eyebrow { font-size: 9px; }
+    .teb-announcement__text { font-size: 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .teb-announcement__ornament { animation: none; }
+    .teb-announcement__link { transition: none; }
   }
 
   .teb-app-shell { min-height: 100vh; min-width: 0; overflow-x: hidden; }

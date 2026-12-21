@@ -1,0 +1,476 @@
+import { it, expect, vi } from "vitest";
+import mongoose, { Types } from "mongoose";
+import { randomUUID } from "node:crypto";
+import { blank, newRule } from "./templates";
+import { provisionIndexes, poolSchema } from "./ledger";
+import {
+  assertPayableReservation,
+  reconcileOrder,
+  recordRefund,
+} from "./reconcile";
+vi.mock("@/payments/snapppayAdapter", () => ({
+  getSnappPayClient: () => ({
+    cancelPayment: async () => ({
+      ok: true,
+      transactionId: "canceled",
+      raw: { result: "ok" },
+    }),
+  }),
+}));
+vi.mock("@/payments/zibalAdapter", () => ({
+  getZibalClient: () => ({
+    verifyPayment: async ({ trackId }: { trackId: string }) => ({
+      ok: true,
+      code: 100,
+      amountRial: trackId === "bad" ? 1 : 8500,
+      refId: trackId,
+      raw: { fixture: true },
+    }),
+  }),
+}));
+vi.mock("@/lib/sms", () => ({
+  sendOrderConfirmationSms: async () => {},
+  sendShipmentTrackingSms: async () => {},
+}));
+vi.mock("@/sync/service-stock", () => ({ syncServiceStock: async () => {} }));
+vi.mock("@/holoo/services/sync-invoice", () => ({
+  scheduleHolooInvoiceSync: () => {},
+  scheduleHolooReturnSync: () => {},
+}));
+vi.mock("@/holoo/services/auto-sync-sweep", () => ({}));
+it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
+  "quotes and saves actual invoices, rolls back stale quotes, settles and cancels once",
+  async () => {
+    vi.stubEnv("DISABLE_BACKGROUND_JOBS", "1");
+    vi.stubEnv("CAMPAIGN_CHECKOUT", "1");
+    const id = () => new Types.ObjectId();
+    const dbName = "invoice_" + id();
+    vi.stubEnv(
+      "MONGO_URI",
+      "mongodb://127.0.0.1:27862/" + dbName + "?replicaSet=campaignDev",
+    );
+    try {
+      const { connectMongoose } = await import("@/lib/mongoose");
+      await connectMongoose();
+      const { previewInvoice, createInvoice, updateInvoiceStatus } =
+        await import("@/orders/services/invoiceService");
+      const Product = (await import("@/catalog/models/Product")).default;
+      const { TransportModel } = await import("@/orders/models/Transport");
+      const db = mongoose.connection.db!;
+      await provisionIndexes(db);
+      const productId = id(),
+        variantId = id(),
+        carrier = id(),
+        user = id();
+      await Product.collection.insertOne({
+        _id: productId,
+        slug: "test",
+        title: "آزمون",
+        productTypeId: id(),
+        typeVersion: 1,
+        status: "active",
+        variants: [
+          {
+            _id: variantId,
+            sku: "TEST",
+            price: { model: "fixed", amount: 1000 },
+            active: true,
+            inventory: { trackingUnit: "unit", quantity: 4 },
+          },
+        ],
+      });
+      await TransportModel.collection.insertOne({
+        _id: carrier,
+        name: "آزمون",
+        isActive: true,
+        pricingRows: [
+          {
+            basePrice: 100,
+            baseWeightLimit: 1000,
+            baseWeightUnit: "g",
+            overageStepPrice: 0,
+            overageStepWeight: 1,
+            overageStepUnit: "g",
+          },
+        ],
+      });
+      const pool = poolSchema.parse({
+        _id: "example_1",
+        version: 1,
+        enabled: true,
+        timeoutMs: 10000,
+        remaining: 1000,
+        held: 0,
+        consumed: 0,
+        stock: {},
+        checkout: {
+          refund: "proportional",
+          priority: 1,
+          coupons: "exclude",
+          limit: null,
+          actor: "test",
+          updated: new Date(),
+        },
+        data: {
+          ...blank,
+          slug: "example",
+          title: "نمونه",
+          headline: "تست",
+          start: "2001-01-01T00:00:00Z",
+          end: "2099-01-01T00:00:00Z",
+          freight: 50,
+          prices: [{ id: "p", sku: "TEST", price: 900, name: "آزمون" }],
+          groups: [
+            {
+              id: "g",
+              title: "انتخاب",
+              policy: "choice",
+              limit: 1,
+              lock: false,
+              rules: [
+                {
+                  ...newRule("discount"),
+                  title: "تخفیف",
+                  action: "fixed",
+                  amount: 100,
+                },
+              ],
+            },
+          ],
+        },
+      });
+      const pools = db.collection<typeof pool>("campaign_pools");
+      await pools.insertOne(pool);
+      const input = {
+        userId: String(user),
+        transportId: String(carrier),
+        lines: [
+          {
+            productId: String(productId),
+            variantId: String(variantId),
+            qty: 1,
+          },
+        ],
+        address: { fname: "آزمون", lname: "محلی", phone: "00000000000" },
+        campaignRequest: { selected: ["discount"] },
+        checkoutAttemptKey: randomUUID(),
+      };
+      const quote = await previewInvoice(input);
+      expect(quote.grandTotal).toBe(850);
+      await expect(createInvoice(input)).rejects.toThrow("CAMPAIGN_CHANGED");
+      expect(await db.collection("campaign_ledger").countDocuments()).toBe(0);
+      const confirmed = {
+        ...input,
+        campaignRequest: {
+          ...input.campaignRequest,
+          expected: quote.campaign!.summary.token,
+        },
+      };
+      const invoice = await createInvoice(confirmed);
+      expect(invoice.grandTotal).toBe(850);
+      expect(String((await createInvoice(confirmed))._id)).toBe(
+        String(invoice._id),
+      );
+      expect(await pools.findOne({ _id: pool._id })).toMatchObject({
+        held: 250,
+        remaining: 750,
+      });
+      const client = mongoose.connection.getClient();
+      const order = String(invoice._id);
+      expect(await reconcileOrder(client, pool._id, order)).toBe("review");
+      vi.stubEnv("ZIBAL_MERCHANT", "local-fixture");
+      const { verifyAndFinalize } = await import("@/payments/paymentService");
+      const payment = async (invoiceId: Types.ObjectId, authority: string) => {
+        const tx = await db.collection("payment_transactions").insertOne({
+          invoiceId,
+          authority,
+          gateway: "zibal",
+          callbackURL: "http://localhost",
+          status: "requested",
+          userId: user,
+          amount: 850,
+        });
+        return {
+          transactionId: String(tx.insertedId),
+          invoiceId: String(invoiceId),
+          authority,
+        };
+      };
+      await assertPayableReservation(
+        client,
+        pool._id,
+        order,
+        String(user),
+        850,
+        1,
+      );
+      await expect(
+        assertPayableReservation(client, pool._id, order, String(user), 851, 1),
+      ).rejects.toThrow("CAMPAIGN_CHANGED");
+      const callback = await payment(invoice._id, "ok");
+      expect((await verifyAndFinalize(callback)).ok).toBe(true);
+      expect((await verifyAndFinalize(callback)).ok).toBe(true);
+      expect(await pools.findOne({ _id: pool._id })).toMatchObject({
+        held: 0,
+        consumed: 250,
+      });
+      expect((await updateInvoiceStatus(order, "paid")).ok).toBe(true);
+      for (let i = 0; i < 2; i++)
+        expect(await reconcileOrder(client, pool._id, order)).toBe("redeemed");
+      const second = await createInvoice({
+        ...confirmed,
+        checkoutAttemptKey: randomUUID(),
+      });
+      expect(
+        (await verifyAndFinalize(await payment(second._id, "bad"))).ok,
+      ).toBe(false);
+      expect(
+        (await updateInvoiceStatus(String(second._id), "canceled")).ok,
+      ).toBe(true);
+      expect(await reconcileOrder(client, pool._id, String(second._id))).toBe(
+        "released",
+      );
+      expect(await pools.findOne({ _id: pool._id })).toMatchObject({
+        remaining: 750,
+        held: 0,
+        consumed: 250,
+      });
+      expect(
+        (await Product.findById(productId))?.variants[0].inventory.quantity,
+      ).toBe(3);
+      const ref = randomUUID();
+      for (let i = 0; i < 2; i++)
+        expect(
+          (await recordRefund(client, pool._id, order, ref, 425, "admin"))
+            .restored,
+        ).toBe(125);
+      await expect(
+        recordRefund(client, pool._id, order, randomUUID(), 426, "admin"),
+      ).rejects.toThrow("OVER_REFUND");
+      await recordRefund(client, pool._id, order, randomUUID(), 425, "admin");
+      expect(await pools.findOne({ _id: pool._id })).toMatchObject({
+        remaining: 1000,
+        held: 0,
+        consumed: 0,
+      });
+      // Two independently keyed checkouts race for the last permitted use.
+      // The earlier redeemed order counts even after its budget adjustment.
+      await pools.updateOne(
+        { _id: pool._id },
+        { $set: { "checkout.limit": 2 } },
+      );
+      const attempt = () =>
+        createInvoice({ ...confirmed, checkoutAttemptKey: randomUUID() });
+      const race = await Promise.allSettled([attempt(), attempt()]);
+      const wins = race.filter((r) => r.status === "fulfilled");
+      expect(wins).toHaveLength(1);
+      expect(
+        await db
+          .collection("campaign_ledger")
+          .countDocuments({ status: "reserved" }),
+      ).toBe(1);
+      expect(
+        (await Product.findById(productId))?.variants[0].inventory.quantity,
+      ).toBe(2);
+      expect((await previewInvoice(input)).campaign).toBeNull();
+      const lastOrder = String(wins[0].value._id);
+      await updateInvoiceStatus(lastOrder, "canceled");
+      expect(await reconcileOrder(client, pool._id, lastOrder)).toBe(
+        "released",
+      );
+      expect((await previewInvoice(input)).campaign?.summary.token).toBe(
+        confirmed.campaignRequest.expected,
+      );
+      await pools.updateOne({ _id: pool._id }, { $set: { enabled: false } });
+      await expect(attempt()).rejects.toThrow("CAMPAIGN_CHANGED");
+      expect(
+        (await Product.findById(productId))?.variants[0].inventory.quantity,
+      ).toBe(3);
+      expect(await pools.findOne({ _id: pool._id })).toMatchObject({
+        remaining: 1000,
+        held: 0,
+      });
+      const expired = await payment(new Types.ObjectId(lastOrder), "late");
+      await expect(verifyAndFinalize(expired)).rejects.toThrow(
+        "invoice_status_update_failed",
+      );
+      expect(
+        await db
+          .collection("payment_transactions")
+          .findOne({ _id: new Types.ObjectId(expired.transactionId) }),
+      ).toMatchObject({ status: "verified", meta: { campaignReview: true } });
+      expect(
+        await db.collection("campaign_ledger").findOne({ order: lastOrder }),
+      ).toMatchObject({ status: "released", paymentReview: true });
+      const giftPool = poolSchema.parse({
+        ...pool,
+        _id: "gift_2",
+        version: 2,
+        data: {
+          ...pool.data,
+          slug: "gift",
+          prices: [],
+          freight: null,
+          groups: [
+            {
+              ...pool.data.groups[0],
+              rules: [
+                {
+                  ...newRule("free"),
+                  action: "gift",
+                  sku: "TEST",
+                  title: "هدیه",
+                  cost: 50,
+                },
+              ],
+            },
+          ],
+        },
+      });
+      await pools.insertOne(giftPool);
+      const giftInput = {
+        ...input,
+        checkoutAttemptKey: randomUUID(),
+        campaignRequest: { selected: ["free"] },
+      };
+      const preview = await previewInvoice(giftInput);
+      expect(preview.grandTotal).toBe(1100);
+      expect(preview.lines[1]).toMatchObject({
+        giftRule: "free",
+        lineTotal: 0,
+        qty: 1,
+      });
+      const giftInvoice = await createInvoice({
+        ...giftInput,
+        campaignRequest: {
+          selected: ["free"],
+          expected: preview.campaign!.summary.token,
+        },
+      });
+      expect(giftInvoice.lines[1].giftRule).toBe("free");
+      expect(
+        (await Product.findById(productId))?.variants[0].inventory.quantity,
+      ).toBe(1);
+      expect((await previewInvoice(giftInput)).lines).toHaveLength(1);
+      await expect(
+        createInvoice({
+          ...giftInput,
+          checkoutAttemptKey: randomUUID(),
+          campaignRequest: {
+            selected: ["free"],
+            expected: preview.campaign!.summary.token,
+          },
+        }),
+      ).rejects.toThrow("CAMPAIGN_CHANGED");
+      expect(
+        (await updateInvoiceStatus(String(giftInvoice._id), "canceled")).ok,
+      ).toBe(true);
+      expect(
+        await reconcileOrder(client, giftPool._id, String(giftInvoice._id)),
+      ).toBe("released");
+      expect(
+        (await Product.findById(productId))?.variants[0].inventory.quantity,
+      ).toBe(3);
+      expect(await pools.findOne({ _id: giftPool._id })).toMatchObject({
+        held: 0,
+        remaining: 1000,
+      });
+      const purchased = await createInvoice({
+        ...giftInput,
+        checkoutAttemptKey: randomUUID(),
+        campaignRequest: {
+          selected: ["free"],
+          expected: preview.campaign!.summary.token,
+        },
+      });
+      const returned = String(purchased._id);
+      await db.collection("payment_transactions").insertOne({
+        invoiceId: purchased._id,
+        userId: user,
+        amount: 1100,
+        status: "paid",
+      });
+      expect((await updateInvoiceStatus(returned, "paid")).ok).toBe(true);
+      expect(await reconcileOrder(client, giftPool._id, returned)).toBe(
+        "redeemed",
+      );
+      await expect(
+        recordRefund(
+          client,
+          giftPool._id,
+          returned,
+          randomUUID(),
+          200,
+          "admin",
+          true,
+        ),
+      ).rejects.toThrow("REVIEW");
+      const receipt = randomUUID();
+      for (let i = 0; i < 2; i++)
+        await recordRefund(
+          client,
+          giftPool._id,
+          returned,
+          receipt,
+          1100,
+          "admin",
+          true,
+        );
+      expect(
+        (await Product.findById(productId))?.variants[0].inventory.quantity,
+      ).toBe(3);
+      expect(
+        await db.collection("invoices").findOne({ _id: purchased._id }),
+      ).toMatchObject({ status: "refunded", grandTotal: 1100 });
+      for (const field of [
+        "CLIENT_ID",
+        "CLIENT_SECRET",
+        "USERNAME",
+        "PASSWORD",
+      ])
+        vi.stubEnv("SNAPPPAY_" + field, "fixture");
+      const { cancelSnappPayPayment, buildSnappPayCartList } =
+        await import("@/payments/paymentService");
+      const snapp = await createInvoice({
+        ...giftInput,
+        checkoutAttemptKey: randomUUID(),
+        campaignRequest: {
+          selected: ["free"],
+          expected: preview.campaign!.summary.token,
+        },
+      });
+      expect(buildSnappPayCartList(snapp)[0].cartItems).toHaveLength(1);
+      const snappOrder = String(snapp._id);
+      await db.collection("payment_transactions").insertOne({
+        invoiceId: snapp._id,
+        userId: user,
+        gateway: "snapppay",
+        amount: 1100,
+        status: "paid",
+        authority: "fixture",
+        callbackURL: "http://localhost",
+      });
+      expect((await updateInvoiceStatus(snappOrder, "paid")).ok).toBe(true);
+      const cancellations = await Promise.all([
+        cancelSnappPayPayment(snappOrder),
+        cancelSnappPayPayment(snappOrder),
+      ]);
+      expect(cancellations.filter((c) => c.ok)).toHaveLength(1);
+      expect(await reconcileOrder(client, giftPool._id, snappOrder)).toBe(
+        "refunded",
+      );
+      expect(await pools.findOne({ _id: giftPool._id })).toMatchObject({
+        held: 0,
+        remaining: 1000,
+        consumed: 0,
+      });
+      expect(
+        (await Product.findById(productId))?.variants[0].inventory.quantity,
+      ).toBe(3);
+    } finally {
+      await mongoose.disconnect();
+      vi.unstubAllEnvs();
+    }
+  },
+  20000,
+);

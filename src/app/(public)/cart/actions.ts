@@ -63,6 +63,8 @@ const attributionSchema = z.object({
 });
 
 const cartStateSchema = z.object({
+  campaignSelected:z.array(z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/)).max(64).optional(),
+  campaignToken:z.string().regex(/^[a-f0-9]{64}$/).optional(),
   lines: z.array(cartLineSchema),
   savedLines: z.array(cartLineSchema).default([]),
   offerCode: z.string().nullable().optional(),
@@ -86,6 +88,7 @@ type PricingTotals = {
 };
 
 type PriceCartSuccess = {
+  campaign?:Awaited<ReturnType<typeof previewInvoice>>['campaign'];
   status: 'success';
   estimate: Estimate;
   totals: PricingTotals;
@@ -128,6 +131,8 @@ function translateCartError(raw: string | null | undefined, fallback: string): s
   if (!message) return fallback;
   if (hasPersianText(message)) return message;
 
+  if(message==='GIFT_UNAVAILABLE')return 'موجودی یا شرایط حمل هدیه تغییر کرده است. انتخاب خود را بررسی کنید.'
+  if(message==='CAMPAIGN_CHANGED')return 'شرایط جشنواره تغییر کرده است. سبد را دوباره بررسی کنید.'
   const lower = message.toLowerCase();
 
   if (lower === 'auth_required' || lower.includes('authentication required')) {
@@ -342,7 +347,7 @@ export async function loadCartAvailabilityAction(variantIds: string[]): Promise<
   if (ids.length === 0) return [];
   try {
     await connectMongoose();
-    return await getCartVariantAvailability(ids);
+    return await getCartVariantAvailability(ids,true);
   } catch (error) {
     console.error('loadCartAvailabilityAction failed', error);
     return [];
@@ -444,6 +449,7 @@ export async function priceCartAction(rawState: CartStateInput): Promise<PriceCa
   const userId = await getAuthUserId();
 
   const invoiceInput: InvoicePricingInput = {
+    campaignRequest:userId?{selected:parsed.campaignSelected??[]}:undefined,
     userId: userId ?? undefined,
     lines: normalizedLines,
     transportId: parsed.transportId,
@@ -458,6 +464,7 @@ export async function priceCartAction(rawState: CartStateInput): Promise<PriceCa
     const pricing = await previewInvoice(invoiceInput);
     return {
       status: 'success',
+      campaign:pricing.campaign,
       estimate,
       totals: {
         subtotal: pricing.subtotal,
@@ -550,9 +557,10 @@ export async function checkoutAndPayAction(
   if (!preflight.ok) return { ok: false, error: preflight.error };
 
   let userId: string;
+  let guest:boolean;
   try {
     await connectMongoose();
-    userId = (await resolveCheckoutUser(shippingAddress.data)).userId;
+    ({userId,guest}=await resolveCheckoutUser(shippingAddress.data));
   } catch (error) {
     return {
       ok: false,
@@ -562,6 +570,7 @@ export async function checkoutAndPayAction(
 
   const invoiceInput: InvoicePricingInput = {
     userId,
+    campaignRequest:guest?undefined:{selected:parsed.campaignSelected??[],expected:parsed.campaignToken},
     lines: normalizedLines,
     transportId: parsed.transportId,
     address: shippingAddress.data,
@@ -575,6 +584,7 @@ export async function checkoutAndPayAction(
   try {
     await connectMongoose();
     const pricing = await previewInvoice(invoiceInput);
+    if(pricing.campaign?.summary.token!==parsed.campaignToken)throw Error('CAMPAIGN_CHANGED')
     if (pricing.grandTotal <= 0) {
       return { ok: false, error: 'مبلغ سفارش نامعتبر است.' };
     }

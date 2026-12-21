@@ -91,6 +91,7 @@ interface InvoiceView {
   subtotal: number;
   discountTotal: number;
   shippingTotal: number;
+  campaignSnapshot?:import('@/campaigns/checkout').CampaignSummary;
   grandTotal: number;
   transportName: string;
   shippingBreakdown: Record<string, any> | null;
@@ -214,6 +215,7 @@ const ReceiptToPrint = forwardRef<HTMLDivElement, ReceiptToPrintProps>(({ invoic
         </Box>
       ) : null}
       <Box sx={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700 }}>
+        {invoice.campaignSnapshot&&<span>{invoice.campaignSnapshot.title} · نسخه {invoice.campaignSnapshot.version}</span>}
         <span>مبلغ قابل پرداخت</span>
         <span>{formatToman(invoice.grandTotal)}</span>
       </Box>
@@ -297,6 +299,7 @@ function serializeInvoice(invoice: any): InvoiceView {
     subtotal: invoice?.subtotal ?? 0,
     discountTotal: invoice?.discountTotal ?? 0,
     shippingTotal: invoice?.shippingTotal ?? 0,
+    campaignSnapshot:invoice?.campaignSnapshot,
     grandTotal: invoice?.grandTotal ?? 0,
     transportName: invoice?.transportName ?? '—',
     shippingBreakdown: invoice?.shippingBreakdown ?? null,
@@ -1000,7 +1003,7 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
                     <Divider flexItem sx={{ my: 1 }} />
                     <Stack direction="row" justifyContent="space-between">
                       <Typography variant="subtitle1" fontWeight={700}>
-                        مبلغ کل
+                        {invoice.campaignSnapshot&&<span>{invoice.campaignSnapshot.title} · نسخه {invoice.campaignSnapshot.version} · صرفه‌جویی {formatToman(invoice.campaignSnapshot.savings+invoice.campaignSnapshot.shippingSavings)}<br/></span>}مبلغ کل
                       </Typography>
                       <Typography variant="subtitle1" fontWeight={800}>
                         {formatToman(invoice.grandTotal)}

@@ -29,9 +29,9 @@ describe('InstagramBannerCarousel', () => {
       />
     );
 
-    expect(markup).toContain('alt="slide-1"');
-    expect(markup).toContain('aria-label="banner-prev"');
-    expect(markup).toContain('aria-label="banner-next"');
+    expect(markup).toContain('alt="بنر اطلاع‌رسانی فروشگاه طب احمدی"');
+    expect(markup).toContain('aria-label="بنر قبلی"');
+    expect(markup).toContain('aria-label="بنر بعدی"');
   });
 
   it('falls back to /store when slide has no href', () => {
@@ -43,7 +43,7 @@ describe('InstagramBannerCarousel', () => {
       />
     );
 
-    expect(markup).toContain('alt="slide-no-href"');
+    expect(markup).toContain('alt="بنر اطلاع‌رسانی فروشگاه طب احمدی"');
     expect(markup).toContain('href="/store"');
   });
 });

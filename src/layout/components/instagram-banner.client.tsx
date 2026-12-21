@@ -40,6 +40,7 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
   const { data, isLoading } = useSWR('/api/slides', fetcher, {
     revalidateOnFocus: false,
     dedupingInterval: 60_000,
+    revalidateOnMount: !initialSlides?.length,
     fallbackData: initialSlides ? { data: initialSlides } : undefined,
   });
   const [index, setIndex] = useState(0);

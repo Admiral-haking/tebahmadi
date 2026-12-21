@@ -1,0 +1,27 @@
+import { MongoClient } from "mongodb";
+if (!process.env.MONGO_URI) throw Error("MONGO_URI required");
+const client = new MongoClient(process.env.MONGO_URI);
+try {
+  await client
+    .db()
+    .collection("campaign_revisions")
+    .createIndex(
+      { slug: 1, version: -1 },
+      { unique: true, name: "campaign_history" },
+    );
+  const entries = client.db().collection("campaign_ledger");
+  await entries.createIndex({ pool: 1, account: 1, status: 1 });
+  await entries.createIndex({ pool: 1, created: -1 });
+  await entries.createIndex({ status: 1, checked: 1, expires: 1 });
+  const pools = client.db().collection("campaign_pools");
+  await pools.createIndex({ enabled: 1, "checkout.priority": -1, _id: 1 });
+  await pools.createIndex({ "data.slug": 1, version: -1 });
+  await entries.createIndex({ pool: 1, order: 1 }, { unique: true });
+  await entries.createIndex({ status: 1, expires: 1 });
+  await entries.createIndex(
+    { receipt: 1 },
+    { unique: true, partialFilterExpression: { receipt: { $type: "string" } } },
+  );
+} finally {
+  await client.close();
+}

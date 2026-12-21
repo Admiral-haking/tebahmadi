@@ -1,4 +1,5 @@
 type SnappPayInvoiceLine = {
+  giftRule?: string | null;
   title: string;
   qty?: number | null;
   requestedQty?: number | null;
@@ -50,7 +51,7 @@ function tomanToRial(amount: number) {
  */
 function computeSnappPayItems(lines: SnappPayInvoiceLine[] | undefined) {
   let itemsSumRial = 0;
-  const items = (lines ?? []).map((line, index) => {
+  const items = (lines ?? []).filter(line=>!line.giftRule).map((line, index) => {
     const count = Math.max(1, Math.floor(line.qty ?? line.requestedQty ?? 1));
     const lineTotalRial = tomanToRial(line.lineTotal ?? 0);
     const amount = Math.max(0, Math.floor(lineTotalRial / count));
@@ -111,7 +112,7 @@ export function buildSnappPayCartList(
 ): SnappPayGatewayCart[] {
   const amounts = buildSnappPayAmounts(invoice);
   const { items: amountItems } = computeSnappPayItems(invoice.lines);
-  const items = (invoice.lines ?? []).map((line, index) => {
+  const items = (invoice.lines ?? []).filter(line=>!line.giftRule).map((line, index) => {
     const resolved = amountItems[index];
     const resolvedCategory =
       categoryByProductId?.get(String(line.productId)) ??

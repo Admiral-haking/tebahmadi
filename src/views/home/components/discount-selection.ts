@@ -7,6 +7,7 @@ export function selectDiscountProducts(products: ProductCardProps[]): ProductCar
       return false;
     }
 
+    if(product.campaignPrice!==undefined)return true;
     const discountPercent = product.discountPercent ?? calculateDiscountPercent(product.originalPrice, product.finalPrice);
     return typeof discountPercent === 'number' && discountPercent > 0;
   });

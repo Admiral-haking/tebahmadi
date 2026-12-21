@@ -1,0 +1,4 @@
+# Schema 1 rules
+A definition supports 24 groups and 64 rules total. Each rule accepts up to 16 arithmetic comparisons and eight named branches. Branches reference earlier parents only. Leaves reference registered numeric fields. All, any, none, exactly one, minimum, maximum and exact match counts combine child results. A single child under none implements negation. Empty all accepts unconditionally. Invalid IDs, duplicates, unknown parents, cyclic dependencies, zero divisors and invalid date intervals fail validation.
+
+No custom scripts execute. Effects currently cover messages, fixed or capped percentage discounts, shipping reductions and a single gift unit. Missing capabilities include arbitrary reusable action blocks, string and collection predicates, and complete static reachability analysis.

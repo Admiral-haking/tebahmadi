@@ -1,7 +1,7 @@
 import SmartPopup from "@/components/smart-popup/SmartPopup";
 import CartRecoveryPrompt from "@/components/cart/CartRecoveryPrompt";
 import OptionalLoginPrompt from "@/auth/optional-login-prompt";
-import { getSiteConfig } from "@/settings/services/settingsService";
+import { loadSiteConfig } from "@/lib/cache";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +10,7 @@ export default async function Layout({
 }: Readonly<{
     children: React.ReactNode;
 }>) {
-    const config = await getSiteConfig();
+    const config = await loadSiteConfig();
 
     return (
         <>

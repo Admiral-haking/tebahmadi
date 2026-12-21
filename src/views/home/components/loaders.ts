@@ -1,5 +1,6 @@
 "use server"
 
+import {catalogPrices} from "@/campaigns/catalog";
 import { ProductCardProps } from "@/components/product";
 import { loadDiscountProducts, loadNewestProducts, loadPopularProducts } from "@/lib/cache";
 import MediaModel from "@/models/Media";
@@ -55,7 +56,8 @@ export async function loadPopular() {
             }
         }
 
-        const products: ProductCardProps[] = (await Promise.all(items.map(async (product) => await formatFinalProduct(product, mediaMap)))).filter((product) => product.inStock);
+        const prices=await catalogPrices();
+        const products: ProductCardProps[] = (await Promise.all(items.map(async (product) => await formatFinalProduct(product, mediaMap, prices)))).filter((product) => product.inStock);
 
         return products;
     } catch (error) {
@@ -106,8 +108,9 @@ export async function loadDiscount() {
             }
         }
 
+        const prices=await catalogPrices();
         const products: ProductCardProps[] = await Promise.all(
-            items.map(async (product) => await formatFinalProduct(product, mediaMap)),
+            items.map(async (product) => await formatFinalProduct(product, mediaMap, prices)),
         );
 
         return selectDiscountProducts(products);
@@ -159,7 +162,8 @@ export async function loadNewest() {
             }
         }
 
-        const products: ProductCardProps[] = (await Promise.all(items.map(async (product) => await formatFinalProduct(product, mediaMap)))).filter((product) => product.inStock);
+        const prices=await catalogPrices();
+        const products: ProductCardProps[] = (await Promise.all(items.map(async (product) => await formatFinalProduct(product, mediaMap, prices)))).filter((product) => product.inStock);
 
         return products;
     } catch (error) {

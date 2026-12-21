@@ -7,6 +7,7 @@ export const DEFAULT_INVOICE_PAYMENT_METHOD = 'zibal';
 const lineSchema = new Schema(
   {
     productId: { type: Schema.Types.ObjectId, required: true },
+    giftRule: {type:String,immutable:true},
     productSlug: { type: String, required: true, trim: true },
     variantId: { type: Schema.Types.ObjectId, required: true },
     sku: { type: String, required: true, trim: true },
@@ -140,6 +141,7 @@ const tapinRegistrationAttemptSchema = new Schema(
 const invoiceSchema = new Schema(
   {
     number: { type: String, required: true, trim: true },
+    campaignSnapshot:{type:Schema.Types.Mixed,immutable:true},
     checkoutAttemptKey: { type: String, trim: true, maxlength: 128 },
     attribution: {
       campaign: { type: String, trim: true, maxlength: 160 },

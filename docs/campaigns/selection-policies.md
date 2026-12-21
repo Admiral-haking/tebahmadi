@@ -1,0 +1,4 @@
+# Selection policies
+First and exclusive choose the first feasible entry. Last reverses the order. Highest and lowest rank tiers, priority ranks the configured number, best ranks standalone immediate financial savings and cheapest ranks standalone expense. Stable ties respect editor order. Maximum and choice impose a cap. Choice consumes only the selections supplied by the scenario or the confirmed lock set. Minimum and exact revert the whole group if too few fit. Sequential requires an unbroken prefix. Cumulative and budget scan in order while capacity permits. All policies respect the scenario budget.
+
+Random and weighted use the supplied integer ticket from 0 to 999999, then scan from the chosen offset for a feasible candidate. The same ticket is shared across groups in a run. This bounded simulation distribution is not an audited prize draw. No public draw is enabled.

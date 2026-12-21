@@ -1,0 +1,34 @@
+import { it, expect } from "vitest";
+import { displayPrices, reducedPrice } from "./catalog";
+const now = new Date("2026-01-01T00:00:00Z");
+const row = {
+  remaining: 100,
+  checkout: {
+    catalog: true,
+    coupons: "exclude" as const,
+    priority: 1,
+    actor: "test",
+    limit: null,
+    updated: now,
+  },
+  data: {
+    start: now.toISOString(),
+    end: "2026-01-02T00:00:00Z",
+    prices: [{ id: "p", name: "نمونه", sku: "a", price: 30 }],
+  },
+};
+it("offers only a reduction and preserves an explicitly free price", () => {
+  expect(reducedPrice(25, 30)).toBeUndefined();
+  expect(reducedPrice(50, 0)).toBe(0);
+  expect(reducedPrice(50, displayPrices([row], now).get("a"))).toBe(30);
+});
+it("hides suppressed, exhausted and expired promotions", () => {
+  expect(
+    displayPrices(
+      [{ ...row, checkout: { ...row.checkout, catalog: false } }, row],
+      now,
+    ).size,
+  ).toBe(0);
+  expect(displayPrices([{ ...row, remaining: 0 }], now).size).toBe(0);
+  expect(displayPrices([row], new Date(row.data.end)).size).toBe(0);
+});

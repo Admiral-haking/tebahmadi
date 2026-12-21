@@ -48,3 +48,12 @@ describe('disabled integration middleware boundary', () => {
     expect(await response.json()).toMatchObject(expected);
   });
 });
+
+describe('Yalda public boundary', () => {
+  it.each([['fortune', 200], ['claim', 401], ['fortune/claim', 401]] as const)(
+    'checks anonymous access to %s', async (path, status) => {
+      const request = new NextRequest('http://localhost/api/campaigns/yalda/' + path, { method: 'POST' });
+      expect((await middleware(request)).status).toBe(status);
+    },
+  );
+});

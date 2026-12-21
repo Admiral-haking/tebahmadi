@@ -352,7 +352,9 @@ export function CartProvider({
 }) {
   const [hydrated, setHydrated] = useState(false);
   const [restoredCart] = useState(() => readStoredState(requirePersistentIds));
-  const [state, dispatch] = useReducer(cartReducer, restoredCart.state);
+  const [storedState, dispatch] = useReducer(cartReducer, restoredCart.state);
+  // Match server markup on the first render without discarding early cart actions.
+  const state = hydrated ? storedState : defaultState;
   const staleNoticeShown = useRef(false);
 
   useEffect(() => {

@@ -1,3 +1,4 @@
+import {timed} from "@/observability/store-timing";
 import type { Metadata } from 'next';
 import type { Types } from 'mongoose';
 
@@ -85,7 +86,7 @@ export async function generatePageMetadata({
   });
 
   const baseUrl = resolveSiteBaseUrl();
-  const [siteInfo, resolvedSeo] = await Promise.all([siteInfoPromise, seoPromise]);
+  const [siteInfo, resolvedSeo] = await timed("metadata",()=>Promise.all([siteInfoPromise, seoPromise]));
 
   const rawTitle = normalizePersianText(coalesce(resolvedSeo.title, defaults?.title) ?? BRAND.title).trim();
   const title = rawTitle.includes(BRAND.name) ? rawTitle : `${rawTitle} | ${BRAND.name}`;

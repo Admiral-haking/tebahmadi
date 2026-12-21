@@ -15,6 +15,7 @@ export type ProductCardProps = {
     title: string;
     variantSubtitle?: string;
     finalPrice: number;
+    campaignPrice?: number;
     originalPrice?: number;
     discountPercent?: number;
     inStock: boolean;
@@ -46,7 +47,7 @@ function ProductArtworkPlaceholder() {
 }
 
 export function ProductCard({
-    slug, title, variantSubtitle, finalPrice, originalPrice, discountPercent,
+    slug, title, variantSubtitle, campaignPrice, finalPrice, originalPrice, discountPercent,
     inStock, stockCount, imageUrl, sizes = [], imageSizes, priorityImage = false,
 }: ProductCardProps) {
     const [failedImage, setFailedImage] = useState<string | undefined>();
@@ -143,6 +144,7 @@ export function ProductCard({
                 </Box>
 
                 <Box sx={{ borderTop: "1px solid #e6e9e1", pt: 1.25 }}>
+                    {campaignPrice!==undefined && <Typography variant="caption" color="success.dark">جشنواره از {formatFaNumber(campaignPrice)} تومان · مشروط به تأیید سبد</Typography>}
                     <PriceBlock finalPrice={finalPrice} originalPrice={originalPrice} discountPercent={resolvedDiscount} size="md" />
                     <Stack direction="row" alignItems="center" gap={0.75} sx={{ mt: 0.75 }}>
                         <Box aria-hidden="true" sx={{

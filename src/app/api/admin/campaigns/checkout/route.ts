@@ -1,0 +1,248 @@
+import { giftRules, giftInventory } from "@/campaigns/gifts";
+import { NextRequest } from "next/server";
+import { z } from "zod";
+import { HttpError, requirePermission } from "@/lib/auth";
+import { connectMongoose } from "@/lib/mongoose";
+import { supportsMongoTransactions } from "@/lib/mongo";
+import { readVersion } from "@/campaigns/store";
+import { poolSchema, type Entry } from "@/campaigns/ledger";
+import { checkScope, type Pool } from "@/campaigns/checkout";
+import { reconcileOrder, recordRefund } from "@/campaigns/reconcile";
+const key = z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/);
+const input = z.discriminatedUnion("operation", [
+  z.strictObject({
+    operation: z.literal("refund"),
+    slug: key,
+    version: z.int().positive(),
+    order: z.string().regex(/^[a-f0-9]{24}$/),
+    reference: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
+    amount: z.int().positive(),
+    returnAll: z.boolean().optional(),
+  }),
+  z.strictObject({
+    operation: z.literal("enable"),
+    refund: z.enum(["retain", "full", "proportional"]),
+    slug: key,
+    version: z.int().positive(),
+    budget: z.int().positive(),
+    catalog: z.boolean().optional(),
+    giftFreightCap: z.int().nonnegative().optional(),
+    priority: z.int(),
+    coupons: z.enum(["exclude", "after"]),
+    limit: z.int().positive().nullable(),
+    minutes: z.int().min(1).max(525600),
+  }),
+  z.strictObject({
+    operation: z.literal("stop"),
+    slug: key,
+    version: z.int().positive(),
+  }),
+  z.strictObject({
+    operation: z.literal("retry"),
+    slug: key,
+    version: z.int().positive(),
+    order: z.string().regex(/^[0-9a-f]{24}$/),
+  }),
+]);
+const reply = (body: unknown, status = 200) =>
+  Response.json(body, {
+    status,
+    headers: { "Cache-Control": "private, no-store" },
+  });
+async function handle(req: NextRequest, write: boolean) {
+  try {
+    const user = await requirePermission(req, "promotions:write");
+    if (!user.roles.includes("admin"))
+      return reply({ error: "دسترسی مدیر لازم است" }, 403);
+    const mongo = await connectMongoose();
+    const db = mongo.connection.db!;
+    const pools = db.collection<Pool>("campaign_pools");
+    const ledger = db.collection<Entry>("campaign_ledger");
+    if (!write) {
+      const slug = key.parse(req.nextUrl.searchParams.get("slug"));
+      const rows = await pools
+        .find(
+          { "data.slug": slug, checkout: { $exists: true } },
+          { projection: { data: 0, stock: 0 } },
+        )
+        .sort({ version: -1 })
+        .limit(20)
+        .toArray();
+      const recent = await ledger
+        .find(
+          { pool: { $in: rows.map((r) => r._id) } },
+          {
+            projection: {
+              pool: 1,
+              order: 1,
+              status: 1,
+              expires: 1,
+              created: 1,
+              paymentReview: 1,
+              cancellationPending: 1,
+              refunded: 1,
+              restored: 1,
+              "quote.cost": 1,
+              "quote.payable": 1,
+            },
+          },
+        )
+        .sort({ created: -1 })
+        .limit(50)
+        .toArray();
+      return reply({
+        enabled: process.env.CAMPAIGN_CHECKOUT === "1",
+        transactions: supportsMongoTransactions(),
+        rows,
+        recent,
+      });
+    }
+    if (
+      req.headers.get("sec-fetch-site") === "cross-site" ||
+      req.headers.get("content-type")?.split(";")[0] !== "application/json"
+    )
+      return reply({ error: "درخواست نامعتبر" }, 403);
+    const command = input.parse(await req.json());
+    const { slug, version } = command;
+    const _id = slug + "_" + version;
+    const actor = String(user._id);
+    if (command.operation === "refund")
+      await requirePermission(req, "orders:write");
+    if (command.operation === "refund")
+      return reply({
+        result: await recordRefund(
+          mongo.connection.getClient(),
+          _id,
+          command.order,
+          command.reference,
+          command.amount,
+          actor,
+          command.returnAll,
+        ),
+      });
+    if (command.operation === "retry")
+      return reply({
+        result: await reconcileOrder(
+          mongo.connection.getClient(),
+          _id,
+          command.order,
+        ),
+      });
+    if (command.operation === "stop") {
+      await pools.updateOne(
+        {
+          _id,
+          version,
+          enabled: true,
+          "data.slug": slug,
+          checkout: { $exists: true },
+        },
+        {
+          $set: {
+            enabled: false,
+            "checkout.actor": actor,
+            "checkout.updated": new Date(),
+          },
+        },
+      );
+      return reply({ result: "stopped" });
+    }
+    if (process.env.CAMPAIGN_CHECKOUT !== "1" || !supportsMongoTransactions())
+      return reply(
+        { error: "اتصال مالی یا تراکنش پایگاه داده فعال نیست" },
+        409,
+      );
+    const revision = await readVersion(slug);
+    if (!revision || revision.version !== version)
+      return reply({ error: "نسخه تغییر کرده است" }, 409);
+    const data = revision.data;
+    try {
+      checkScope(data);
+    } catch {
+      return reply(
+        {
+          error:
+            "تاریخ و قیمت‌ها را کامل کنید. قرعه، قفل قطعی و سابقهٔ مشتری هنوز قابل فعال‌سازی نیستند.",
+        },
+        422,
+      );
+    }
+    if (Date.parse(data.end!) <= Date.now())
+      return reply({ error: "زمان جشنواره پایان یافته است." }, 422);
+    const giftSkus = [...new Set(giftRules(data).map((r) => r.sku))];
+    if (giftSkus.length && command.giftFreightCap === undefined)
+      return reply({ error: "سقف هزینهٔ حمل اضافهٔ هدیه را تعیین کنید." }, 422);
+    const gifts = await giftInventory(db, giftSkus);
+    if (gifts.size !== giftSkus.length)
+      return reply({ error: "موجودی یا شناسهٔ تنوع هدیه معتبر نیست." }, 422);
+    const skus = data.prices.map((line) => line.sku);
+    if (skus.length) {
+      const matches = await db
+        .collection("products")
+        .aggregate<{ _id: string; count: number }>([
+          { $match: { status: "active", "variants.sku": { $in: skus } } },
+          { $unwind: "$variants" },
+          {
+            $match: {
+              "variants.sku": { $in: skus },
+              "variants.active": true,
+              "variants.price.model": "fixed",
+            },
+          },
+          { $group: { _id: "$variants.sku", count: { $sum: 1 } } },
+        ])
+        .toArray();
+      if (matches.length !== skus.length || matches.some((m) => m.count !== 1))
+        return reply(
+          { error: "شناسه‌های کالا باید یکتا، فعال و دارای قیمت ثابت باشند." },
+          422,
+        );
+    }
+    const indexes = await ledger.indexes();
+    if (
+      !indexes.some((i) => i.unique && i.key.pool === 1 && i.key.order === 1) ||
+      !indexes.some((i) => i.unique && i.key.receipt === 1)
+    )
+      return reply({ error: "ایندکس‌های دفتر مالی را آماده کنید." }, 409);
+    const row = poolSchema.parse({
+      _id,
+      version,
+      data,
+      stock: {},
+      enabled: true,
+      timeoutMs: command.minutes * 60000,
+      remaining: command.budget,
+      consumed: 0,
+      held: 0,
+      checkout: {
+        refund: command.refund,
+        mappings: [...gifts.values()].map((g) => ({
+          sku: g.sku,
+          variant: g.variantId,
+        })),
+        catalog: command.catalog === true,
+        ...(giftSkus.length ? { giftFreightCap: command.giftFreightCap } : {}),
+        priority: command.priority,
+        coupons: command.coupons,
+        limit: command.limit,
+        actor,
+        updated: new Date(),
+      },
+    });
+    await pools.insertOne(row, { writeConcern: { w: "majority" } });
+    return reply({ result: "enabled" });
+  } catch (e) {
+    if (e instanceof HttpError)
+      return reply({ error: "دسترسی ندارید" }, e.status);
+    if (e instanceof z.ZodError || e instanceof SyntaxError)
+      return reply({ error: "ورودی نامعتبر است" }, 400);
+    if ((e as { code?: number }).code === 11000)
+      return reply(
+        { error: "این نسخه قبلاً ثبت شده است. نسخه جدید بسازید." },
+        409,
+      );
+    return reply({ error: "نیاز به بررسی دفتر مالی" }, 500);
+  }
+}
+export const GET = (req: NextRequest) => handle(req, false);
+export const POST = (req: NextRequest) => handle(req, true);

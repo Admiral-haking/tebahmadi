@@ -1,5 +1,7 @@
 import { Types } from 'mongoose';
 
+import {catalogPrices,reducedPrice} from '@/campaigns/catalog';
+import {effectiveUnitPrice} from '@/catalog/services/productService';
 import ProductModel from '@/catalog/models/Product';
 import type { CartAvailabilityRow } from '@/components/cart/cart-availability';
 
@@ -11,7 +13,7 @@ import type { CartAvailabilityRow } from '@/components/cart/cart-availability';
  * must not make an otherwise active, in-stock product look unavailable after
  * it was added from the product page.
  */
-export async function getCartVariantAvailability(variantIds: readonly string[]): Promise<CartAvailabilityRow[]> {
+export async function getCartVariantAvailability(variantIds: readonly string[], includePrices=false): Promise<CartAvailabilityRow[]> {
   const ids = Array.from(
     new Set(
       variantIds
@@ -27,6 +29,7 @@ export async function getCartVariantAvailability(variantIds: readonly string[]):
     { status: 1, variants: 1 },
   ).lean();
 
+  const prices=includePrices?await catalogPrices():new Map<string,number>();
   const rows = new Map<string, CartAvailabilityRow>();
   for (const product of products) {
     const productSellable = product.status === 'active';
@@ -40,6 +43,7 @@ export async function getCartVariantAvailability(variantIds: readonly string[]):
       const sellable = productSellable && variant.active !== false;
       rows.set(variantId, {
         variantId,
+        ...(prices.size && sellable && available>0 && variant.price?.model==="fixed" ? {campaignPrice:reducedPrice(effectiveUnitPrice(variant),prices.get(variant.sku))}:{}),
         available,
         sellable,
         reason: sellable ? (available > 0 ? undefined : 'insufficient_inventory') : 'not_sellable',

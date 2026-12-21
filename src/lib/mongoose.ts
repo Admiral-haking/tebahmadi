@@ -1,3 +1,4 @@
+import {timed} from "@/observability/store-timing";
 import mongoose from 'mongoose';
 
 const DEFAULT_SERVER_SELECTION_TIMEOUT_MS = 3_000;
@@ -52,12 +53,12 @@ export async function connectMongoose(): Promise<typeof mongoose> {
       : DEFAULT_FAILURE_COOLDOWN_MS;
 
   mongoose.set('strictQuery', true);
-  globalWithMongoose.__mongooseConnection = mongoose
+  globalWithMongoose.__mongooseConnection = timed("mongo.connect",()=>mongoose
     .connect(mongoUri, {
       serverSelectionTimeoutMS,
       connectTimeoutMS: serverSelectionTimeoutMS,
       autoIndex: process.env.NODE_ENV !== 'production',
-    })
+    }))
     .then((connection) => {
       globalWithMongoose.__mongooseConnectionFailure = undefined;
       return connection;

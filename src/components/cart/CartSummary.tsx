@@ -13,6 +13,7 @@ import {
 } from '@/app/(public)/cart/actions';
 import { useTransportOptions } from './useTransportOptions';
 
+import {useAuth} from '@/auth/auth-context';
 import { useCart } from './useCart';
 import {
   CHECKOUT_ATTEMPT_STORAGE_KEY,
@@ -61,6 +62,11 @@ export default function CartSummary({
   beforeCheckout?: () => boolean;
 }) {
   const { lines, state } = useCart();
+  const {user}=useAuth()
+  const [campaignSelected,selectCampaign]=useState<string[]>([])
+  const [refresh,requote]=useState(0)
+  useEffect(()=>{selectCampaign([])},[user?.id])
+
   useTransportOptions();
 
   const initialEstimate = useMemo(() => computeLocalEstimate(lines), [lines]);
@@ -128,17 +134,19 @@ export default function CartSummary({
   }, []);
 
   useEffect(() => {
-    setPricingResult((prev) => ({ ...prev, estimate: computeLocalEstimate(lines) }));
+    let stale=false
+    setPricingResult({status:'incomplete', estimate: computeLocalEstimate(lines) });
 
     const snapshot = cloneState({
       ...state,
-      lines,
+      campaignSelected,lines,
     });
 
     const timer = setTimeout(() => {
       startPricingTransition(() => {
         priceCartAction(snapshot)
           .then((result) => {
+            if(stale)return;
             setPricingResult(result);
             if (result.status === 'error' || result.status === 'incomplete') {
               setPricingMessage(result.message ?? null);
@@ -147,6 +155,7 @@ export default function CartSummary({
             }
           })
           .catch((error) => {
+            if(stale)return;
             console.error('priceCartAction failed', error);
             setPricingResult({
               status: 'error',
@@ -158,8 +167,15 @@ export default function CartSummary({
       });
     }, 400);
 
-    return () => clearTimeout(timer);
-  }, [lines, state]);
+    return () => {stale=true;clearTimeout(timer)};
+  }, [lines, state,campaignSelected,user?.id,selectedGateway,refresh]);
+  const promotion=pricingResult.status==="success"?pricingResult.campaign:null
+  useEffect(()=>{
+    if(!promotion)return
+    const ms=Date.parse(promotion.summary.end)-Date.now()
+    const timer=setTimeout(()=>requote(n=>n+1),Math.max(1000,Math.min(ms,60000)))
+    return ()=>clearTimeout(timer)
+  },[promotion])
 
   const grandTotal = useMemo(() => {
     if (pricingResult.status === 'success') {
@@ -222,7 +238,7 @@ export default function CartSummary({
     }
     const snapshot = cloneState({
       ...state,
-      lines,
+      campaignSelected,lines,
     });
     const checkoutAttemptKey = getOrCreateCheckoutAttemptKey(
       typeof window === 'undefined' ? null : window.localStorage.getItem(CHECKOUT_ATTEMPT_STORAGE_KEY),
@@ -232,7 +248,7 @@ export default function CartSummary({
     }
 
     startCheckoutTransition(() => {
-      checkoutAndPayAction(snapshot, gateway, checkoutAttemptKey)
+      checkoutAndPayAction({...snapshot,campaignToken:promotion?.summary.token}, gateway, checkoutAttemptKey)
         .then((result) => {
           if (result.ok) {
             if (typeof window !== 'undefined') {
@@ -251,6 +267,7 @@ export default function CartSummary({
             if (typeof window !== 'undefined') {
               window.localStorage.removeItem(CHECKOUT_ATTEMPT_STORAGE_KEY);
             }
+            if(promotion)requote(n=>n+1);
             setCheckoutError(result.error);
           }
         })
@@ -269,6 +286,7 @@ export default function CartSummary({
   const checkoutDisabled =
     !hasLines ||
     !pricingReady ||
+    campaignSelected.some(id=>!promotion?.summary.effects.some(e=>e.id===id)) ||
     !selectedGateway ||
     paymentGatewaysLoading ||
     isCheckoutPending ||
@@ -447,7 +465,23 @@ export default function CartSummary({
       </Typography>
 
       <Stack spacing={1.5}>
-        <Line label="جمع جزء" value={formatToman(totals.subtotal + totals.discountTotal)} />
+        {promotion&&<Box dir="rtl" sx={{border:"1px solid",borderColor:"divider",borderRadius:3,p:2}}>
+          <Typography fontWeight={700}>{promotion.summary.title}</Typography>
+          {promotion.options.map(option=><Box key={option.id} sx={{my:1}}>
+          <label><input type="checkbox" disabled={!campaignSelected.includes(option.id)&&option.reason==="موجودی کافی نیست"} checked={campaignSelected.includes(option.id)} onChange={event=>{
+           const checked=event.target.checked
+           const conflicts=promotion.options.filter(o=>campaignSelected.includes(o.id)&&(option.excludes.includes(o.id)||o.excludes.includes(option.id)||(o.group===option.group&&option.limit===1)))
+           if(checked&&conflicts.length&&!window.confirm('با این انتخاب، این موارد حذف می‌شوند: '+conflicts.map(o=>o.title).join('، ')))return
+           selectCampaign(prev=>checked?[...prev.filter(id=>!conflicts.some(o=>o.id===id)),option.id]:prev.filter(id=>id!==option.id))
+          }}/>{option.title}</label><Typography variant="body2">{[option.gift && "یک واحد "+option.gift,option.description,option.reason].filter(Boolean).join(" · ")}</Typography></Box>)}
+          {promotion.summary.gifts.map(g=><Line key={g.rule} label={"هدیه · "+g.title+" · "+g.sku} value="رایگان"/>)}
+          {promotion.summary.effects.filter(e=>e.action!=="gift").map(e=><Line key={e.id} label={e.title} value={e.amount?formatToman(e.amount):'✓'}/>)}
+          {!!promotion.summary.productSavings&&<Line label="صرفه‌جویی کالا" value={formatToman(promotion.summary.productSavings)}/>}
+          {!!promotion.summary.shippingSavings&&<Line label="کاهش هزینه ارسال" value={formatToman(promotion.summary.shippingSavings)}/>}
+          <Typography variant="caption">تا {new Date(promotion.summary.end).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</Typography>
+        </Box>}
+        {!!campaignSelected.length&&<Button onClick={()=>selectCampaign([])}>لغو انتخاب‌های جشنواره</Button>}
+        <Line label="جمع جزء" value={formatToman(pricingReady?totals.subtotal:totals.subtotal+totals.discountTotal)} />
         <Line
           label="تخفیف"
           value={totals.discountTotal > 0 ? `-${formatToman(totals.discountTotal)}` : formatToman(0)}

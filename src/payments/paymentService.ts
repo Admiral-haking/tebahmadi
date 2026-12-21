@@ -540,7 +540,7 @@ function readBoolean(value: unknown, fallback: boolean): boolean {
 }
 
 function buildTorobCartList(invoice: InvoiceDocument): Array<Record<string, unknown>> {
-  const items = (invoice.lines ?? []).map((line) => ({
+  const items = (invoice.lines ?? []).filter(line=>!line.giftRule).map((line) => ({
     id: line.variantId?.toString() ?? line.productId?.toString() ?? line.sku,
     name: line.title,
     count: Math.max(1, Math.floor(line.qty ?? line.requestedQty ?? 1)),
@@ -609,6 +609,7 @@ function buildAzkivamItems(invoice: InvoiceDocument): AzkivamItemPayload[] {
   const s: AzkivamItemPayload[] = [];
 
   for (const line of invoice.lines ?? []) {
+    if(line.giftRule)continue;
     const count =
       line.priceModel === 'fixed'
         ? Math.max(1, Math.floor(line.qty ?? 1))
@@ -1024,6 +1025,7 @@ async function finalizeSuccessfulPayment(
     }
   };
 
+  const persistVerified = async () => {
   if (!supportsMongoTransactions()) {
     await applyPayment();
     return;
@@ -1042,6 +1044,31 @@ async function finalizeSuccessfulPayment(
     }
   } finally {
     await session.endSession();
+  }
+  };
+  try {
+    await persistVerified();
+  } catch(error) {
+    // Preserve verified provider evidence independently of the aborted invoice transaction.
+    if(invoice.campaignSnapshot?.pool){
+      await PaymentTransactionModel.updateOne({_id:transaction._id,status:{$in:["requested","redirected"]}},
+        {$set:{status:"verified",verifyPayload,refId:refId??transaction.refId,"meta.campaignReview":true}});
+      await mongoose.connection.db!.collection("campaign_ledger").updateOne(
+        {pool:invoice.campaignSnapshot.pool,order:String(invoice._id)},
+        {$set:{paymentReview:true,reviewTransaction:String(transaction._id)}});
+    }
+    throw error;
+  }
+  await reconcilePaidCampaign(invoice);
+}
+
+async function reconcilePaidCampaign(invoice:InvoiceDocument){
+  if(!invoice.campaignSnapshot?.pool)return
+  try{
+    const {reconcileOrder}=await import('@/campaigns/reconcile')
+    await reconcileOrder(mongoose.connection.getClient(),invoice.campaignSnapshot.pool,String(invoice._id))
+  }catch{
+    console.warn('Verified payment retained; campaign reconciliation pending')
   }
 }
 
@@ -1118,6 +1145,11 @@ export async function createPaymentForInvoice(input: CreatePaymentInput): Promis
     throw new Error('invoice_user_mismatch');
   }
 
+  if(invoice.campaignSnapshot?.requiresReservation){
+    if(invoice.status!=="pending")throw Error("CAMPAIGN_CHANGED");
+    const {assertPayableReservation}=await import("@/campaigns/reconcile");
+    await assertPayableReservation(mongoose.connection.getClient(),invoice.campaignSnapshot.pool,input.invoiceId,input.userId,input.amount,invoice.campaignSnapshot.version);
+  }
   const gateway: PaymentGateway = input.gateway ?? 'zibal';
   if (!(await isPaymentGatewayEnabled(gateway))) {
     throw new Error('payment_gateway_unavailable');
@@ -1897,6 +1929,7 @@ export async function settleTorobPayment(invoiceId: string): Promise<TorobSettle
 
     if (!supportsMongoTransactions()) {
       await applySettlement();
+      await reconcilePaidCampaign(invoice);
       return { ok: true };
     }
 
@@ -1915,6 +1948,7 @@ export async function settleTorobPayment(invoiceId: string): Promise<TorobSettle
       await session.endSession();
     }
 
+    await reconcilePaidCampaign(invoice);
     return { ok: true };
   } catch (error) {
     const settleError = error as { code?: number };
@@ -1989,6 +2023,7 @@ export async function updateSnappPayPayment(invoiceId: string, updateInput?: unk
 
   const env = getSnappPayEnv();
   const client = getSnappPayClient(env);
+  if(invoice.campaignSnapshot && updateInput!=null)return {ok:false,reason:"campaign_adjustment_requires_review"};
   const prepared =
     updateInput === undefined || updateInput === null
       ? { ok: true as const, payload: buildSnappPayUpdatePayloadFromInvoice(invoice, await resolveSnappPayLineCategories(invoice)) }
@@ -2087,9 +2122,22 @@ export async function cancelSnappPayPayment(invoiceId: string): Promise<SnappPay
 
   const env = getSnappPayEnv();
   const client = getSnappPayClient(env);
+  const campaignPool=invoice.campaignSnapshot?.requiresReservation?invoice.campaignSnapshot.pool:undefined;
+  if(campaignPool){
+    const {reconcileOrder}=await import("@/campaigns/reconcile");
+    if(await reconcileOrder(mongoose.connection.getClient(),invoice.campaignSnapshot.pool,invoiceId)!=="redeemed")
+      return {ok:false,reason:"campaign_adjustment_requires_review"};
+    // Do not send a second cancellation while an earlier outcome is unknown.
+    const claimed=await mongoose.connection.db!.collection("campaign_ledger").updateOne(
+      {pool:campaignPool,order:invoiceId,status:"redeemed",receipt:String(transaction._id),refunded:{$exists:false},cancellationPending:{$exists:false}},
+      {$set:{cancellationPending:new Date()}});
+    if(!claimed.modifiedCount)return {ok:false,reason:"campaign_adjustment_requires_review"};
+  }
   const result = await client.cancelPayment(paymentToken);
 
   if (!result.ok) {
+    if(campaignPool)await mongoose.connection.db!.collection("campaign_ledger").updateOne(
+      {pool:campaignPool,order:invoiceId,receipt:String(transaction._id)},{$unset:{cancellationPending:""}});
     await updateInvoicePaymentContext(invoice, 'snapppay', {
       lastError: {
         code: result.code,
@@ -2117,6 +2165,7 @@ export async function cancelSnappPayPayment(invoiceId: string): Promise<SnappPay
     return { ok: false, reason: 'invoice_status_update_failed:' + statusResult.reason };
   }
 
+  if(invoice.campaignSnapshot?.pool)await reconcilePaidCampaign(invoice);
   return { ok: true, transactionId: result.transactionId };
 }
 
@@ -2137,6 +2186,10 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
   }
 
   if (transaction.status === 'paid') {
+    try {
+      const paidInvoice=await InvoiceModel.findById(transaction.invoiceId).exec();
+      if(paidInvoice)await reconcilePaidCampaign(paidInvoice);
+    } catch { console.warn("Payment replay pending reconciliation"); }
     return {
       ok: true,
       code: 100,
@@ -2144,6 +2197,7 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
     };
   }
 
+  if(transaction.status==='verified' && isRecord(transaction.meta) && transaction.meta.campaignReview)return {ok:false,code:0,message:'payment_review_required'};
   if (transaction.gateway === 'torob' && transaction.status === 'verified') {
     return {
       ok: true,

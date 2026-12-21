@@ -1,0 +1,90 @@
+.studio {
+  max-width: 1120px;
+  margin: auto;
+  padding: clamp(10px, 3vw, 34px);
+  line-height: 1.9;
+  color: #173b35;
+  background: #f4f7f5;
+  border-radius: 20px;
+  overflow-wrap: anywhere;
+}
+.studio h1 {
+  font-size: clamp(22px, 3vw, 32px);
+}
+.studio h2 {
+  font-size: 20px;
+}
+.studio fieldset {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+}
+.studio section,
+.studio article {
+  background: white;
+  border: 1px solid #d5e0dc;
+  border-radius: 16px;
+  padding: clamp(10px, 2vw, 22px);
+  margin: 16px 0;
+  min-width: 0;
+}
+.studio article {
+  background: #f9fbfa;
+  flex: 1 1 270px;
+  border-inline-start: 4px solid #c29153;
+}
+.studio section div,
+.studio nav {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.studio label {
+  flex: 1 1 144px;
+  min-width: 0;
+  display: block;
+  font-size: 14px;
+}
+.studio input:not([type="checkbox"]),
+.studio select {
+  width: 100%;
+  display: block;
+  min-width: 0;
+  background: white;
+  color: #193e37;
+  font: inherit;
+  border: 1px solid #96ada6;
+  border-radius: 9px;
+  padding: 8px;
+  box-sizing: border-box;
+}
+.studio button,
+.studio a {
+  background: #145447;
+  color: white;
+  font: inherit;
+  border: 0;
+  border-radius: 10px;
+  padding: 8px 14px;
+  cursor: pointer;
+  margin: 3px;
+}
+.studio button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.studio summary {
+  cursor: pointer;
+  padding: 10px;
+}
+.studio [role="status"]:not(:empty) {
+  position: sticky;
+  top: 80px;
+  padding: 12px;
+  background: #ffe8b8;
+  color: #602614;
+  z-index: 2;
+  border-radius: 12px;
+}

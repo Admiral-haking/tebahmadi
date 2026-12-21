@@ -83,6 +83,7 @@ interface Invoice {
   subtotal: number;
   discountTotal: number;
   shippingTotal: number;
+  campaignSnapshot?:import('@/campaigns/checkout').CampaignSummary;
   grandTotal: number;
   shippingPrice: number;
   shippingPaymentMethod?: 'online' | 'on_delivery' | string;
@@ -644,6 +645,7 @@ function PrintableInvoice({ order, siteInfo }: { order: Invoice | null; siteInfo
         </table>
       </Box>
 
+      {order.campaignSnapshot&&<p>{order.campaignSnapshot.title} · صرفه‌جویی {formatPrice(order.campaignSnapshot.savings+order.campaignSnapshot.shippingSavings)}</p>}
       {/* ── Totals ── */}
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: '8mm' }}>
         <Box sx={{ width: '55mm', border: '1px solid #e5e7eb', borderRadius: '6px', overflow: 'hidden' }}>
@@ -1295,7 +1297,7 @@ export default function OrdersView() {
                       ))}
                       <Box sx={{ minWidth: 0, gridColumn: { xs: '1 / -1', md: 'auto' }, borderBlockStart: { xs: '1px solid var(--mui-palette-divider)', md: 'none' }, pt: { xs: 1.25, md: 0 } }}>
                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                          مبلغ نهایی
+                          {order.campaignSnapshot&&<span>{order.campaignSnapshot.title} · صرفه‌جویی {formatPrice(order.campaignSnapshot.savings+order.campaignSnapshot.shippingSavings)}<br/></span>}مبلغ نهایی
                         </Typography>
                         <Typography variant="h6" fontWeight={850} color="primary.main" sx={{ overflowWrap: 'anywhere' }}>
                           {formatPrice(order.grandTotal)}

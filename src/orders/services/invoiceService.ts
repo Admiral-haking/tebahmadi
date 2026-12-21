@@ -1,3 +1,5 @@
+import {timed} from "@/observability/store-timing";
+import {checkoutQuote, type CampaignSummary} from "@/campaigns/checkout";
 import mongoose, { Types, type ClientSession } from 'mongoose';
 import { revalidateTag, TAGS } from '@/lib/cache';
 import ProductModel, {
@@ -57,6 +59,7 @@ export type ShippingPaymentMethod = 'online' | 'on_delivery';
 export type CampaignAttribution = { campaign?: string; source?: string; medium?: string };
 
 export interface InvoicePricingInput {
+  campaignRequest?:{selected:string[],expected?:string};
   userId?: string;
   lines: InvoiceLineInput[];
   transportId: string;
@@ -71,6 +74,7 @@ export interface InvoicePricingInput {
 }
 
 interface InvoiceLineSnapshot {
+  giftRule?:string;
   productId: Types.ObjectId;
   productSlug: string;
   variantId: Types.ObjectId;
@@ -99,6 +103,7 @@ interface BuiltLine {
 }
 
 type InvoiceCreatePayload = {
+  _id:Types.ObjectId; campaignSnapshot?:CampaignSummary;
   number: string;
   checkoutAttemptKey?: string;
   status: InvoiceStatus;
@@ -130,6 +135,7 @@ type InvoiceCreatePayload = {
 };
 
 interface PricingComputation {
+  campaign?: Awaited<ReturnType<typeof checkoutQuote>>;
   lines: InvoiceLineSnapshot[];
   subtotal: number;
   totalWeightGrams: number;
@@ -157,6 +163,7 @@ interface PricingComputation {
 }
 
 interface PricingOptions {
+  order?:string;
   session?: ClientSession;
 }
 
@@ -616,7 +623,7 @@ export async function adjustInventoryForInvoice(
       modifiedProducts.add(productId);
       product.markModified('variants');
     } catch (error) {
-      if (mode === 'restore' && error instanceof InventoryAdjustmentError) {
+      if (!invoice.campaignSnapshot?.gifts?.length && mode === 'restore' && error instanceof InventoryAdjustmentError) {
         console.warn(
           `Skipping inventory restore for invoice ${invoice.number ?? invoice._id.toString()} line ${variantId}`,
           error.reason,
@@ -655,7 +662,7 @@ async function adjustInventorySafely(
   try {
     await adjustInventoryForInvoice(invoice, mode, session);
   } catch (error) {
-    if (mode === 'restore' && error instanceof InventoryAdjustmentError && isSkippableInventoryError(error)) {
+    if (!invoice.campaignSnapshot?.gifts?.length && mode === 'restore' && error instanceof InventoryAdjustmentError && isSkippableInventoryError(error)) {
       console.warn(`Inventory restore skipped for invoice ${invoice.number ?? invoice._id.toString()} (${context}): ${error.reason}`);
       return;
     }
@@ -1014,11 +1021,11 @@ async function computePricing(
   options: PricingOptions = {}
 ): Promise<PricingComputation> {
   const now = input.now ?? new Date();
-  const { builtLines, subtotal, totalWeightGrams, productTypeVersions } = await buildLines(
+  const { builtLines, subtotal, totalWeightGrams, productTypeVersions } = await timed("checkout.products",()=>buildLines(
     input.lines,
     now,
     options.session
-  );
+  ));
 
   const offerLines = builtLines.map((line) => line.offerLine);
   let discountTotal = 0;
@@ -1046,13 +1053,13 @@ async function computePricing(
   }
 
 
-  const transportQuote = await quoteShipping({
+  const transportQuote = await timed("checkout.shipping",()=>quoteShipping({
     carrierId: input.transportId,
     totalWeightGrams,
     destinationState: input.address?.state,
     destinationCity: input.address?.city,
     destinationRegion: input.address?.city ?? input.address?.state,
-  });
+  }));
   if (!transportQuote.ok) {
     throw new Error(`Transport quote failed: ${transportQuote.reason}`);
   }
@@ -1064,14 +1071,37 @@ async function computePricing(
   const chargeNow = paymentMethod === 'online';
   const chargedPrice = chargeNow ? effectiveShippingPrice : 0;
   const deferredPrice = chargeNow ? 0 : effectiveShippingPrice;
-  const shippingTotal = chargedPrice;
   const discountClamped = clampNonNegative(discountTotal);
-  const grandTotal = Math.max(0, subtotal - discountClamped + shippingTotal);
-
+  let giftLines:InvoiceLineSnapshot[]=[];
+  let giftWeight=0;
+  const campaign=input.campaignRequest && input.userId && chargeNow && process.env.CAMPAIGN_CHECKOUT==="1" && supportsMongoTransactions()
+   ? await timed("checkout.campaign",()=>checkoutQuote(mongoose.connection.db!,{
+      account:input.userId!,subtotal,coupon:discountClamped,hasCoupon:!!input.offerCode,
+      shipping:chargedPrice,weight:totalWeightGrams,lines:builtLines.map(l=>l.invoiceLine),
+      selected:input.campaignRequest!.selected,
+      async prepareGifts(items){
+        const gifts=await buildLines(items.map(({productId,variantId})=>({productId,variantId,qty:1})),now,options.session);
+        giftLines=gifts.builtLines.map(({invoiceLine},i)=>{
+          if(invoiceLine.sku!==items[i].sku || invoiceLine.priceModel!=="fixed" || invoiceLine.unitPriceBase!==items[i].retail)throw Error("GIFT_UNAVAILABLE");
+          return {...invoiceLine,title:"هدیه · "+invoiceLine.title,unitPriceEffective:0,variantOfferAmount:invoiceLine.unitPriceBase,lineTotal:0};
+        });
+        Object.assign(productTypeVersions,gifts.productTypeVersions);
+        giftWeight=gifts.totalWeightGrams;
+        if(!giftWeight)return 0;
+        const packed=await quoteShipping({carrierId:input.transportId,totalWeightGrams:totalWeightGrams+giftWeight,
+          destinationState:input.address?.state,destinationCity:input.address?.city,destinationRegion:input.address?.city??input.address?.state});
+        if(!packed.ok)return Number.NaN;
+        return Math.max(0,packed.price-baseShippingPrice);
+      }
+   },options.session,options.order)):null;
+  if(options.order && input.campaignRequest?.expected!==campaign?.summary.token)throw Error('CAMPAIGN_CHANGED')
+  const shippingTotal=campaign?.summary.shipping??chargedPrice
+  const grandTotal=campaign?.summary.payable??Math.max(0,subtotal-discountClamped+shippingTotal)
   return {
-    lines: builtLines.map((line) => line.invoiceLine),
+    campaign,
+    lines: [...builtLines.map((line) => line.invoiceLine),...(campaign?.summary.gifts.length?giftLines:[]).map((line,i)=>({...line,giftRule:campaign?.summary.gifts[i].rule}))],
     subtotal,
-    totalWeightGrams,
+    totalWeightGrams:totalWeightGrams+(campaign?.summary.gifts.length?giftWeight:0),
     offer:
       offerType && input.offerCode
         ? {
@@ -1083,17 +1113,17 @@ async function computePricing(
         }
         : undefined,
     shipping: {
-      price: effectiveShippingPrice,
+      price: campaign?.summary.shipping??effectiveShippingPrice,
       breakdown: transportQuote.breakdown,
       transportId: toObjectId(input.transportId),
       transportName: transportQuote.carrier.name,
-      chargedPrice,
+      chargedPrice: shippingTotal,
       deferredPrice,
       paymentMethod,
       rowLabel:
         transportQuote.carrier.pricingRows?.[transportQuote.rowIndex]?.label ?? undefined,
     },
-    discountTotal: discountClamped,
+    discountTotal: discountClamped+(campaign?.summary.savings??0),
     shippingTotal,
     grandTotal,
     productTypeVersions,
@@ -1106,6 +1136,7 @@ export async function previewInvoice(
 ) {
   const pricing = await computePricing(input, options);
   return {
+    campaign:pricing.campaign,
     lines: pricing.lines,
     subtotal: pricing.subtotal,
     discountTotal: pricing.discountTotal,
@@ -1142,7 +1173,8 @@ async function executeInvoiceCreation(
   if (!input.userId) {
     throw new Error('invoice_user_required');
   }
-  const pricing = await computePricing(input, session ? { session } : {});
+  const orderId=new Types.ObjectId()
+  const pricing = await computePricing(input, {session,order:orderId.toString()});
 
   if (pricing.offer) {
     const redemption = await redeemAtomic({
@@ -1158,6 +1190,7 @@ async function executeInvoiceCreation(
   const number = await generateInvoiceNumber(session);
 
   const invoiceDoc: InvoiceCreatePayload = {
+    _id:orderId,campaignSnapshot:pricing.campaign?.summary,
     number,
     checkoutAttemptKey: input.checkoutAttemptKey?.trim() || undefined,
     status: 'pending' as const,
@@ -1253,7 +1286,9 @@ export async function createInvoice(input: InvoicePricingInput): Promise<Invoice
   const attemptKey = input.checkoutAttemptKey?.trim();
   const findExistingAttempt = async () => {
     if (!attemptKey || !input.userId) return null;
-    return InvoiceModel.findOne({ userId: input.userId, checkoutAttemptKey: attemptKey }).exec();
+    const invoice=await InvoiceModel.findOne({ userId: input.userId, checkoutAttemptKey: attemptKey }).exec();
+    if(invoice && (invoice.campaignSnapshot?.token!==input.campaignRequest?.expected || (invoice.campaignSnapshot && invoice.status!=="pending")))throw Error("CAMPAIGN_CHANGED")
+    return invoice
   };
 
   const existing = await findExistingAttempt();
@@ -1777,6 +1812,10 @@ async function runInvoiceMaintenanceSweep(): Promise<void> {
   try {
     await cancelExpiredPendingInvoicesBatch();
     await finalizeOverdueShippedInvoicesBatch();
+    if(process.env.CAMPAIGN_CHECKOUT==="1" && mongoose.connection.readyState===1){
+      const {sweepReservations}=await import("@/campaigns/reconcile")
+      await sweepReservations(mongoose.connection.getClient())
+    }
   } finally {
     schedulerState.__invoiceMaintenanceSweepInFlight = false;
   }

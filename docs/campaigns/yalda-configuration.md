@@ -1,0 +1,4 @@
+# Editable Yalda configuration
+New campaigns start blank. The optional JSON starter contains Persian sample copy without products, dates, prices, shipping charges, rules or rewards. The administrator supplies the business data. The editor accepts up to 500 price rows with unique SKU and row identifiers, nullable prices, nullable shipping override, gift descriptions and eligibility conditions. A null shipping rate preserves the scenario's existing quote. Zero is explicitly free. A positive quantity for an unpriced item fails simulation. Price rows are added to the scenario's other items. No live catalog changes occur.
+
+The original /yalda guest preview uses starter copy. With YALDA_PREVIEW=1, authorized editors can preview saved copy through /yalda?campaign=SLUG&version=N. Public information pages do not publish poetry. Commercial clearance remains unresolved.
