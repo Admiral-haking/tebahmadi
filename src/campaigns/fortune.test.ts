@@ -43,9 +43,10 @@ it("respects the editor's enabled set and interpretation",async()=>{
 });
 
 it("rate limits repeated public fortune requests per client",async()=>{
- vi.stubEnv("YALDA_PREVIEW","0");
+ vi.stubEnv("YALDA_PREVIEW","1");
+ vi.stubEnv("MONGO_URI","");
  const req=request("198.51.100.77");
- for(let i=0;i<20;i++)expect((await POST(req)).status).toBe(404);
+ for(let i=0;i<20;i++)expect((await POST(req)).status).toBe(200);
  expect((await POST(req)).status).toBe(429);
  vi.unstubAllEnvs();
 });
