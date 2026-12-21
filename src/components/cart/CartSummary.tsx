@@ -1,7 +1,7 @@
 'use client';
 
 import { ReactNode, useEffect, useMemo, useRef, useState, useTransition } from 'react';
-import { Box, Button, Chip, CircularProgress, Divider, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Stack, Typography } from '@mui/material';
 
 import {
   priceCartAction,
@@ -62,6 +62,7 @@ export default function CartSummary({
   const { lines, state } = useCart();
   const {user}=useAuth()
   const [campaignSelected,selectCampaign]=useState<string[]>([])
+  const [selectionPrompt,setSelectionPrompt]=useState<{optionId:string;checked:boolean;conflicts:string[];error?:string}|null>(null)
   const [refresh,requote]=useState(0)
   useEffect(()=>{selectCampaign([])},[user?.id])
 
@@ -168,6 +169,14 @@ export default function CartSummary({
     return () => {stale=true;clearTimeout(timer)};
   }, [lines, state,campaignSelected,user?.id,selectedGateway,refresh]);
   const promotion=pricingResult.status==="success"?pricingResult.campaign:null
+  const confirmCampaignSelection=()=>{
+    if(!promotion||!selectionPrompt)return
+    const option=promotion.options.find(o=>o.id===selectionPrompt.optionId)
+    if(!option||selectionPrompt.error){setSelectionPrompt(null);return}
+    void fetch(`/api/campaigns/${promotion.summary.slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:selectionPrompt.checked?"reward_selected":"reward_removed",pool:promotion.summary.pool,reward:option.id})}).catch(()=>{});
+    selectCampaign(prev=>selectionPrompt.checked?[...prev.filter(id=>!selectionPrompt.conflicts.includes(id)),option.id]:prev.filter(id=>id!==option.id))
+    setSelectionPrompt(null)
+  }
   useEffect(()=>{
     if(!promotion)return;
     const key=promotion.summary.pool+":"+promotion.summary.version;
@@ -337,13 +346,13 @@ export default function CartSummary({
           <label><input type="checkbox" disabled={option.locked||(!campaignSelected.includes(option.id)&&option.reason==="موجودی کافی نیست")} checked={option.confirmed||campaignSelected.includes(option.id)} onChange={event=>{
            const checked=event.target.checked
            const conflicts=promotion.options.filter(o=>(o.confirmed||campaignSelected.includes(o.id))&&(option.replaces.includes(o.id)||option.excludes.includes(o.id)||o.excludes.includes(option.id)||(o.group===option.group&&option.limit===1)))
-           if(checked&&conflicts.some(o=>o.locked)){window.alert("این انتخاب با هدیهٔ قفل‌شده سازگار نیست.");return}
+           if(checked&&conflicts.some(o=>o.locked)){setSelectionPrompt({optionId:option.id,checked,conflicts:conflicts.map(o=>o.id),error:"این انتخاب با هدیهٔ قفل‌شده سازگار نیست و نمی‌توان آن را جایگزین کرد."});return}
            if(checked&&promotion.options.filter(o=>o.group===option.group && campaignSelected.includes(o.id) && !conflicts.includes(o)).length>=option.limit){
-             window.alert("برای انتخاب هدیهٔ جدید ابتدا یکی از انتخاب‌های این گروه را بردارید.");return
+             setSelectionPrompt({optionId:option.id,checked,conflicts:[],error:"سقف انتخاب این گروه تکمیل است. ابتدا یک هدیه را حذف کنید."});return
            }
-           if(checked&&conflicts.length&&!window.confirm('با این انتخاب، این موارد حذف می‌شوند: '+conflicts.map(o=>o.title).join('، ')))return
+           if(checked&&conflicts.length){setSelectionPrompt({optionId:option.id,checked,conflicts:conflicts.map(o=>o.id)});return}
            void fetch(`/api/campaigns/${promotion.summary.slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:checked?"reward_selected":"reward_removed",pool:promotion.summary.pool,reward:option.id})}).catch(()=>{});
-           selectCampaign(prev=>checked?[...prev.filter(id=>!conflicts.some(o=>o.id===id)),option.id]:prev.filter(id=>id!==option.id))
+           selectCampaign(prev=>checked?[...prev,option.id]:prev.filter(id=>id!==option.id))
           }}/>{option.title}</label><Typography variant="body2">{[option.gift && "یک واحد "+option.gift,option.giftSku,option.description,option.confirmed?"انتخاب ثبت‌شده · "+option.reason:option.reason].filter(Boolean).join(" · ")}</Typography></Box>)}
           {promotion.summary.gifts.map(g=><Line key={g.rule} label={"هدیه · "+g.title+" · "+g.sku} value="رایگان"/>)}
           {promotion.summary.effects.filter(e=>e.action!=="gift").map(e=><Line key={e.id} label={e.title} value={e.amount?formatToman(e.amount):'✓'}/>)}
@@ -359,6 +368,21 @@ export default function CartSummary({
         />
         <Line label="هزینه حمل" value={shippingDisplay} />
       </Stack>
+
+      <Dialog open={Boolean(selectionPrompt)} onClose={()=>setSelectionPrompt(null)} aria-labelledby="campaign-selection-title" dir="rtl" fullWidth maxWidth="xs">
+        <DialogTitle id="campaign-selection-title">تأیید انتخاب هدیه</DialogTitle>
+        <DialogContent>
+          {selectionPrompt?.error ? <Alert severity="info">{selectionPrompt.error}</Alert> : <>
+            <Typography>با این انتخاب، هدیه‌های زیر از انتخاب‌های شما حذف می‌شوند:</Typography>
+            <ul>{selectionPrompt?.conflicts.map(id=><li key={id}>{promotion?.options.find(o=>o.id===id)?.title??id}</li>)}</ul>
+            <Typography>آیا می‌خواهید ادامه دهید؟</Typography>
+          </>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={()=>setSelectionPrompt(null)}>بازگشت</Button>
+          {!selectionPrompt?.error&&<Button variant="contained" onClick={confirmCampaignSelection}>تأیید جایگزینی</Button>}
+        </DialogActions>
+      </Dialog>
 
       <Divider sx={{ my: 2 }} />
 
