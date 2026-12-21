@@ -256,6 +256,7 @@ async function handle(req: NextRequest, write: boolean) {
       enabled: true,
       timeoutMs: command.minutes * 60000,
       remaining: command.budget,
+      budget: command.budget,
       consumed: 0,
       held: 0,
       checkout: {

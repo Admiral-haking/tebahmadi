@@ -1,6 +1,7 @@
 "use client";
 import DailyReport from "./DailyReport";
 import ZibalCampaignRefund from "./ZibalCampaignRefund";
+import HealthPanel from "./HealthPanel";
 import Link from "next/link";
 import { useState } from "react";
 type Report = {
@@ -79,6 +80,7 @@ export default function Operations({
         را متوقف نمی‌کند.
       </p>
       <p><Link href="/admin/zibal-refunds">تنظیمات و استعلام بازپرداخت زیبال</Link></p>
+      <HealthPanel slug={slug} />
       <button disabled={busy} onClick={() => run()}>
         بررسی آمادگی و گزارش
       </button>

@@ -38,7 +38,7 @@ Verified means observed locally under the conditions in [testing](testing.md). N
 | Reporting | Partial | Daily report and CSV include anonymous per-day visitor counts, landing/fortune views, campaign and reward impressions, reward selections/removals, checkout starts, settled orders/customers, payable/refunds, gross and net merchandise, campaign discounts, shipping subsidy, gift retail value, measured gift cost when reliably stored, average order value, and net campaign budget use. A product/physical-gift table and CSV now aggregate quantities and stored invoice-line amounts from paid or refunded campaign invoice snapshots. Event counts are directional and cookie-based, and the report remains reservation-day grouped. Customer cohorts, product-level refund allocation, cross-campaign comparison and Excel exports remain missing. Attributed sales are not claimed as incremental revenue; profit is not reported without trustworthy costs. |
 | Performance | Partial | [Measurements](../performance/latency-report.md). Origin diagnosis blocked by missing telemetry. |
 | Security | Partial | Role checks observed, invalid financial configurations rejected. No independent audit. |
-| Automation | Partial | Request-time schedule, bounded reservation sweep and optional scheduled report snapshots. Full discrepancy management remains incomplete. |
+| Automation | Partial | Request-time schedule, bounded reservation sweep, optional scheduled report snapshots and read-only scheduled budget, reservation and gift mapping diagnostics. Physical warehouse counts and manual financial corrections remain external. |
 | Deployment | Blocked | Production topology, provider sandbox and poetry clearance unverified. Keep financial flag off. |
 
 ### Implementation map

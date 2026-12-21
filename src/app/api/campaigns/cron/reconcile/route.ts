@@ -4,6 +4,7 @@ import { connectMongoose } from "@/lib/mongoose";
 import { sweepReservations } from "@/campaigns/reconcile";
 import { sweepZibalRefunds } from "@/payments/zibalRefundService";
 import { runScheduledReports } from "@/campaigns/scheduled-reports";
+import { runScheduledHealth } from "@/campaigns/health-schedule";
 
 export const runtime="nodejs";
 export const maxDuration=60;
@@ -25,7 +26,10 @@ export async function GET(request:NextRequest) {
     let reports;
     try { reports = await runScheduledReports(mongo.connection.db!); }
     catch { reports = { completed: 0, failed: 1 }; }
-    return NextResponse.json({status:"succeeded",refunds,reports},{headers:{"Cache-Control":"no-store"}});
+    let health;
+    try { health = await runScheduledHealth(mongo.connection.getClient()); }
+    catch { health = { completed: 0, failed: 1 }; }
+    return NextResponse.json({status:"succeeded",refunds,reports,health},{headers:{"Cache-Control":"no-store"}});
   } catch {
     return NextResponse.json({error:"اجرای تطبیق رزروها ناموفق بود."},{status:502,headers:{"Cache-Control":"no-store"}});
   }

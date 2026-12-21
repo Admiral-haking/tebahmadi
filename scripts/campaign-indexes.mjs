@@ -21,6 +21,8 @@ try {
   await client.db().collection("campaign_workflow_blocks").createIndex({ active: 1, created: -1 }, { name: "campaign_workflow_block_list" });
   await client.db().collection("campaign_report_schedules").createIndex(
     { enabled: 1, lastChecked: 1, _id: 1 }, { name: "campaign_report_schedule_scan" });
+  await client.db().collection("campaign_health_schedules").createIndex(
+    { enabled: 1, nextAt: 1, _id: 1 }, { name: "campaign_health_schedule_scan" });
   const reportRuns = client.db().collection("campaign_report_runs");
   await reportRuns.createIndex({ slug: 1, day: -1 }, { name: "campaign_report_history" });
   await reportRuns.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "campaign_report_expiry" });
