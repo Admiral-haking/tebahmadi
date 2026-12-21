@@ -528,21 +528,21 @@ function convertQuantitySafely(value: number, fromUnit: string | undefined, toUn
   return convertQuantity(value, fromUnit, toUnit);
 }
 
-function computeInventoryDelta(line: InvoiceDocument['lines'][number], variant: VariantSchema): number {
+function computeInventoryDelta(line: InvoiceDocument['lines'][number], variant: VariantSchema, received = 0): number {
   const trackingUnit = variant.inventory?.trackingUnit;
   if (!trackingUnit) {
     throw new InventoryAdjustmentError('invalid_inventory_configuration', 'Variant inventory tracking unit missing');
   }
 
   if (line.priceModel === 'fixed') {
-    const qty = line.qty ?? 0;
+    const qty = (line.qty ?? 0) - received;
     if (qty <= 0) {
       throw new InventoryAdjustmentError('invalid_inventory_configuration', 'Invalid quantity in invoice line');
     }
     return qty;
   }
 
-  const requestedQty = line.requestedQty ?? 0;
+  const requestedQty = (line.requestedQty ?? 0) - received;
   if (requestedQty <= 0) {
     throw new InventoryAdjustmentError('invalid_inventory_configuration', 'Invalid requested quantity in invoice line');
   }
@@ -603,12 +603,10 @@ export async function adjustInventoryForInvoice(
         throw new InventoryAdjustmentError('variant_not_found', `Variant ${variantId} not found for product ${productId}`);
       }
 
-      let delta = computeInventoryDelta(line, variant);
-      if (mode === "restore" && line.receivedQty) {
-        if (line.priceModel !== "fixed" || line.receivedQty > delta) throw Error("INVALID_RETURN");
-        delta -= line.receivedQty;
-        if (!delta) continue;
-      }
+      const received = mode === "restore" ? line.receivedQty ?? 0 : 0;
+      const ordered = line.priceModel === "fixed" ? line.qty : line.requestedQty;
+      if (received > 0 && received === ordered) continue;
+      const delta = computeInventoryDelta(line, variant, received);
       if (delta <= 0) {
         throw new InventoryAdjustmentError('invalid_inventory_configuration', 'Computed inventory delta is not positive');
       }

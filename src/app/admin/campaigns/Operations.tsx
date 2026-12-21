@@ -2,7 +2,7 @@
 import DailyReport from "./DailyReport";
 import { useState } from "react";
 type Report = {
-  items:Record<string,{title:string;sku:string;qty:number;receivedQty?:number;giftRule?:string;priceModel:string}[]>;
+  items:Record<string,{title:string;sku:string;qty:number;requestedQty?:number;requestedUnit?:string;unitOfMeasure?:string;receivedQty?:number;giftRule?:string;priceModel:string}[]>;
   enabled: boolean;
   transactions: boolean;
   rows: {
@@ -281,16 +281,19 @@ export default function Operations({
                 )}
               {r.status==="redeemed" && !r.cancellationPending && report.items?.[r.order]?.map((line,index)=>{
                 const received=line.receivedQty??0;
-                if(line.priceModel!=="fixed")return null;
+                const fixed=line.priceModel==="fixed";
+                const ordered=fixed?line.qty:line.requestedQty??0;
+                const unit=fixed?"عدد":line.requestedUnit??line.unitOfMeasure;
+                if(!unit)return null;
                 return <form key={index} onSubmit={event=>{
                   event.preventDefault();
                   const target=Number(new FormData(event.currentTarget).get("target"));
-                  if(confirm("افزودن "+(target-received)+" عدد به موجودی انبار بدون بازپرداخت وجه؟"))
+                  if(confirm("افزودن "+(target-received)+" "+unit+" به موجودی انبار بدون بازپرداخت وجه؟"))
                     void run({operation:"receive",version:report.rows.find(p=>p._id===r.pool)?.version,order:r.order,index,target});
                 }}>
                   <strong>{line.giftRule?"هدیه":"کالا"} · {line.title} · {line.sku}</strong>
-                  <span> تحویل انبار {received} از {line.qty} </span>
-                  {received<line.qty && <><label>تعداد کل تحویل‌شده<input required type="number" name="target" min={received+1} max={line.qty}/></label>
+                  <span> تحویل انبار {received} از {ordered} {unit} </span>
+                  {received<ordered && <><label>مقدار کل تحویل‌شده<input required type="number" name="target" min={fixed?received+1:received} step={fixed?1:"any"} max={ordered}/></label>
                   <button disabled={busy}>ثبت تحویل انبار</button></>}
                 </form>
               })}
