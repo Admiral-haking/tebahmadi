@@ -429,6 +429,25 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       await Promise.all([receive(),receive()]);
       expect(await db.collection("campaign_returns").countDocuments({order:returned})).toBe(1);
       await expect(receiveLine(client,giftPool._id,returned,giftIndex,99,"admin")).rejects.toThrow("INVALID_RETURN");
+      // A settled historical invoice sold by kg, with inventory tracked in grams.
+      const weightedProduct=id(), weightedVariant=id();
+      await Product.collection.insertOne({
+        _id:weightedProduct,slug:"weighted",title:"وزنی",productTypeId:id(),typeVersion:1,
+        status:"active",variants:[{_id:weightedVariant,sku:"WEIGHT",active:true,
+          price:{model:"per_unit",amount:1000,unitOfMeasure:"kg"},
+          inventory:{trackingUnit:"g",quantity:1500}}]
+      });
+      const weightedIndex=purchased.lines.length;
+      await db.collection<{lines:Record<string,unknown>[]}>("invoices").updateOne({_id:purchased._id},{$push:{lines:{
+        productId:weightedProduct,variantId:weightedVariant,sku:"WEIGHT",title:"وزنی",
+        productSlug:"weighted",priceModel:"per_unit",requestedQty:0.5,requestedUnit:"kg",
+        unitOfMeasure:"kg",unitPriceBase:1000,unitPriceEffective:0,lineTotal:0,
+      }}});
+      const receiveWeight=(qty:number)=>receiveLine(client,giftPool._id,returned,weightedIndex,qty,"admin");
+      await Promise.all([receiveWeight(0.125),receiveWeight(0.125)]);
+      const weightStock=async()=>(await Product.findById(weightedProduct))?.variants[0].inventory.quantity;
+      expect(await weightStock()).toBe(1625);
+      await expect(receiveWeight(0.51)).rejects.toThrow("INVALID_RETURN");
       const receipt = randomUUID();
       for (let i = 0; i < 2; i++)
         await recordRefund(
@@ -440,6 +459,7 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
           "admin",
           true,
         );
+      expect(await weightStock()).toBe(2000);
       expect(
         (await Product.findById(productId))?.variants[0].inventory.quantity,
       ).toBe(3);
