@@ -249,7 +249,7 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       const ref = randomUUID();
       for (let i = 0; i < 2; i++)
         expect(
-          (await recordRefund(client, pool._id, order, ref, 425, "admin"))
+          (await recordRefund(client, pool._id, order, ref, 425, "admin", false, [{line:0,amount:425}]))
             .restored,
         ).toBe(125);
       await expect(
@@ -261,6 +261,16 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
         held: 0,
         consumed: 0,
       });
+      const {dailyReport}=await import("./report");
+      const today=Date.now();
+      const period={from:new Date(today-86400000),until:new Date(today+86400000)};
+      const days=await dailyReport(db,[pool._id],period);
+      expect(days.find(day=>day.paid===1)).toMatchObject({
+        refunded:850,productRefund:425,shippingRefund:0,unallocatedRefund:425,
+        restored:250,payable:850
+      });
+      await expect(recordRefund(client,pool._id,order,ref,425,"admin",false,
+        [{line:"shipping",amount:425}])).rejects.toThrow("REFERENCE_CONFLICT");
       // Two independently keyed checkouts race for the last permitted use.
       // The earlier redeemed order counts even after its budget adjustment.
       await pools.updateOne(
