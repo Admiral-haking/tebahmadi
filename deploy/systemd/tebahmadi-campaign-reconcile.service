@@ -1,0 +1,17 @@
+[Unit]
+Description=Reconcile pending campaign payment reservations
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ali
+Group=ali
+WorkingDirectory=/home/ali/tebahmadi
+EnvironmentFile=/home/ali/tebahmadi/.env.local
+ExecStart=/usr/bin/node /home/ali/tebahmadi/scripts/campaign-reconcile.mjs
+TimeoutStartSec=60
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only

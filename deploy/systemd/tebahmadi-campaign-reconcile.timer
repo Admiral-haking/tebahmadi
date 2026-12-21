@@ -1,0 +1,12 @@
+[Unit]
+Description=Reconcile campaign payment reservations every minute
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=1min
+AccuracySec=15s
+Persistent=true
+Unit=tebahmadi-campaign-reconcile.service
+
+[Install]
+WantedBy=timers.target
