@@ -96,6 +96,27 @@ export default function Workflow({
     warn("");
     edit((c) => c.groups.splice(to, 0, ...c.groups.splice(from, 1)));
   }
+  function moveRule(fromGroup:number, fromRule:number, toGroup:number) {
+    if(fromGroup===toGroup || !data.groups[fromGroup]?.rules[fromRule] || !data.groups[toGroup])return;
+    const draft=structuredClone(data);
+    const [rule]=draft.groups[fromGroup].rules.splice(fromRule,1);
+    draft.groups[toGroup].rules.push(rule);
+    const prior=new Set<string>();
+    for(const group of draft.groups){
+      for(const candidate of group.rules){
+        if([...candidate.requires,...candidate.replaces].some(id=>!prior.has(id))){
+          warn("جابه‌جایی قانون به رابطهٔ وابستگی آسیب می‌زند.");
+          return;
+        }
+        prior.add(candidate.id);
+      }
+    }
+    warn("");
+    edit(current=>{
+      const [moved]=current.groups[fromGroup].rules.splice(fromRule,1);
+      current.groups[toGroup].rules.push(moved);
+    });
+  }
   return (
     <section>
       <h3>نقشهٔ اجرا</h3>
@@ -270,14 +291,20 @@ export default function Workflow({
                 key={g.id}
                 dir="rtl"
                 draggable
-                onDragStart={(e) =>
-                  e.dataTransfer.setData("application/x-group", String(i))
-                }
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("application/x-group", String(i));
+                  e.dataTransfer.effectAllowed="move";
+                }}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
                   const id = e.dataTransfer.getData("application/x-group");
-                  if (id) move(Number(id), i);
+                  if(id)move(Number(id),i);
+                  const rule=e.dataTransfer.getData("application/x-rule");
+                  if(rule){
+                    const [fromGroup,fromRule]=rule.split(":").map(Number);
+                    moveRule(fromGroup,fromRule,i);
+                  }
                 }}
                 style={{
                   position: "absolute",
@@ -299,6 +326,12 @@ export default function Workflow({
                 key={r.id}
                 dir="rtl"
                 aria-pressed={source === r.id}
+                draggable
+                onDragStart={event=>{
+                  const node=nodes.find(item=>item.r.id===r.id)!;
+                  event.dataTransfer.setData("application/x-rule",node.i+":"+node.j);
+                  event.dataTransfer.effectAllowed="move";
+                }}
                 onClick={() => connect(r)}
                 style={{
                   position: "absolute",
