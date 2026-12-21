@@ -6,3 +6,5 @@ const response = await fetch(new URL("/api/campaigns/cron/reconcile", baseUrl), 
   signal: AbortSignal.timeout(50_000),
 });
 if (!response.ok) throw Error(`Campaign reconciliation failed with HTTP ${response.status}`);
+const result = await response.json();
+if (result.reports?.failed) throw Error("Scheduled campaign reports require retry");

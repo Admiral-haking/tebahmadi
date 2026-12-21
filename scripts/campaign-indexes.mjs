@@ -18,6 +18,11 @@ try {
   const drafts = client.db().collection("campaign_editor_drafts");
   await drafts.createIndex({ owner: 1, updated: -1 }, { name: "campaign_editor_draft_owner" });
   await drafts.createIndex({ expires: 1 }, { expireAfterSeconds: 0, name: "campaign_editor_draft_expiry" });
+  await client.db().collection("campaign_report_schedules").createIndex(
+    { enabled: 1, lastChecked: 1, _id: 1 }, { name: "campaign_report_schedule_scan" });
+  const reportRuns = client.db().collection("campaign_report_runs");
+  await reportRuns.createIndex({ slug: 1, day: -1 }, { name: "campaign_report_history" });
+  await reportRuns.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "campaign_report_expiry" });
   await client.db().collection("refunds").createIndex(
     { gateway: 1, status: 1, "meta.zibal.checkLeaseUntil": 1, requestedAt: 1 },
     { name: "zibal_refund_sweep" },
