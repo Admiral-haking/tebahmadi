@@ -11,6 +11,7 @@ import { Types, type PipelineStage } from "mongoose";
 import type { RawSearchParams } from "./search-params";
 import { isMongoConfigured, queryPreviewStoreProducts } from "@/lib/preview-fallback";
 import { normalizePersianText } from "@/lib/format";
+import { inStockPriceRange } from "./price-range";
 
 const STORE_PAGE_SIZE = 24;
 
@@ -243,24 +244,8 @@ function buildComputeStages(prices:Map<string,number>,discountOnly=false,now=new
     }}}}]:[]),
     {
       $addFields: {
-        minPrice: {
-          $min: {
-            $map: {
-              input: "$activeVariants",
-              as: "variant",
-              in: "$$variant.campaignEffectivePrice",
-            },
-          },
-        },
-        maxPrice: {
-          $max: {
-            $map: {
-              input: "$activeVariants",
-              as: "variant",
-              in: "$$variant.campaignEffectivePrice",
-            },
-          },
-        },
+        minPrice: inStockPriceRange("$$variant.campaignEffectivePrice", "min"),
+        maxPrice: inStockPriceRange("$$variant.campaignEffectivePrice", "max"),
         inventoryTotal: {
           $sum: {
             $map: {
@@ -348,7 +333,7 @@ export async function formatFinalProduct(
     if (!Number.isNaN(quantity)) {
       inventoryTotal += quantity;
     }
-    if (Number.isNaN(basePrice)) {
+    if (quantity <= 0 || Number.isNaN(basePrice)) {
       return;
     }
     if(quantity>0 && variant.price.model==="fixed"){
