@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { appearanceSchema } from "./appearance-schema";
 export const fields = {
   subtotal: "جمع سبد",
   eligible: "مبلغ مشمول",
@@ -179,6 +180,7 @@ export const definition = z
     slug: id,
     title,
     headline: title,
+    appearance: appearanceSchema.optional(),
     homeBanner: z.boolean().optional(),
     bannerLabel: title.optional(),
     floatingButton: z.boolean().optional(),

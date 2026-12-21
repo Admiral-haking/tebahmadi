@@ -5,19 +5,19 @@
   overflow: hidden;
   max-width: 1200px;
   margin: 12px auto;
-  border: 1px solid #e6be73;
+  border: 1px solid var(--yalda-accent, #e6be73);
   border-radius: 20px;
-  color: #fff4dd;
-  background: linear-gradient(110deg, #10182b, #481329 65%, #75162c);
+  color: var(--yalda-text, #fff4dd);
+  background: linear-gradient(110deg, var(--yalda-background, #10182b), var(--yalda-surface, #8b1028));
 }
 .bannerText { padding: clamp(18px, 4vw, 48px); }
-.bannerText h2 { color: #e6be73; font-size: clamp(1.3rem, 3vw, 2.5rem); line-height: 1.5; margin: 0; }
+.bannerText h2 { color: var(--yalda-accent, #e6be73); font-size: clamp(1.3rem, 3vw, 2.5rem); line-height: 1.5; margin: 0; }
 .bannerText p { line-height: 1.9; margin: 8px 0 16px; }
 .bannerText a {
   display: inline-block; padding: 9px 18px; border-radius: 24px;
-  background: #e6be73; color: #341524; font-weight: 700; text-decoration: none;
+  background: var(--yalda-accent, #e6be73); color: var(--yalda-on-accent, #341524); font-weight: 700; text-decoration: none;
 }
-.art { min-height: 170px; aspect-ratio: 760 / 340; background: center / contain no-repeat url(/images/yalda-table.svg); }
+.art { min-height: 170px; aspect-ratio: 1859 / 846; background: center / cover no-repeat url(/images/yalda-table-v2-720.webp); }
 .floating { position: fixed; inset-inline-end: 18px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 30; }
 .floating a {
   display: grid; place-items: center; width: 58px; height: 58px; padding: 6px;

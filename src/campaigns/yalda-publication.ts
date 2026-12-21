@@ -7,6 +7,8 @@ import type { Definition } from './definition';
 import { activeFilter } from './catalog';
 import { connectMongoose, isMongoConfigured } from '@/lib/mongoose';
 import { supportsMongoTransactions } from '@/lib/mongo';
+import { appearanceReadable } from './appearance';
+import { appearanceSchema } from './appearance-schema';
 
 export const poetryFingerprint = createHash('sha256').update(JSON.stringify(poems)).digest('hex');
 export type PoetryClearance = { approved: boolean; fingerprint: string; edition: string; reference: string };
@@ -27,9 +29,11 @@ export function selectYaldaLanding(pools: YaldaPool[], now: Date) {
     pool.data.slug === 'yalda' && pool.data.copy?.gift && pool.data.start && pool.data.end &&
     Date.parse(pool.data.start) <= +now && +now < Date.parse(pool.data.end))
     .sort((a, b) => b.checkout!.priority - a.checkout!.priority || a._id.localeCompare(b._id))[0];
+  const parsed = appearanceSchema.safeParse(match?.data.appearance);
+  const appearance = parsed.success && appearanceReadable(parsed.data) ? parsed.data : undefined;
   return match ? { pool: match._id, end: match.data.end!, maxReadings: match.data.maxReadings,
     slug: match.data.slug, title: match.data.title, headline: match.data.headline,
-    copy: match.data.copy!, homeBanner: match.data.homeBanner === true, bannerLabel: match.data.bannerLabel,
+    copy: match.data.copy!, appearance, homeBanner: match.data.homeBanner === true, bannerLabel: match.data.bannerLabel,
     floatingButton: match.data.floatingButton === true } : null;
 }
 export async function reserveFortuneRead(db: Db, pool: string, visitor: string, limit: number, expiresAt: Date) {
@@ -84,7 +88,7 @@ export const publicYaldaLanding = cache(async function publicYaldaLanding() {
     const pools = await db.collection<YaldaPool>('campaign_pools')
       .find({ ...activeFilter(now), 'data.slug': 'yalda' }, {
         projection: { enabled: 1, remaining: 1, 'checkout.priority': 1, 'data.slug': 1,
-          'data.title': 1, 'data.headline': 1, 'data.copy': 1, 'data.start': 1, 'data.end': 1,
+          'data.title': 1, 'data.headline': 1, 'data.copy': 1, 'data.appearance': 1, 'data.start': 1, 'data.end': 1,
           'data.homeBanner': 1, 'data.bannerLabel': 1, 'data.floatingButton': 1, 'data.maxReadings': 1 },
       })
       .sort({ 'checkout.priority': -1, _id: 1 }).limit(32).toArray();

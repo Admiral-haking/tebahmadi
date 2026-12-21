@@ -1062,8 +1062,8 @@ async function finalizeSuccessfulPayment(
     if(invoice.campaignSnapshot?.pool){
       await PaymentTransactionModel.updateOne({_id:transaction._id,status:{$in:["requested","redirected"]}},
         {$set:{status:"verified",verifyPayload,refId:refId??transaction.refId,"meta.campaignReview":true}});
-      await mongoose.connection.db!.collection("campaign_ledger").updateOne(
-        {pool:invoice.campaignSnapshot.pool,order:String(invoice._id)},
+      await mongoose.connection.db!.collection("campaign_ledger").updateMany(
+        {order:String(invoice._id),$or:[{pool:invoice.campaignSnapshot.pool},{primaryPool:invoice.campaignSnapshot.pool}]},
         {$set:{paymentReview:true,reviewTransaction:String(transaction._id)}});
     }
     throw error;

@@ -593,6 +593,30 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       await receiveRegular(0.5);
       expect(await weightStock()).toBe(2500);
       expect(await db.collection("invoice_returns").countDocuments({ order: String(regularId) })).toBe(2);
+
+      // Exercise stacked pricing through the real invoice and Zibal callback.
+      await pools.updateOne({ _id: giftPool._id }, { $set: { enabled: false } });
+      const stackA = poolSchema.parse({ ...pool, _id: "stacka_1", checkout: {
+        ...pool.checkout!, stacking: "stack", priority: 2,
+      }, data: { ...pool.data, slug: "stacka", freight: null, groups: [] } });
+      const stackB = poolSchema.parse({ ...pool, _id: "stackb_1", checkout: {
+        ...pool.checkout!, stacking: "stack", priority: 1,
+      }, data: { ...pool.data, slug: "stackb", prices: [], freight: 50, groups: [{
+        ...pool.data.groups[0], policy: "cumulative",
+      }] } });
+      await pools.insertMany([stackA, stackB]);
+      const stackedInput = { ...input, checkoutAttemptKey: randomUUID(), campaignRequest: { selected: [] as string[] } };
+      const stackedQuote = await previewInvoice(stackedInput);
+      expect(stackedQuote.grandTotal).toBe(850);
+      expect(stackedQuote.campaign?.summary.components?.map(part => part.pool)).toEqual(["stacka_1", "stackb_1"]);
+      const stackedInvoice = await createInvoice({ ...stackedInput, campaignRequest: {
+        selected: [], expected: stackedQuote.campaign!.summary.token,
+      } });
+      const stackedCallback = await payment(stackedInvoice._id, "stacked");
+      expect((await verifyAndFinalize(stackedCallback)).ok).toBe(true);
+      expect((await verifyAndFinalize(stackedCallback)).ok).toBe(true);
+      expect(await pools.findOne({ _id: stackA._id })).toMatchObject({ held: 0, consumed: 100 });
+      expect(await pools.findOne({ _id: stackB._id })).toMatchObject({ held: 0, consumed: 150 });
     } finally {
       await mongoose.disconnect();
       vi.unstubAllEnvs();

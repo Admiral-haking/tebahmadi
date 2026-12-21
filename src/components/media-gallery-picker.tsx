@@ -23,13 +23,14 @@ const faDate = (iso?: string) => {
  * uploader produces, so callers store them exactly like a direct upload.
  */
 export default function MediaGalleryPicker({
-  open, onClose, multiple = false, onSelect, maxFiles,
+  open, onClose, multiple = false, onSelect, maxFiles, scope = "all",
 }: {
   open: boolean;
   onClose: () => void;
   multiple?: boolean;
   onSelect: (ids: string[]) => void;
   maxFiles?: number;
+  scope?: "all" | "gallery";
 }) {
   const [items, setItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -46,7 +47,7 @@ export default function MediaGalleryPicker({
     if (!open) return;
     let alive = true;
     setLoading(true);
-    const params = new URLSearchParams({ page: String(page), scope: "all", kind: "image" });
+    const params = new URLSearchParams({ page: String(page), scope, kind: "image" });
     if (debouncedQ) params.set("q", debouncedQ);
     fetch(`/api/admin/media?${params.toString()}`, { credentials: "include" })
       .then((r) => (r.ok ? r.json() : { items: [], pages: 1 }))
@@ -54,7 +55,7 @@ export default function MediaGalleryPicker({
       .catch(() => { if (alive) setItems([]); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [open, page, debouncedQ]);
+  }, [open, page, debouncedQ, scope]);
 
   function toggle(id: string) {
     setSelected((prev) => {

@@ -1,11 +1,12 @@
 .night {
+  background: #10182b;
   background: radial-gradient(
     ellipse at 50% 46%,
-    #8b1028,
-    #3e1024 48%,
-    #10182b 89%
+    var(--yalda-surface, #8b1028),
+    color-mix(in srgb, var(--yalda-surface, #8b1028) 44%, var(--yalda-background, #10182b)) 48%,
+    var(--yalda-background, #10182b) 89%
   );
-  color: #fff4dd;
+  color: var(--yalda-text, #fff4dd);
   text-align: center;
   padding: clamp(24px, 5vw, 70px) 12px;
   line-height: 2;
@@ -13,14 +14,14 @@
 }
 .night h1 {
   font-size: clamp(23px, 4vw, 48px);
-  color: #e6be73;
+  color: var(--yalda-accent, #e6be73);
   margin: 0.4em 0 0;
 }
 .night button {
   font: inherit;
   font-weight: bold;
-  background: #e6be73;
-  color: #341524;
+  background: var(--yalda-accent, #e6be73);
+  color: var(--yalda-on-accent, #341524);
   cursor: pointer;
   border: none;
   border-radius: 32px;
@@ -32,6 +33,14 @@
   outline: 3px solid currentColor;
   outline-offset: -6px;
 }
+.night .audioButton {
+  background: transparent;
+  color: var(--yalda-text, #fff4dd);
+  border: 1px solid var(--yalda-accent, #e6be73);
+  font-size: 0.875rem;
+}
+.night[data-motion="off"] *, .night[data-motion="off"] *::before,
+.night[data-motion="off"] *::after { animation: none !important; transition: none !important; }
 .book {
   width: 192px;
   height: 254px;
@@ -97,13 +106,22 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: min(760px, 100%);
-  aspect-ratio: 760/340;
-  margin: 12px auto;
-  background: center/contain no-repeat url(/images/yalda-table.svg);
+  width: min(900px, 100%);
+  aspect-ratio: 1859/846;
+  margin: 20px auto;
   container-type: inline-size;
 }
+.tableArt {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 12px;
+}
 .table .book {
+  position: relative;
+  z-index: 1;
   margin: 0;
   width: 27cqw;
   height: 35cqw;
@@ -117,20 +135,21 @@
 .table::after {
   content: "";
   position: absolute;
-  left: 77.75%;
+  left: 89%;
   top: 27%;
   width: 14%;
   aspect-ratio: 1;
   background: radial-gradient(#ffe69f66, transparent 70%);
   transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 @media (max-width: 520px) {
   .night {
     overflow: hidden;
   }
   .table {
-    width: 125%;
-    margin-inline: -12.5%;
+    width: 100%;
+    margin-inline: auto;
   }
   .table .book {
     width: 31cqw;
@@ -142,7 +161,6 @@
 }
 @media (min-width: 768px) {
   .night { padding-block: 32px; }
-  .table { width: min(580px, 100%); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .table::after {

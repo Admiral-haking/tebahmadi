@@ -24,7 +24,8 @@ export function displayPrices(rows: DisplayPool[], now: Date) {
   if (!first?.checkout?.catalog || first.remaining <= 0) return prices;
   const seen = new Set<string>();
   for (const [index, pool] of live.entries()) {
-    if (index && (first.checkout.stacking !== "stack" || pool.checkout?.stacking !== "stack")) break;
+    if (index && first.checkout.stacking !== "stack") break;
+    if (index && pool.checkout?.stacking !== "stack") continue;
     if (pool.data.slug && seen.has(pool.data.slug)) continue;
     if (pool.data.slug) seen.add(pool.data.slug);
     if (!pool.checkout?.catalog || pool.remaining <= 0) break;

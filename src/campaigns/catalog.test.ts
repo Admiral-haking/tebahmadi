@@ -43,5 +43,7 @@ it("combines only explicitly stackable public prices in priority order", () => {
     prices: [{ id: "p", name: "test", sku: "a", price: 20 }] } };
   expect(displayPrices([first, second], now).get("a")).toBe(20);
   expect(displayPrices([first, { ...second, checkout: { ...second.checkout, stacking: "exclusive" } }], now).get("a")).toBe(30);
+  const third = { ...second, data: { ...second.data, slug: "third", prices: [{ id: "p", name: "test", sku: "a", price: 10 }] } };
+  expect(displayPrices([first, { ...second, checkout: { ...second.checkout, stacking: "exclusive" } }, third], now).get("a")).toBe(10);
   expect(displayPrices([first, { ...second, data: { ...second.data, slug: "first" } }], now).get("a")).toBe(30);
 });

@@ -1,5 +1,4 @@
 import type { TelegramInvoiceRow } from "@/telegram/journal-types";
-import type { TelegramInvoiceRow } from "@/telegram/journal-types";
 import {allocateRefund,type RefundPart} from "./refundAllocation";
 import { ObjectId, type MongoClient } from "mongodb";
 import { settle, type Entry } from "./ledger";
@@ -22,11 +21,13 @@ export async function reconcileOrder(
   if (!parts.some(part => part.pool === pool)) return "review";
   const rows = await db.collection<Entry>("campaign_ledger")
     .find({ pool: { $in: parts.map(part => part.pool) }, order }).toArray();
+  const groupedCount = await db.collection<Entry>("campaign_ledger").countDocuments({ order, primaryPool: invoice.campaignSnapshot.pool });
   const entry = rows.find(row => row.pool === invoice.campaignSnapshot.pool);
-  if (!entry || rows.length !== parts.length || rows.some(row =>
+  if (!entry || rows.length !== parts.length ||
+      (invoice.campaignSnapshot.components && groupedCount !== parts.length) || rows.some(row =>
       row.account !== String(invoice.userId) || row.quote.payable !== invoice.grandTotal ||
       row.version !== parts.find(part => part.pool === row.pool)?.version ||
-      (row.primaryPool && row.primaryPool !== entry.pool))) return "review";
+      (invoice.campaignSnapshot.components ? row.primaryPool !== entry.pool : Boolean(row.primaryPool)))) return "review";
   const payments = await db
     .collection("payment_transactions")
     .find(
@@ -299,6 +300,7 @@ export async function assertPayableReservation(
     _id: { $in: parts.map(part => part.pool) }, enabled: true,
   }, { projection: { version: 1 } }).toArray();
   if (entries.length !== parts.length || active.length !== parts.length ||
+      entries.some(row => invoice.campaignSnapshot.components ? row.primaryPool !== pool : Boolean(row.primaryPool)) ||
       parts.some(part => !entries.some(row => row.pool === part.pool && row.version === part.version) ||
         !active.some(row => row._id === part.pool && row.version === part.version)))
     throw Error("CAMPAIGN_CHANGED");

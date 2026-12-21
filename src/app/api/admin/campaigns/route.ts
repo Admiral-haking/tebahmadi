@@ -32,6 +32,8 @@ function error(e: unknown) {
     );
   if (e instanceof SyntaxError)
     return reply({ error: "ساختار ورودی نامعتبر است" }, 400);
+  if (e instanceof Error && e.message === "APPEARANCE")
+    return reply({ error: "کنتراست رنگ‌ها یا تصویر گالری را بررسی کنید." }, 422);
   if (e instanceof Error && ["PUBLISH", "PAUSE"].includes(e.message))
     return reply(
       {

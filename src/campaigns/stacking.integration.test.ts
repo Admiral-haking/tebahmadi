@@ -44,6 +44,11 @@ describe.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("stacked campaign tran
         grandTotal: 780, subtotal: 1000, discountTotal: 280, shippingTotal: 60, lines: [{ lineTotal: 1000 }], campaignSnapshot: result!.summary });
       await db.collection("payment_transactions").insertOne({ _id: receipt, invoiceId: order,
         userId: account, amount: 780, status: "paid", gateway: "zibal" });
+      const ledger = db.collection("campaign_ledger");
+      await ledger.updateOne({ pool: "second_1", order: String(order) }, { $unset: { primaryPool: "" } });
+      await expect(assertPayableReservation(client, "first_1", String(order), String(account), 780, 1)).rejects.toThrow("CAMPAIGN_CHANGED");
+      expect(await reconcileOrder(client, "first_1", String(order))).toBe("review");
+      await ledger.updateOne({ pool: "second_1", order: String(order) }, { $set: { primaryPool: "first_1" } });
       await assertPayableReservation(client, "first_1", String(order), String(account), 780, 1);
       expect(await reconcileOrder(client, "second_1", String(order))).toBe("redeemed");
       expect(await reconcileOrder(client, "first_1", String(order))).toBe("redeemed");

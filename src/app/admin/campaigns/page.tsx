@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import VariantPicker from "./VariantPicker";
 import Operations from "./Operations";
 import RevisionReview from "./RevisionReview";
+import AppearanceEditor from "./AppearanceEditor";
 import { useEditorDrafts, type Draft } from "./useEditorDrafts";
 import { useEffect, useState } from "react";
 import { DateTime } from "luxon";
@@ -354,6 +355,7 @@ export default function Studio() {
                 })} />
             </label>
           </div>
+          <AppearanceEditor value={d.appearance} onChange={value => update(c => { c.appearance = value; })} />
           <details>
             <summary>متن‌های فال حافظ</summary>
             {d.copy ? (

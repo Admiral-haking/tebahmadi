@@ -21,3 +21,12 @@ No campaign or clearance is activated by deployment.
 
 The screenshots in `docs/campaigns/screenshots` show an authenticated local
 preview using an isolated database. They do not demonstrate a live promotion.
+
+The updated artwork is an original generated still life, delivered as 720px and
+1440px WebP assets. The interactive book remains a separate CSS element. See the
+[desktop](yalda-art-1440.png) and [mobile](yalda-art-390.png) local previews.
+
+در ویرایشگر جشنواره، بخش «ظاهر، تصویر و صدای یلدا» رنگ‌ها، تصویر گالری،
+پویانمایی و کنترل صدای محیط را تنظیم می‌کند. صدا پیش‌فرض خاموش است و تنها با
+انتخاب بازدیدکننده پخش می‌شود. رنگ‌های کم‌کنتراست و تصویر خارج از گالری هنگام
+انتشار پذیرفته نمی‌شوند. پویانمایی ترجیح کاهش حرکت دستگاه را نیز رعایت می‌کند.

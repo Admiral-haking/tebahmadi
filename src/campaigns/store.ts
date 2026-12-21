@@ -1,6 +1,7 @@
 import { connectMongoose } from "@/lib/mongoose";
 import { z } from "zod";
 import { definition, type Definition } from "./definition";
+import { validAppearanceAsset } from "./appearance-assets";
 
 export const mutation = z.strictObject({
   operation: z.enum(["save", "publish", "pause"]),
@@ -109,6 +110,10 @@ export async function appendVersion(
       JSON.stringify(previous.data) !== JSON.stringify(data))
   )
     throw Error("PUBLISH");
+  if (operation === "publish" && data.appearance) {
+    const mongo = await connectMongoose();
+    if (!(await validAppearanceAsset(mongo.connection.db!, data.appearance))) throw Error("APPEARANCE");
+  }
   if (operation === "pause" && !previous?.live) throw Error("PAUSE");
   const version = expected + 1;
   const row: Revision = {

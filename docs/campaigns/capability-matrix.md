@@ -26,9 +26,9 @@ Verified means observed locally under the conditions in [testing](testing.md). N
 | Capability | Status | Evidence and boundaries |
 |---|---|---|
 | Persistence | Verified locally | Invoice snapshot, pool, ledger and refund adjustments exercised on replica set. Index script ran twice. |
-| Domain engine | Partial | Shared evaluate.ts. checkout.ts accepts a deterministic subset and one priority winner. No cross-pool stacking. |
-| Admin | Partial | Operations, SKU picker, ordered workflow and relationships, revision history. No arbitrary graph, pan, reusable blocks or autosave. |
-| Storefront | Partial | Guest fortune, PNG, authenticated choice. Physical gift choice in cart and admin variant search. No dedicated Yalda reveal, persisted locks or campaign collections. |
+| Domain engine | Verified locally for checkout subset | Shared evaluate.ts, priority ordering and explicit cross-pool stacking. Each contributing pool has its own reservation. |
+| Admin | Implemented, partially browser-verified | Operations, SKU picker, ordered workflow, typed relationships, zoom, pan, reusable blocks, draft autosave and revision history. Arbitrary executable graphs remain outside the model. |
+| Storefront | Implemented, partially browser-verified | Guest fortune, PNG, authenticated choice, gift reveal, persisted selection locks and physical gift choice in cart. Yalda appearance can be edited in the studio. Campaign collections remain unverified. |
 | Pricing | Implemented, coverage not exhaustive | Shared active-campaign catalog price map feeds home, category/list/search aggregations, product details and variants, related items, cart availability/suggestions, and Torob/Zarebin feeds. Listing min/max bounds, sort order, filters and card starting price now ignore out-of-stock variants. The invoice service revalidates the current database price and campaign quote before payment. Public campaign prices are conditional display hints; authenticated/customer-specific eligibility and final amounts remain server evaluated. Favorites and every administrative/print rendering path have not been independently verified. |
 | Cart | Partial | Server quote and selection in CartSummary. Requires login and applicable shipping. Drawer, identity merge and all mutation combinations unverified. |
 | Checkout | Verified locally for subset | Real invoice service rejects stale tokens, reuses attempt key and prevents concurrent cap overrun. History, print and admin rendering changed but unverified. |
@@ -38,7 +38,7 @@ Verified means observed locally under the conditions in [testing](testing.md). N
 | Reporting | Partial | Daily report and CSV include anonymous per-day visitor counts, landing/fortune views, campaign and reward impressions, reward selections/removals, checkout starts, settled orders/customers, payable/refunds, gross and net merchandise, campaign discounts, shipping subsidy, gift retail value, measured gift cost when reliably stored, average order value, and net campaign budget use. A product/physical-gift table and CSV now aggregate quantities and stored invoice-line amounts from paid or refunded campaign invoice snapshots. Event counts are directional and cookie-based, and the report remains reservation-day grouped. Customer cohorts, product-level refund allocation, cross-campaign comparison and Excel exports remain missing. Attributed sales are not claimed as incremental revenue; profit is not reported without trustworthy costs. |
 | Performance | Partial | [Measurements](../performance/latency-report.md). Origin diagnosis blocked by missing telemetry. |
 | Security | Partial | Role checks observed, invalid financial configurations rejected. No independent audit. |
-| Automation | Partial | Request-time schedule, bounded reservation sweep, no scheduled reports or full discrepancy management. |
+| Automation | Partial | Request-time schedule, bounded reservation sweep and optional scheduled report snapshots. Full discrepancy management remains incomplete. |
 | Deployment | Blocked | Production topology, provider sandbox and poetry clearance unverified. Keep financial flag off. |
 
 ### Implementation map
@@ -100,5 +100,13 @@ save and archive reusable rules. External rule links are deliberately removed
 when a block is reused and can be configured after insertion. The editor
 remains lazy-loaded and form editing is still available.
 
-Cross-pool stacking, arbitrary executable workflow graphs and production origin telemetry remain
-outside the verified implementation. No campaign was activated by deployment.
+## Cross-campaign integration
+
+Checkout supports explicit opt-in stacking in priority order, with exclusive
+behavior as the default. Each campaign reserves and settles its own budget,
+and the invoice keeps component snapshots. The local replica-set test covers
+stacked pricing, settlement, partial refunds, report attribution and missing
+reservation detection. Reports deduplicate orders across selected pools.
+Public prices remain conditional display hints. Run the index script before
+deployment. Arbitrary executable workflow graphs and production origin
+telemetry remain unverified. No campaign was activated.

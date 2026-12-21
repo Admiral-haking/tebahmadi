@@ -26,7 +26,7 @@ export default async function Yalda({
 }) {
   const { campaign, version } = await searchParams;
   const live = await publicYaldaLanding();
-  let data: Pick<typeof yalda, "slug" | "title" | "headline" | "copy"> = live ?? yalda;
+  let data: Pick<typeof yalda, "slug" | "title" | "headline" | "copy" | "appearance"> = live ?? yalda;
   let preview = !live;
   if (campaign || version) {
     if (process.env.YALDA_PREVIEW !== "1") notFound();
@@ -63,5 +63,5 @@ export default async function Yalda({
     }
   }
   if (!data.copy) notFound();
-  return <Divan slug={data.slug} title={data.title} headline={data.headline} copy={data.copy} preview={preview} />;
+  return <Divan slug={data.slug} title={data.title} headline={data.headline} copy={data.copy} appearance={data.appearance} preview={preview} />;
 }

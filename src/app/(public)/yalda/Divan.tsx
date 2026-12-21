@@ -1,9 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useAuth } from "@/auth/auth-context";
 import { useLoginDialog } from "@/auth/login-dialog";
 import type { readFortune } from "@/campaigns/fortune";
+import { appearanceStyle, defaultAppearance, type Appearance } from "@/campaigns/appearance";
+import { useAmbientAudio } from "./useAmbientAudio";
 import s from "./night.module.css";
 
 export default function Divan({
@@ -11,18 +13,22 @@ export default function Divan({
   title,
   headline,
   copy,
+  appearance = defaultAppearance,
   preview,
 }: {
   slug: string;
   title: string;
   headline: string;
   copy: NonNullable<import("@/campaigns/definition").Definition["copy"]>;
+  appearance?: Appearance;
   preview: boolean;
 }) {
   const [poem, setPoem] = useState<ReturnType<typeof readFortune>>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [giftOpen, setGiftOpen] = useState(false);
+  const [customArtFailed, setCustomArtFailed] = useState(false);
+  const audio = useAmbientAudio(appearance.volume);
   const { user, status } = useAuth();
   const { openLogin } = useLoginDialog();
   const skip=useRef<(()=>void)|null>(null);
@@ -36,7 +42,7 @@ export default function Divan({
     void fetch(`/api/campaigns/${slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:"landing_view"})}).catch(()=>{});
   },[slug, preview]);
   async function read() {
-    const turning=poem || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const turning=poem || !appearance.motion || window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? Promise.resolve()
       : new Promise<void>(resolve=>{
           const timer=setTimeout(resolve,800);
@@ -102,13 +108,23 @@ export default function Divan({
     }
   }
   return (
-    <section className={s.night} dir="rtl">
+    <section className={s.night} dir="rtl" data-motion={appearance.motion ? "on" : "off"}
+      style={appearanceStyle(appearance) as CSSProperties}>
       {preview && <small>پیش‌نمایش مدیریت</small>}
+      {appearance.audioEnabled && <button className={s.audioButton} aria-pressed={audio.playing}
+        onClick={() => void audio.toggle().catch(() => setMessage("پخش صدا در این مرورگر ممکن نشد."))}>
+        {audio.playing ? "توقف صدای محیط" : "پخش صدای محیط"}
+      </button>}
       <h1>{title}</h1>
       <p>{headline}</p>
       {!poem ? (
         <>
           <div className={s.table} aria-hidden="true">
+            {/* The artwork is pre-encoded at both widths for direct, responsive delivery. */}
+            <img className={s.tableArt} src={appearance.artworkId && !customArtFailed ? `/api/media/${appearance.artworkId}?type=mobile` : "/images/yalda-table-v2-720.webp"}
+              srcSet={appearance.artworkId && !customArtFailed ? `/api/media/${appearance.artworkId}?type=mobile 720w, /api/media/${appearance.artworkId}?type=original 1440w` : "/images/yalda-table-v2-720.webp 720w, /images/yalda-table-v2-1440.webp 1440w"}
+              sizes="(max-width: 520px) 100vw, (max-width: 900px) 90vw, 900px"
+              width={1440} height={655} alt="" fetchPriority="high" onError={() => setCustomArtFailed(true)} />
             <div className={s.book} data-opening={busy}>
               {busy && [0,1,2].map(n=><i key={n} style={{animationDelay:n*130+"ms"}}/>)}
               <span>

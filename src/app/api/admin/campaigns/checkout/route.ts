@@ -195,6 +195,11 @@ async function handle(req: NextRequest, write: boolean) {
     if (!revision || revision.version !== version)
       return reply({ error: "نسخه تغییر کرده است" }, 409);
     const data = revision.data;
+    if (data.appearance) {
+      const { validAppearanceAsset } = await import("@/campaigns/appearance-assets");
+      if (!(await validAppearanceAsset(db, data.appearance)))
+        return reply({ error: "کنتراست رنگ‌ها یا تصویر انتخاب‌شده در گالری معتبر نیست." }, 422);
+    }
     try {
       checkScope(data);
     } catch {

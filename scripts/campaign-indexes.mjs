@@ -38,6 +38,7 @@ try {
   await pools.createIndex({ enabled: 1, "checkout.priority": -1, _id: 1 });
   await pools.createIndex({ "data.slug": 1, version: -1 });
   await entries.createIndex({ pool: 1, order: 1 }, { unique: true });
+  await entries.createIndex({ order: 1, primaryPool: 1 }, { name: "campaign_stack_order" });
   await entries.createIndex({ status: 1, expires: 1 });
   await entries.createIndex(
     { receipt: 1 },

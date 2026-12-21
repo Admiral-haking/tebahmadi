@@ -5,6 +5,7 @@ import { connectMongoose } from '@/lib/mongoose';
 import { listMediaAdmin } from '@/media/services/mediaService';
 import type { MediaFilterState, MediaListItem } from '@/views/admin/media/types';
 import { jsonError } from '@/lib/http';
+import { hasPermission, HttpError, requirePermission } from '@/lib/auth';
 
 const PAGE_SIZE = 24;
 
@@ -34,6 +35,8 @@ function normalizeKind(input?: string): MediaFilterState['kind'] {
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   try {
+    const user = await requirePermission(req, 'media:read');
+    const canReadAll = hasPermission(user, 'media:read:all');
     await connectMongoose();
     const params = req.nextUrl.searchParams;
 
@@ -57,7 +60,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       limit: PAGE_SIZE,
       scope: normalizedScope === 'all' ? undefined : normalizedScope,
       kind: normalizedKind === 'all' ? undefined : normalizedKind,
-      ownerUserId: ownerObjectId,
+      ownerUserId: canReadAll ? ownerObjectId : user._id,
       search: searchQuery || undefined,
     });
 
@@ -90,8 +93,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       pages: listResult.pages,
       total: listResult.total,
       pageSize: PAGE_SIZE,
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
+    if (error instanceof HttpError) return jsonError(error.status, 'Forbidden');
     const message = error instanceof Error ? error.message : 'Failed to load media library';
     return jsonError(500, message);
   }
