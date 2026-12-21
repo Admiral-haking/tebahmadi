@@ -16,7 +16,7 @@ it("keeps historical unsplit receipts and separates shipping from merchandise",(
 
 it("fills quiet Tehran business days in a requested range",async()=>{
  const {fillReportDays}=await import("./report");
- const row={_id:"2026-12-20",reserved:1,released:0,paid:0,customers:0,payable:0,refunded:0,cost:0,restored:0,productRefund:0,shippingRefund:0,unallocatedRefund:0};
+ const row={_id:"2026-12-20",reserved:1,released:0,paid:0,customers:0,payable:0,refunded:0,cost:0,restored:0,grossMerchandise:0,netMerchandise:0,campaignDiscount:0,shippingSubsidy:0,giftRetail:0,giftCost:0,averageOrderValue:0,productRefund:0,shippingRefund:0,unallocatedRefund:0};
  const days=fillReportDays("2026-12-20","2026-12-22",[row]);
  expect(days.map(day=>day._id)).toEqual(["2026-12-20","2026-12-21","2026-12-22"]);
  expect(days[2].reserved).toBe(0);

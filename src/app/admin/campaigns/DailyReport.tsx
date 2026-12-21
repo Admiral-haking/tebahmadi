@@ -8,11 +8,11 @@ export default function DailyReport({slug}:{slug:string}){
  const today=DateTime.now().setZone("Asia/Tehran");
  const [start,setStart]=useState(today.minus({days:29}).toISODate()!),[end,setEnd]=useState(today.toISODate()!);
  const [data,set]=useState<DayReport[]>(),[rewards,setRewards]=useState<RewardReport[]>([]),[message,say]=useState(""),[busy,wait]=useState(false);
- const labels=["روز ثبت","رزرو","آزاد","تسویه","مشتری یکتا","پرداختی","کل برگشتی","برگشتی کالا","برگشتی ارسال","برگشتی بدون تفکیک","خالص دریافتی","مصرف خالص بودجه","میانگین پرداختی"];
- const rows=data?.map(d=>[DateTime.fromISO(d._id).reconfigure({outputCalendar:"persian",locale:"fa-IR"}).toFormat("yyyy/MM/dd"),d.reserved,d.released,d.paid,d.customers,d.payable,d.refunded,d.productRefund,d.shippingRefund,d.unallocatedRefund,d.payable-d.refunded,d.cost-d.restored,d.paid?Math.round(d.payable/d.paid):"—"]);
+ const labels=["روز ثبت","رزرو","آزاد","تسویه","مشتری یکتا","پرداختی","فروش ناخالص کالا","فروش خالص کالا","تخفیف کمپین","یارانه ارسال","ارزش خرده‌فروشی هدیه","بهای واقعی هدیه","کل برگشتی","برگشتی کالا","برگشتی ارسال","برگشتی بدون تفکیک","خالص دریافتی","مصرف خالص بودجه","میانگین پرداختی"];
+ const rows=data?.map(d=>[DateTime.fromISO(d._id).reconfigure({outputCalendar:"persian",locale:"fa-IR"}).toFormat("yyyy/MM/dd"),d.reserved,d.released,d.paid,d.customers,d.payable,d.grossMerchandise,d.netMerchandise,d.campaignDiscount,d.shippingSubsidy,d.giftRetail,d.giftCost===null?"نامشخص":d.giftCost,d.refunded,d.productRefund,d.shippingRefund,d.unallocatedRefund,d.payable-d.refunded,d.cost-d.restored,d.paid?Math.round(d.averageOrderValue):"—"]);
  return <section dir="rtl">
  <h3>گزارش روزانهٔ دفتر جشنواره</h3>
- <p>۲۰ نسخهٔ اخیر · بر اساس روز ثبت رزرو به وقت تهران و وضعیت فعلی سفارش. مبالغ به تومان‌اند. برگشت وجه در روز سفارش منظور می‌شود.</p>
+ <p>۲۰ نسخهٔ اخیر · گروه‌بندی روزها بر اساس زمان رزرو به وقت تهران است؛ فروش و تخفیف از snapshot فاکتور تسویه‌شده می‌آیند. فروش ناخالص برابر جمع مبلغ کالا پیش از تخفیف، فروش خالص برابر آن پس از کل تخفیف فاکتور، تخفیف کمپین از snapshot کمپین، یارانه ارسال از اختلاف ارسال کمپین، و میانگین پرداختی از مبلغ نهایی ledger تقسیم بر سفارش‌های تسویه‌شده است. ارزش هدیه قیمت خرده‌فروشی snapshot است؛ بهای واقعی فقط وقتی نمایش داده می‌شود که بهای ثبت‌شدهٔ همهٔ هدایا تخمینی نباشد. مبالغ به تومان‌اند. برگشت وجه در روز رزرو همان سفارش منظور می‌شود.</p>
  <form onSubmit={async e=>{
  e.preventDefault();
  const q=new URLSearchParams({slug});

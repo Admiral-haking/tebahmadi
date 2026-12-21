@@ -478,6 +478,20 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       expect(
         await db.collection("invoices").findOne({ _id: purchased._id }),
       ).toMatchObject({ status: "refunded", grandTotal: 1100 });
+      const [financialDay]=await dailyReport(db,[giftPool._id],period);
+      const invoiceSnapshot=await db.collection("invoices").findOne({_id:purchased._id});
+      const campaignSnapshot=invoiceSnapshot!.campaignSnapshot as {productSavings:number;savings:number;shippingSavings:number;gifts:Array<{retail:number}>};
+      expect(financialDay).toMatchObject({
+        paid:1,
+        grossMerchandise:invoiceSnapshot!.subtotal,
+        netMerchandise:Math.max(0,invoiceSnapshot!.subtotal-invoiceSnapshot!.discountTotal),
+        campaignDiscount:campaignSnapshot.productSavings+campaignSnapshot.savings,
+        shippingSubsidy:campaignSnapshot.shippingSavings,
+      });
+      expect(financialDay.giftRetail).toBe(campaignSnapshot.gifts.reduce((sum,gift)=>sum+gift.retail,0));
+      const giftLines=(invoiceSnapshot!.lines as Array<{giftRule?:string;unitCostSnapshot?:number;costSnapshotEstimated?:boolean;qty?:number}>).filter(line=>line.giftRule);
+      const giftCostKnown=giftLines.every(line=>typeof line.unitCostSnapshot==="number"&&!line.costSnapshotEstimated);
+      expect(financialDay.giftCost).toBe(giftCostKnown?giftLines.reduce((sum,line)=>sum+(line.unitCostSnapshot??0)*(line.qty??1),0):null);
       for (const field of [
         "CLIENT_ID",
         "CLIENT_SECRET",

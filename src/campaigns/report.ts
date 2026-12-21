@@ -19,22 +19,48 @@ export function refundBreakdown(refunded:number, allocated:number, shipping:numb
   return {productRefund:allocated-shipping, shippingRefund:shipping, unallocatedRefund:refunded-allocated};
 }
 
-export type DayReport={_id:string; reserved:number; released:number; paid:number; customers:number; payable:number; refunded:number; cost:number; restored:number} & ReturnType<typeof refundBreakdown>;
+export type DayReport={
+  _id:string; reserved:number; released:number; paid:number; customers:number;
+  payable:number; refunded:number; cost:number; restored:number;
+  grossMerchandise:number; netMerchandise:number; campaignDiscount:number;
+  shippingSubsidy:number; giftRetail:number; giftCost:number|null; averageOrderValue:number;
+} & ReturnType<typeof refundBreakdown>;
 export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof reportPeriod>){
   const count=(s:string)=>({$sum:{$cond:[{$eq:["$status",s]},1,0]}});
   const paidSum=(field:string)=>({$sum:{$cond:[{$eq:["$status","redeemed"]},field,0]}});
+  const paidInvoice={$and:[{$eq:["$status","redeemed"]},{$in:["$invoice.status",["paid","refunded"]]}]};
+  const invoiceSum=(value:unknown)=>({$sum:{$cond:[paidInvoice,{$ifNull:[value,0]},0]}});
+  const giftLines={
+    $filter:{input:{$ifNull:["$invoice.lines",[]]},as:"line",cond:{$ne:[{$ifNull:["$$line.giftRule",null]},null]}},
+  };
+  const giftCostAvailable={$allElementsTrue:{$map:{input:"$giftLines",as:"line",in:{$and:[
+    {$isNumber:"$$line.unitCostSnapshot"},{$ne:[{$ifNull:["$$line.costSnapshotEstimated",false]},true]}
+  ]}}}};
   const days = await db.collection("campaign_ledger").aggregate<DayReport & {allocated:number;shipping:number}>([
     {$match:{pool:{$in:pools},created:{$gte:period.from,$lt:period.until}}},
+    {$set:{invoiceId:{$convert:{input:"$order",to:"objectId",onError:null,onNull:null}}}},
+    {$lookup:{from:"invoices",localField:"invoiceId",foreignField:"_id",pipeline:[{$project:{status:1,subtotal:1,discountTotal:1,grandTotal:1,campaignSnapshot:1,lines:1}}],as:"invoice"}},
+    {$unwind:{path:"$invoice",preserveNullAndEmptyArrays:true}},
+    {$set:{giftLines}},
     {$group:{
       _id:{$dateToString:{date:"$created",format:"%Y-%m-%d",timezone:"Asia/Tehran"}},
       reserved:count("reserved"),released:count("released"),paid:count("redeemed"),
       accounts:{$addToSet:{$cond:[{$eq:["$status","redeemed"]},"$account",null]}},
       payable:paidSum("$quote.payable"),cost:paidSum("$quote.cost"),
+      grossMerchandise:invoiceSum("$invoice.subtotal"),
+      netMerchandise:invoiceSum({$max:[0,{$subtract:["$invoice.subtotal",{$ifNull:["$invoice.discountTotal",0]}]}]}),
+      campaignDiscount:invoiceSum({$add:[{$ifNull:["$invoice.campaignSnapshot.productSavings",0]},{$ifNull:["$invoice.campaignSnapshot.savings",0]}]}),
+      shippingSubsidy:invoiceSum("$invoice.campaignSnapshot.shippingSavings"),
+      giftRetail:invoiceSum({$reduce:{input:{$ifNull:["$invoice.campaignSnapshot.gifts",[]]},initialValue:0,in:{$add:["$$value",{$ifNull:["$$this.retail",0]}]}}}),
+      giftCost:{$sum:{$cond:[{$and:[paidInvoice,giftCostAvailable]},{$reduce:{input:"$giftLines",initialValue:0,in:{$add:["$$value",{$multiply:[{$ifNull:["$$this.unitCostSnapshot",0]},{$ifNull:["$$this.qty",1]}]}]}}},0]}},
+      giftCostUnknown:{$sum:{$cond:[{$and:[paidInvoice,{$not:[giftCostAvailable]}]},1,0]}},
       allocated:{$sum:{$sum:{$map:{input:{$objectToArray:{$ifNull:["$allocated",{}]}},as:"part",in:"$$part.v"}}}},
       shipping:{$sum:"$allocated.shipping"},
       refunded:paidSum("$refunded"),restored:paidSum("$restored")
     }},
-    {$project:{_id:1,reserved:1,released:1,paid:1,payable:1,cost:1,refunded:1,restored:1,allocated:1,shipping:1,customers:{$size:{$setDifference:["$accounts",[null]]}}}},
+    {$project:{_id:1,reserved:1,released:1,paid:1,payable:1,cost:1,refunded:1,restored:1,allocated:1,shipping:1,
+      grossMerchandise:1,netMerchandise:1,campaignDiscount:1,shippingSubsidy:1,giftRetail:1,giftCost:{$cond:[{$gt:["$giftCostUnknown",0]},null,"$giftCost"]},
+      averageOrderValue:{$cond:[{$gt:["$paid",0]},{$divide:["$payable","$paid"]},0]},customers:{$size:{$setDifference:["$accounts",[null]]}}}},
     {$sort:{_id:-1}}
   ],{maxTimeMS:4000}).toArray();
   return days.map(({allocated,shipping,...day})=>({...day,...refundBreakdown(day.refunded,allocated,shipping)}));
@@ -67,6 +93,7 @@ export function fillReportDays(start:string,end:string,rows:DayReport[]) {
     const key=day.toISODate()!;
     result.push(byDate.get(key)??{
       _id:key,reserved:0,released:0,paid:0,customers:0,payable:0,refunded:0,cost:0,restored:0,
+      grossMerchandise:0,netMerchandise:0,campaignDiscount:0,shippingSubsidy:0,giftRetail:0,giftCost:0,averageOrderValue:0,
       productRefund:0,shippingRefund:0,unallocatedRefund:0
     });
   }

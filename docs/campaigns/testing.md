@@ -23,6 +23,12 @@ Local Chrome captures show [conditional product pricing](product-conditional.png
 
 Final run after the cancellation concurrency guard passed npm run build, npm run lint, standalone tsc --noEmit, git diff --check and all 219 tests. A repeat Chrome run checked the checkout and product captures above and the [search result card](search-conditional.png). After disabling the isolated pool directly in the test database, a new search navigation no longer displayed the conditional price. No live pool was accessed.
 
+## Finance reporting expansion
+
+The campaign daily report now joins ledger rows from a date-limited, indexed range to immutable invoice snapshots and reports gross/net merchandise, campaign discount, shipping subsidy, gift retail value, measured gift cost (or `نامشخص` when a gift cost is missing or estimated), and average order value alongside refunds and budget usage. Formula descriptions are shown above the Persian Jalali table and carried into CSV export. Replica-set integration checks these metrics against the stored invoice and campaign snapshot; unique visitors, customer cohorts, product-level attribution and cross-campaign comparison remain unavailable.
+
+Verification on 2026-12-21: the isolated invoice and report integration passed (1 test); full Vitest passed (231 passed, 7 skipped); standalone TypeScript and targeted ESLint passed; production build passed with 166 generated pages.
+
 ## Zibal-only checkout pass
 
 224 tests passed across 82 files on isolated MongoDB including the replica set. TypeScript, lint and staged index provisioning (two runs on the isolated database) passed. Coverage added for wrong callback identifiers, mismatched provider response IDs, one concurrent draw per account/version, customer history isolation, date-range bounds and Tehran daily ledger aggregation. Provider responses are fixtures. The report UI and the current checkout have not been retested in a browser in this pass.
