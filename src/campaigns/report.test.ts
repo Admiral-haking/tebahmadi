@@ -13,3 +13,11 @@ it("keeps historical unsplit receipts and separates shipping from merchandise",(
  expect(refundBreakdown(100,75,15)).toEqual({productRefund:60,shippingRefund:15,unallocatedRefund:25});
  expect(refundBreakdown(30,0,0).unallocatedRefund).toBe(30);
 });
+
+it("fills quiet Tehran business days in a requested range",async()=>{
+ const {fillReportDays}=await import("./report");
+ const row={_id:"2026-12-20",reserved:1,released:0,paid:0,payable:0,refunded:0,cost:0,restored:0,productRefund:0,shippingRefund:0,unallocatedRefund:0};
+ const days=fillReportDays("2026-12-20","2026-12-22",[row]);
+ expect(days.map(day=>day._id)).toEqual(["2026-12-20","2026-12-21","2026-12-22"]);
+ expect(days[2].reserved).toBe(0);
+});

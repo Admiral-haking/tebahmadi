@@ -54,3 +54,19 @@ export async function rewardReport(db:Db,pools:string[],period:z.infer<typeof re
     {$limit:200}
   ],{maxTimeMS:4000}).toArray();
 }
+
+export function fillReportDays(start:string,end:string,rows:DayReport[]) {
+  const byDate=new Map(rows.map(row=>[row._id,row]));
+  const first=DateTime.fromISO(start,{zone:"Asia/Tehran"});
+  const last=DateTime.fromISO(end,{zone:"Asia/Tehran"});
+  if(!first.isValid||!last.isValid||last<first||last.diff(first,"days").days>92)throw Error("INVALID_PERIOD");
+  const result:DayReport[]=[];
+  for(let day=first;day<=last;day=day.plus({days:1})){
+    const key=day.toISODate()!;
+    result.push(byDate.get(key)??{
+      _id:key,reserved:0,released:0,paid:0,payable:0,refunded:0,cost:0,restored:0,
+      productRefund:0,shippingRefund:0,unallocatedRefund:0
+    });
+  }
+  return result;
+}

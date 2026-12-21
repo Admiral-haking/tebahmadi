@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {DateTime} from "luxon";
-import type {DayReport,RewardReport} from "@/campaigns/report";
+import {fillReportDays,type DayReport,type RewardReport} from "@/campaigns/report";
 
 export default function DailyReport({slug}:{slug:string}){
  const today=DateTime.now().setZone("Asia/Tehran");
@@ -19,7 +19,8 @@ export default function DailyReport({slug}:{slug:string}){
  const res=await fetch("/api/admin/campaigns/checkout?"+q,{cache:"no-store"});
  if(!res.ok)throw Error();
  const result=await res.json();
- set(result.days);setRewards(result.rewards??[]);if(!result.days.length)say("در این بازه سفارشی ثبت نشده است.");
+ const days=fillReportDays(String(q.get("start")),String(q.get("end")),result.days);
+ set(days);setRewards(result.rewards??[]);if(!result.days.length)say("در این بازه سفارشی ثبت نشده است.");
  }catch{say("گزارش دریافت نشد. بازهٔ یک تا ۹۳ روزه را بررسی کنید.")}finally{wait(false)}
  }}>
  <label>از تاریخ میلادی<input type="date" name="start" required defaultValue={today.minus({days:29}).toISODate()!}/></label>
