@@ -492,6 +492,22 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       const giftLines=(invoiceSnapshot!.lines as Array<{giftRule?:string;unitCostSnapshot?:number;costSnapshotEstimated?:boolean;qty?:number}>).filter(line=>line.giftRule);
       const giftCostKnown=giftLines.every(line=>typeof line.unitCostSnapshot==="number"&&!line.costSnapshotEstimated);
       expect(financialDay.giftCost).toBe(giftCostKnown?giftLines.reduce((sum,line)=>sum+(line.unitCostSnapshot??0)*(line.qty??1),0):null);
+      const {persistCampaignEvents}=await import("./events");
+      await persistCampaignEvents(db,{slug:giftPool.data.slug,visitor:"visitor-token-a",events:[
+        {event:"landing_view"},{event:"fortune_read"},{event:"campaign_view"},
+        {event:"reward_impression",reward:"free"},{event:"reward_selected",reward:"free"},{event:"checkout_started"},
+      ]});
+      await persistCampaignEvents(db,{slug:giftPool.data.slug,visitor:"visitor-token-a",events:[{event:"landing_view"}]});
+      await expect(persistCampaignEvents(db,{slug:giftPool.data.slug,visitor:"visitor-token-a",events:[{event:"reward_selected",reward:"not_configured"}]})).resolves.toBe(false);
+      const eventOnlyAt=new Date(Date.now()-86_400_000);
+      await persistCampaignEvents(db,{slug:giftPool.data.slug,visitor:"visitor-token-b",events:[{event:"landing_view"}]},eventOnlyAt);
+      const [funnelDay]=await dailyReport(db,[giftPool._id],period);
+      expect(funnelDay).toMatchObject({uniqueVisitors:1,landingViews:2,fortuneReadings:1,campaignViews:1,rewardImpressions:1,rewardSelections:1,checkoutStarts:1});
+      const {DateTime}=await import("luxon");
+      const eventOnlyDay=DateTime.fromJSDate(eventOnlyAt).setZone("Asia/Tehran").toISODate();
+      expect(await dailyReport(db,[giftPool._id],period)).toEqual(expect.arrayContaining([
+        expect.objectContaining({_id:eventOnlyDay,uniqueVisitors:1,landingViews:1,paid:0}),
+      ]));
       for (const field of [
         "CLIENT_ID",
         "CLIENT_SECRET",

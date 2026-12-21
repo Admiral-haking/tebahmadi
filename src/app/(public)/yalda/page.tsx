@@ -40,5 +40,5 @@ export default async function Yalda({
     data = row.data;
   }
   if (!data.copy) notFound();
-  return <Divan title={data.title} headline={data.headline} copy={data.copy} />;
+  return <Divan slug={data.slug} title={data.title} headline={data.headline} copy={data.copy} />;
 }

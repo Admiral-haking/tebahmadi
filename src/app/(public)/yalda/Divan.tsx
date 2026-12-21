@@ -1,13 +1,15 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { readFortune } from "@/campaigns/fortune";
 import s from "./night.module.css";
 
 export default function Divan({
+  slug,
   title,
   headline,
   copy,
 }: {
+  slug: string;
   title: string;
   headline: string;
   copy: NonNullable<import("@/campaigns/definition").Definition["copy"]>;
@@ -17,6 +19,9 @@ export default function Divan({
   const [message, setMessage] = useState("");
   const skip=useRef<(()=>void)|null>(null);
   const result = useRef<HTMLHeadingElement>(null);
+  useEffect(()=>{
+    void fetch(`/api/campaigns/${slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:"landing_view"})}).catch(()=>{});
+  },[slug]);
   async function read() {
     const turning=poem || window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? Promise.resolve()
@@ -32,6 +37,7 @@ export default function Divan({
       const next=await r.json();
       await turning;
       setPoem(next);
+      void fetch(`/api/campaigns/${slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:"fortune_read"})}).catch(()=>{});
       requestAnimationFrame(() => result.current?.focus());
     } catch {
       setMessage("دریافت فال ممکن نشد. دوباره تلاش کن.");

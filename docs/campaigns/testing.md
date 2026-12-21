@@ -25,9 +25,9 @@ Final run after the cancellation concurrency guard passed npm run build, npm run
 
 ## Finance reporting expansion
 
-The campaign daily report now joins ledger rows from a date-limited, indexed range to immutable invoice snapshots and reports gross/net merchandise, campaign discount, shipping subsidy, gift retail value, measured gift cost (or `نامشخص` when a gift cost is missing or estimated), and average order value alongside refunds and budget usage. Formula descriptions are shown above the Persian Jalali table and carried into CSV export. Replica-set integration checks these metrics against the stored invoice and campaign snapshot; unique visitors, customer cohorts, product-level attribution and cross-campaign comparison remain unavailable.
+The campaign daily report now joins ledger rows from a date-limited, indexed range to immutable invoice snapshots and reports gross/net merchandise, campaign discount, shipping subsidy, gift retail value, measured gift cost (or `نامشخص` when a gift cost is missing or estimated), and average order value alongside refunds and budget usage. Funnel telemetry records anonymous visitors, Yalda landing and fortune views, campaign/reward impressions, selection/removal and checkout starts. Event-only days are included. Formula descriptions are shown above the Persian Jalali table and carried into CSV export. Replica-set integration checks financial formulas and visitor deduplication against stored events; customer cohorts, product-level attribution and cross-campaign comparison remain unavailable.
 
-Verification on 2026-12-21: the isolated invoice and report integration passed (1 test); full Vitest passed (231 passed, 7 skipped); standalone TypeScript and targeted ESLint passed; production build passed with 166 generated pages.
+Verification on 2026-12-21: the isolated invoice, report and funnel integration passed (1 test); the event index script was run twice against an isolated Mongo database and both TTL/period indexes were observed. Full Vitest passed (234 passed, 7 skipped); TypeScript and targeted ESLint passed; production build passed with 166 generated pages.
 
 ## Zibal-only checkout pass
 

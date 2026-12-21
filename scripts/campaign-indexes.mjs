@@ -10,6 +10,9 @@ try {
       { unique: true, name: "campaign_history" },
     );
   await client.db().collection("campaign_rate_limits").createIndex({expiresAt:1},{expireAfterSeconds:0,name:"campaign_rate_limit_expiry"});
+  const events=client.db().collection("campaign_events");
+  await events.createIndex({pool:1,created:1},{name:"campaign_event_period"});
+  await events.createIndex({expiresAt:1},{expireAfterSeconds:0,name:"campaign_event_expiry"});
   await client.db().collection("campaign_draws").createIndex({expires:1},{expireAfterSeconds:0});
   const entries = client.db().collection("campaign_ledger");
   await entries.createIndex({ pool: 1, account: 1, status: 1 });

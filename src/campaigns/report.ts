@@ -24,6 +24,8 @@ export type DayReport={
   payable:number; refunded:number; cost:number; restored:number;
   grossMerchandise:number; netMerchandise:number; campaignDiscount:number;
   shippingSubsidy:number; giftRetail:number; giftCost:number|null; averageOrderValue:number;
+  uniqueVisitors:number; landingViews:number; fortuneReadings:number; campaignViews:number;
+  rewardImpressions:number; rewardSelections:number; rewardRemovals:number; checkoutStarts:number;
 } & ReturnType<typeof refundBreakdown>;
 export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof reportPeriod>){
   const count=(s:string)=>({$sum:{$cond:[{$eq:["$status",s]},1,0]}});
@@ -36,7 +38,8 @@ export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof rep
   const giftCostAvailable={$allElementsTrue:{$map:{input:"$giftLines",as:"line",in:{$and:[
     {$isNumber:"$$line.unitCostSnapshot"},{$ne:[{$ifNull:["$$line.costSnapshotEstimated",false]},true]}
   ]}}}};
-  const days = await db.collection("campaign_ledger").aggregate<DayReport & {allocated:number;shipping:number}>([
+  const [days,events] = await Promise.all([
+  db.collection("campaign_ledger").aggregate<DayReport & {allocated:number;shipping:number}>([
     {$match:{pool:{$in:pools},created:{$gte:period.from,$lt:period.until}}},
     {$set:{invoiceId:{$convert:{input:"$order",to:"objectId",onError:null,onNull:null}}}},
     {$lookup:{from:"invoices",localField:"invoiceId",foreignField:"_id",pipeline:[{$project:{status:1,subtotal:1,discountTotal:1,grandTotal:1,campaignSnapshot:1,lines:1}}],as:"invoice"}},
@@ -62,8 +65,48 @@ export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof rep
       grossMerchandise:1,netMerchandise:1,campaignDiscount:1,shippingSubsidy:1,giftRetail:1,giftCost:{$cond:[{$gt:["$giftCostUnknown",0]},null,"$giftCost"]},
       averageOrderValue:{$cond:[{$gt:["$paid",0]},{$divide:["$payable","$paid"]},0]},customers:{$size:{$setDifference:["$accounts",[null]]}}}},
     {$sort:{_id:-1}}
-  ],{maxTimeMS:4000}).toArray();
-  return days.map(({allocated,shipping,...day})=>({...day,...refundBreakdown(day.refunded,allocated,shipping)}));
+  ],{maxTimeMS:4000}).toArray(),
+  db.collection("campaign_events").aggregate<{
+    _id:string;uniqueVisitors:number;landingViews:number;fortuneReadings:number;campaignViews:number;
+    rewardImpressions:number;rewardSelections:number;rewardRemovals:number;checkoutStarts:number;
+  }>([
+    {$match:{pool:{$in:pools},created:{$gte:period.from,$lt:period.until}}},
+    {$group:{
+      _id:{day:{$dateToString:{date:"$created",format:"%Y-%m-%d",timezone:"Asia/Tehran"}},visitor:"$visitor"},
+      landingViews:{$sum:{$cond:[{$eq:["$event","landing_view"]},1,0]}},
+      fortuneReadings:{$sum:{$cond:[{$eq:["$event","fortune_read"]},1,0]}},
+      campaignViews:{$sum:{$cond:[{$eq:["$event","campaign_view"]},1,0]}},
+      rewardImpressions:{$sum:{$cond:[{$eq:["$event","reward_impression"]},1,0]}},
+      rewardSelections:{$sum:{$cond:[{$eq:["$event","reward_selected"]},1,0]}},
+      rewardRemovals:{$sum:{$cond:[{$eq:["$event","reward_removed"]},1,0]}},
+      checkoutStarts:{$sum:{$cond:[{$eq:["$event","checkout_started"]},1,0]}},
+    }},
+    {$group:{
+      _id:"$_id.day",uniqueVisitors:{$sum:1},landingViews:{$sum:"$landingViews"},fortuneReadings:{$sum:"$fortuneReadings"},
+      campaignViews:{$sum:"$campaignViews"},rewardImpressions:{$sum:"$rewardImpressions"},rewardSelections:{$sum:"$rewardSelections"},
+      rewardRemovals:{$sum:"$rewardRemovals"},checkoutStarts:{$sum:"$checkoutStarts"},
+    }},
+    {$sort:{_id:-1}},
+  ],{maxTimeMS:4000,allowDiskUse:true}).toArray(),
+  ]);
+  const result=new Map(days.map(({allocated,shipping,...day})=>[day._id,{...day,...refundBreakdown(day.refunded,allocated,shipping)}]));
+  for(const event of events){
+    const current=result.get(event._id)??{
+      _id:event._id,reserved:0,released:0,paid:0,customers:0,payable:0,refunded:0,cost:0,restored:0,
+      grossMerchandise:0,netMerchandise:0,campaignDiscount:0,shippingSubsidy:0,giftRetail:0,giftCost:0,averageOrderValue:0,
+      productRefund:0,shippingRefund:0,unallocatedRefund:0,
+    };
+    result.set(event._id,{...current,
+      uniqueVisitors:event.uniqueVisitors,landingViews:event.landingViews,fortuneReadings:event.fortuneReadings,
+      campaignViews:event.campaignViews,rewardImpressions:event.rewardImpressions,rewardSelections:event.rewardSelections,
+      rewardRemovals:event.rewardRemovals,checkoutStarts:event.checkoutStarts,
+    });
+  }
+  return [...result.values()].map(day=>({...day,
+    uniqueVisitors:day.uniqueVisitors??0,landingViews:day.landingViews??0,fortuneReadings:day.fortuneReadings??0,
+    campaignViews:day.campaignViews??0,rewardImpressions:day.rewardImpressions??0,rewardSelections:day.rewardSelections??0,
+    rewardRemovals:day.rewardRemovals??0,checkoutStarts:day.checkoutStarts??0,
+  })).sort((a,b)=>b._id.localeCompare(a._id));
 }
 
 export type RewardReport={_id:string;title:string;action:string;assigned:number;redeemed:number;released:number;value:number};
@@ -94,6 +137,7 @@ export function fillReportDays(start:string,end:string,rows:DayReport[]) {
     result.push(byDate.get(key)??{
       _id:key,reserved:0,released:0,paid:0,customers:0,payable:0,refunded:0,cost:0,restored:0,
       grossMerchandise:0,netMerchandise:0,campaignDiscount:0,shippingSubsidy:0,giftRetail:0,giftCost:0,averageOrderValue:0,
+      uniqueVisitors:0,landingViews:0,fortuneReadings:0,campaignViews:0,rewardImpressions:0,rewardSelections:0,rewardRemovals:0,checkoutStarts:0,
       productRefund:0,shippingRefund:0,unallocatedRefund:0
     });
   }

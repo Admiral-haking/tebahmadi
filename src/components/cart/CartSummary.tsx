@@ -78,6 +78,7 @@ export default function CartSummary({
   const [availableGateways, setAvailableGateways] = useState<PaymentGateway[]>([]);
   const [paymentGatewaysLoading, setPaymentGatewaysLoading] = useState(true);
   const redirectTimerRef = useRef<number | null>(null);
+  const trackedCampaignRef = useRef<string | null>(null);
   const gatewayRestoredRef = useRef(false);
   const gatewayPersistenceInitializedRef = useRef(false);
 
@@ -168,6 +169,13 @@ export default function CartSummary({
   }, [lines, state,campaignSelected,user?.id,selectedGateway,refresh]);
   const promotion=pricingResult.status==="success"?pricingResult.campaign:null
   useEffect(()=>{
+    if(!promotion)return;
+    const key=promotion.summary.pool+":"+promotion.summary.version;
+    if(trackedCampaignRef.current===key)return;
+    trackedCampaignRef.current=key;
+    void fetch(`/api/campaigns/${promotion.summary.slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:"campaign_view",pool:promotion.summary.pool,rewards:promotion.options.map(option=>option.id)})}).catch(()=>{});
+  },[promotion]);
+  useEffect(()=>{
     if(!promotion)return
     const ms=Date.parse(promotion.summary.end)-Date.now()
     const timer=setTimeout(()=>requote(n=>n+1),Math.max(1000,Math.min(ms,60000)))
@@ -194,6 +202,7 @@ export default function CartSummary({
 
   const handleCheckout = (gateway: PaymentGateway) => {
     if (beforeCheckout && !beforeCheckout()) return;
+    if(promotion)void fetch(`/api/campaigns/${promotion.summary.slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:"checkout_started",pool:promotion.summary.pool})}).catch(()=>{});
     setCheckoutError(null);
     setIsRedirectPending(false);
     if (redirectTimerRef.current !== null) {
@@ -333,6 +342,7 @@ export default function CartSummary({
              window.alert("برای انتخاب هدیهٔ جدید ابتدا یکی از انتخاب‌های این گروه را بردارید.");return
            }
            if(checked&&conflicts.length&&!window.confirm('با این انتخاب، این موارد حذف می‌شوند: '+conflicts.map(o=>o.title).join('، ')))return
+           void fetch(`/api/campaigns/${promotion.summary.slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:checked?"reward_selected":"reward_removed",pool:promotion.summary.pool,reward:option.id})}).catch(()=>{});
            selectCampaign(prev=>checked?[...prev.filter(id=>!conflicts.some(o=>o.id===id)),option.id]:prev.filter(id=>id!==option.id))
           }}/>{option.title}</label><Typography variant="body2">{[option.gift && "یک واحد "+option.gift,option.giftSku,option.description,option.confirmed?"انتخاب ثبت‌شده · "+option.reason:option.reason].filter(Boolean).join(" · ")}</Typography></Box>)}
           {promotion.summary.gifts.map(g=><Line key={g.rule} label={"هدیه · "+g.title+" · "+g.sku} value="رایگان"/>)}
