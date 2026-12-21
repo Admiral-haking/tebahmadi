@@ -3,6 +3,7 @@ import {DateTime} from "luxon";
 import JalaliDateField from "@/components/jalali-date-field";
 import {csvRows} from "@/campaigns/csv";
 import {fillReportDays,type DayReport,type ProductReport,type RewardReport} from "@/campaigns/report";
+import CampaignComparison from "./CampaignComparison";
 
 export default function DailyReport({slug}:{slug:string}){
  const today=DateTime.now().setZone("Asia/Tehran");
@@ -65,5 +66,6 @@ export default function DailyReport({slug}:{slug:string}){
  const url=URL.createObjectURL(new Blob(["\uFEFF"+csvRows([labels,...rows])],{type:"text/csv;charset=utf-8"}));
  const a=document.createElement("a");a.href=url;a.download=slug+"-daily.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }}>خروجی CSV روزانه</button></>}
+ <CampaignComparison key={slug+start+end} slug={slug} start={start} end={end} />
  </section>
 }
