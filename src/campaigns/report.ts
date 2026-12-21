@@ -15,18 +15,25 @@ export const reportPeriod=z.object({
   }
   return {from:from.toJSDate(),until:until.toJSDate()};
 });
-export type DayReport={_id:string; reserved:number; released:number; paid:number; payable:number; refunded:number; cost:number; restored:number};
+export function refundBreakdown(refunded:number, allocated:number, shipping:number) {
+  return {productRefund:allocated-shipping, shippingRefund:shipping, unallocatedRefund:refunded-allocated};
+}
+
+export type DayReport={_id:string; reserved:number; released:number; paid:number; payable:number; refunded:number; cost:number; restored:number} & ReturnType<typeof refundBreakdown>;
 export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof reportPeriod>){
   const count=(s:string)=>({$sum:{$cond:[{$eq:["$status",s]},1,0]}});
   const paidSum=(field:string)=>({$sum:{$cond:[{$eq:["$status","redeemed"]},field,0]}});
-  return db.collection("campaign_ledger").aggregate<DayReport>([
+  const days = await db.collection("campaign_ledger").aggregate<DayReport & {allocated:number;shipping:number}>([
     {$match:{pool:{$in:pools},created:{$gte:period.from,$lt:period.until}}},
     {$group:{
       _id:{$dateToString:{date:"$created",format:"%Y-%m-%d",timezone:"Asia/Tehran"}},
       reserved:count("reserved"),released:count("released"),paid:count("redeemed"),
       payable:paidSum("$quote.payable"),cost:paidSum("$quote.cost"),
+      allocated:{$sum:{$sum:{$map:{input:{$objectToArray:{$ifNull:["$allocated",{}]}},as:"part",in:"$$part.v"}}}},
+      shipping:{$sum:"$allocated.shipping"},
       refunded:paidSum("$refunded"),restored:paidSum("$restored")
     }},
     {$sort:{_id:-1}}
   ],{maxTimeMS:4000}).toArray();
+  return days.map(({allocated,shipping,...day})=>({...day,...refundBreakdown(day.refunded,allocated,shipping)}));
 }

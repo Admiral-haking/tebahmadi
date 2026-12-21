@@ -5,8 +5,8 @@ import type {DayReport} from "@/campaigns/report";
 export default function DailyReport({slug}:{slug:string}){
  const today=DateTime.now().setZone("Asia/Tehran");
  const [data,set]=useState<DayReport[]>(),[message,say]=useState(""),[busy,wait]=useState(false);
- const labels=["روز ثبت","رزرو","آزاد","تسویه","پرداختی","برگشتی","خالص دریافتی","مصرف خالص بودجه","میانگین پرداختی"];
- const rows=data?.map(d=>[DateTime.fromISO(d._id).reconfigure({outputCalendar:"persian",locale:"fa-IR"}).toFormat("yyyy/MM/dd"),d.reserved,d.released,d.paid,d.payable,d.refunded,d.payable-d.refunded,d.cost-d.restored,d.paid?Math.round(d.payable/d.paid):"—"]);
+ const labels=["روز ثبت","رزرو","آزاد","تسویه","پرداختی","کل برگشتی","برگشتی کالا","برگشتی ارسال","برگشتی بدون تفکیک","خالص دریافتی","مصرف خالص بودجه","میانگین پرداختی"];
+ const rows=data?.map(d=>[DateTime.fromISO(d._id).reconfigure({outputCalendar:"persian",locale:"fa-IR"}).toFormat("yyyy/MM/dd"),d.reserved,d.released,d.paid,d.payable,d.refunded,d.productRefund,d.shippingRefund,d.unallocatedRefund,d.payable-d.refunded,d.cost-d.restored,d.paid?Math.round(d.payable/d.paid):"—"]);
  return <section dir="rtl">
  <h3>گزارش روزانهٔ دفتر جشنواره</h3>
  <p>۲۰ نسخهٔ اخیر · بر اساس روز ثبت رزرو به وقت تهران و وضعیت فعلی سفارش. مبالغ به تومان‌اند. برگشت وجه در روز سفارش منظور می‌شود.</p>
