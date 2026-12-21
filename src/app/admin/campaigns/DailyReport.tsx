@@ -1,0 +1,49 @@
+import {useState} from "react";
+import {DateTime} from "luxon";
+import type {DayReport} from "@/campaigns/report";
+
+export default function DailyReport({slug}:{slug:string}){
+ const today=DateTime.now().setZone("Asia/Tehran");
+ const [data,set]=useState<DayReport[]>(),[message,say]=useState(""),[busy,wait]=useState(false);
+ const labels=["روز ثبت","رزرو","آزاد","تسویه","پرداختی","برگشتی","خالص دریافتی","مصرف خالص بودجه","میانگین پرداختی"];
+ const rows=data?.map(d=>[DateTime.fromISO(d._id).reconfigure({outputCalendar:"persian",locale:"fa-IR"}).toFormat("yyyy/MM/dd"),d.reserved,d.released,d.paid,d.payable,d.refunded,d.payable-d.refunded,d.cost-d.restored,d.paid?Math.round(d.payable/d.paid):"—"]);
+ return <section dir="rtl">
+ <h3>گزارش روزانهٔ دفتر جشنواره</h3>
+ <p>۲۰ نسخهٔ اخیر · بر اساس روز ثبت رزرو به وقت تهران و وضعیت فعلی سفارش. مبالغ به تومان‌اند. برگشت وجه در روز سفارش منظور می‌شود.</p>
+ <form onSubmit={async e=>{
+ e.preventDefault();
+ const q=new URLSearchParams({slug});
+ new FormData(e.currentTarget).forEach((value,k)=>q.set(k,String(value)));
+ wait(true);say("");set(undefined);
+ try{
+ const res=await fetch("/api/admin/campaigns/checkout?"+q,{cache:"no-store"});
+ if(!res.ok)throw Error();
+ const result=await res.json();
+ set(result.days);if(!result.days.length)say("در این بازه سفارشی ثبت نشده است.");
+ }catch{say("گزارش دریافت نشد. بازهٔ یک تا ۹۳ روزه را بررسی کنید.")}finally{wait(false)}
+ }}>
+ <label>از تاریخ میلادی<input type="date" name="start" required defaultValue={today.minus({days:29}).toISODate()!}/></label>
+ <label>تا تاریخ میلادی<input type="date" name="end" required defaultValue={today.toISODate()!}/></label>
+ <button disabled={busy}>دریافت گزارش</button>
+ </form><p role="status">{message}</p>
+ {rows && rows.length>0 && <>
+ <figure style={{margin:0}}>
+ <figcaption>خالص دریافتی روزانه به تومان</figcaption>
+ {data?.map((day,index)=>{
+   const net=day.payable-day.refunded;
+   const maximum=Math.max(1,...data.map(d=>d.payable-d.refunded));
+   return <div key={day._id} style={{display:"grid",gridTemplateColumns:"auto 1fr auto",gap:10,alignItems:"center"}}>
+     <span>{rows[index][0]}</span>
+     <meter aria-label={String(rows[index][0])} style={{width:"100%"}} min={0} max={maximum} value={net}/>
+     <span>{net.toLocaleString("fa-IR")}</span>
+   </div>
+ })}
+ </figure>
+ <div style={{overflowX:"auto"}}><table><thead><tr>{labels.map(t=><th key={t}>{t}</th>)}</tr></thead>
+ <tbody>{rows.map(row=><tr key={row[0]}>{row.map((v,i)=><td key={i}>{v.toLocaleString("fa-IR")}</td>)}</tr>)}</tbody></table></div>
+ <button onClick={()=>{
+ const url=URL.createObjectURL(new Blob(["\uFEFF"+[labels,...rows].map(r=>r.join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
+ const a=document.createElement("a");a.href=url;a.download=slug+"-daily.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }}>خروجی CSV روزانه</button></>}
+ </section>
+}

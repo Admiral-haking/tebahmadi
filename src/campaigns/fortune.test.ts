@@ -16,9 +16,9 @@ describe("fortune preview", () => {
   it("fails closed and returns only a guest reading when enabled", async () => {
     try {
       vi.stubEnv("YALDA_PREVIEW", "0");
-      expect(POST().status).toBe(404);
+      expect((await POST()).status).toBe(404);
       vi.stubEnv("YALDA_PREVIEW", "1");
-      const res = POST();
+      const res = await POST();
       expect(res.headers.get("cache-control")).toContain("no-store");
       const body = await res.json();
       expect(body).toEqual({
@@ -30,4 +30,12 @@ describe("fortune preview", () => {
       vi.unstubAllEnvs();
     }
   });
+});
+
+it("respects the editor's enabled set and interpretation",async()=>{
+ const {pickFortune}=await import("./fortune");
+ const settings=poems.map((_,i)=>({_id:i+1,enabled:false,reflection:"تعبیر منتخب"}));
+ expect(pickFortune(settings)).toBeNull();
+ settings[3].enabled=true;
+ expect(pickFortune(settings)).toMatchObject({number:4,lines:poems[3],reflection:"تعبیر منتخب"});
 });

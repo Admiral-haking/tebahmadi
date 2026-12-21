@@ -1,4 +1,5 @@
 "use client";
+import Poems from "./Poems";
 import dynamic from "next/dynamic";
 import VariantPicker from "./VariantPicker";
 import Operations from "./Operations";
@@ -245,6 +246,7 @@ export default function Studio() {
   return (
     <main className={css.studio} dir="rtl">
       <h1>مرکز مدیریت جشنواره‌ها</h1>
+      <Poems />
       <p>
         مبلغ‌ها به تومان و زمان‌ها به وقت تهران هستند. فعال‌سازی مالی مستقل از
         ذخیره و انتشار اطلاعیه است.
@@ -526,7 +528,7 @@ export default function Studio() {
                     checked={g.lock}
                     onChange={(e) => change((x) => (x.lock = e.target.checked))}
                   />
-                  قفل پس از تأیید
+                  قفل انتخاب پس از ثبت سفارش تا آزادسازی رزرو یا پایان نسخه
                 </label>
                 {i > 0 && (
                   <button

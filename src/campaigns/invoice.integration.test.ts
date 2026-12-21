@@ -175,6 +175,12 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
         held: 250,
         remaining: 750,
       });
+      await pools.updateOne({_id:pool._id},{$set:{"checkout.dailyBudget":250}});
+      expect((await previewInvoice(input)).campaign).toBeNull();
+      await pools.updateOne({_id:pool._id},{$unset:{"checkout.dailyBudget":""},$set:{"data.groups.0.lock":true}});
+      const locked=await previewInvoice({...input,campaignRequest:{selected:[]}});
+      expect(locked.campaign?.options[0]).toMatchObject({confirmed:true,locked:true});
+      await pools.updateOne({_id:pool._id},{$set:{"data.groups.0.lock":false}});
       const client = mongoose.connection.getClient();
       const order = String(invoice._id);
       expect(await reconcileOrder(client, pool._id, order)).toBe("review");
@@ -208,6 +214,8 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
         assertPayableReservation(client, pool._id, order, String(user), 851, 1),
       ).rejects.toThrow("CAMPAIGN_CHANGED");
       const callback = await payment(invoice._id, "ok");
+      await expect(verifyAndFinalize({...callback,authority:"different"})).rejects.toThrow("zibal_track_id_mismatch");
+      await expect(verifyAndFinalize({...callback,transactionId:String(id())})).rejects.toThrow("transaction_not_found");
       expect((await verifyAndFinalize(callback)).ok).toBe(true);
       expect((await verifyAndFinalize(callback)).ok).toBe(true);
       expect(await pools.findOne({ _id: pool._id })).toMatchObject({

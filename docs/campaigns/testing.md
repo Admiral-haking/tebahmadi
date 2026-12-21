@@ -22,3 +22,10 @@ Chrome on the local production build verified the three admin access results, is
 Local Chrome captures show [conditional product pricing](product-conditional.png), [physical gift choice](physical-gift.png) and [full cart](gift-checkout.png). Values and products are isolated fixtures. These checks do not prove separate external fulfillment, real transfer of funds or correctness across all provider integrations.
 
 Final run after the cancellation concurrency guard passed npm run build, npm run lint, standalone tsc --noEmit, git diff --check and all 219 tests. A repeat Chrome run checked the checkout and product captures above and the [search result card](search-conditional.png). After disabling the isolated pool directly in the test database, a new search navigation no longer displayed the conditional price. No live pool was accessed.
+
+## Zibal-only checkout pass
+
+224 tests passed across 82 files on isolated MongoDB including the replica set. TypeScript, lint and staged index provisioning (two runs on the isolated database) passed. Coverage added for wrong callback identifiers, mismatched provider response IDs, one concurrent draw per account/version, customer history isolation, date-range bounds and Tehran daily ledger aggregation. Provider responses are fixtures. The report UI and the current checkout have not been retested in a browser in this pass.
+
+## Daily limits, locks and poems
+The local run passed 225 tests in 82 files. The invoice fixture checks a consumed daily ceiling and a previously reserved selection. Fortune tests check exclusion of disabled poems, an empty selection and an editor-supplied interpretation. Provider sandbox, production telemetry and full browser coverage remain outstanding.

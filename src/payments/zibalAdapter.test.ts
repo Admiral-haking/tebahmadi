@@ -98,6 +98,11 @@ describe('Zibal adapter', () => {
     });
   });
 
+  it('rejects a paid reply for a different track',async()=>{
+    const client=createZibalClient({merchant:'fixture'},async()=>jsonResponse({trackId:2,result:100,status:1,amount:100}));
+    await expect(client.verifyPayment({trackId:'1'})).rejects.toThrow('zibal_response_track_id_mismatch');
+  });
+
   it('bounds provider requests with the configured timeout', async () => {
     const fetchImpl = vi.fn((_url: RequestInfo | URL, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {

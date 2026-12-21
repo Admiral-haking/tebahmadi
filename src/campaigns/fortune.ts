@@ -21,10 +21,16 @@ const themes = [
 ] as const;
 
 export function readFortune() {
-  const index = randomInt(poems.length);
+  return pickFortune([])!;
+}
+export function pickFortune(settings: { _id:number;enabled:boolean;reflection:string }[]) {
+  const config=new Map(settings.map(row=>[row._id,row]));
+  const available=poems.map((_,i)=>i).filter(i=>config.get(i+1)?.enabled!==false);
+  if(!available.length)return null;
+  const index=available[randomInt(available.length)];
   const lines = poems[index];
   const reflection =
     themes.find(([pattern]) => pattern.test(lines.join(" ")))?.[1] ??
     "این غزل را یک بار دیگر آهسته بخوان. آن بیتی که در ذهنت می‌ماند شاید راهی برای روشن‌تر دیدن آرزویت باشد.";
-  return { number: index + 1, lines, reflection };
+  return { number: index + 1, lines, reflection:config.get(index+1)?.reflection || reflection };
 }

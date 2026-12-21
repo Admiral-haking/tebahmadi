@@ -1,4 +1,6 @@
-import { MongoClient } from "mongodb";
+import {dailyReport,reportPeriod} from "./report";
+import {customerDraw,customerFacts} from "./customerFacts";
+import { MongoClient,ObjectId } from "mongodb";
 import { it, expect, afterAll, beforeAll, describe } from "vitest";
 import { randomUUID } from "node:crypto";
 import { emptyScenario, newRule, yalda } from "./templates";
@@ -68,6 +70,37 @@ describe.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       };
       return { request, facts, read: () => pools.findOne({ _id: pool }) };
     }
+    it("reports net adjustments by Tehran reservation date without counting released orders as sales",async()=>{
+      const pool=randomUUID();
+      const entry={pool,created:new Date("2026-12-20T20:30:00Z"),quote:{payable:100,cost:30}};
+      await db.collection("campaign_ledger").insertMany([
+        {...entry,order:randomUUID(),status:"redeemed",refunded:20,restored:6},
+        {...entry,order:randomUUID(),status:"released"},
+        {...entry,order:randomUUID(),status:"reserved"},
+        {...entry,order:randomUUID(),status:"redeemed",created:new Date("2026-12-21T20:30:00Z")}
+      ]);
+      const range=reportPeriod.parse({start:"2026-12-21",end:"2026-12-21"});
+      expect(await dailyReport(db,[pool],range)).toEqual([
+        {_id:"2026-12-21",paid:1,released:1,reserved:1,payable:100,cost:30,refunded:20,restored:6}
+      ]);
+    });
+    it("keeps a stable draw and isolates customer facts",async()=>{
+      const {read}=await fixture();
+      const p=(await read())!;
+      const group=p.data.groups[0];
+      group.policy="weighted";
+      group.rules[0].conditions.push({field:"spent",math:"identity",operand:0,op:"gte",value:1});
+      const userId=new ObjectId();
+      await db.collection("invoices").insertMany([
+        {userId,status:"paid",grandTotal:42},
+        {userId,status:"canceled",grandTotal:100},
+        {userId:new ObjectId(),status:"paid",grandTotal:80}
+      ]);
+      const account=String(userId);
+      const draws=await Promise.all(Array.from({length:6},()=>customerDraw(db,p,account)));
+      expect(new Set(draws).size).toBe(1);
+      expect(await customerFacts(db,[p],account)).toMatchObject({orders:1,spent:42});
+    });
     it("concurrent retries share one draw and consume once", async () => {
       const { request, facts, read } = await fixture();
       const rows = await Promise.all(

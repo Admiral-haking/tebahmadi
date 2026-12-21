@@ -167,7 +167,7 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
   }
 
   const gatewayDecision = getPaymentVerificationDecision(input.gateway, {
-    allowLegacyZarinpal: input.gateway === "zarinpal",
+    allowLegacyZarinpal: false,
   });
   if (!gatewayDecision.allowed) {
     return <PaymentVerificationView status={false} failureReason="unavailable" />;
@@ -206,34 +206,19 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
   }
 
   if (input.gateway === "zibal") {
-    const state = (input.state ?? "").trim().toLowerCase();
-    if (["0", "false", "failed", "cancel", "canceled", "cancelled", "nok"].includes(state)) {
-      await Promise.all([
-        markTransactionFailed(input.tx, input.authority, "canceled", `gateway_status_${state}`),
-        cancelPendingInvoice(input.invoiceId),
-      ]);
-      return <PaymentVerificationView status={false} />;
-    }
-
+    // A redirect is not trusted evidence of cancellation or successful payment.
+    if (!input.authority) return <PaymentVerificationView status={false} />;
     try {
       const result = await verifyAndFinalize({
-        invoiceId: input.invoiceId,
-        transactionId: input.tx,
-        authority: input.authority,
+        invoiceId: input.invoiceId, transactionId: input.tx, authority: input.authority,
       });
       if (result.ok) {
         const invoice = await InvoiceModel.findById(input.invoiceId).lean();
         return <PaymentVerificationView status invoiceNumber={invoice?.number} transactionId={result.refId} />;
       }
-
-      await cancelPendingInvoice(input.invoiceId);
       return <PaymentVerificationView status={false} />;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "verification_failed";
-      await Promise.all([
-        markTransactionFailed(input.tx, input.authority, "failed", message),
-        cancelPendingInvoice(input.invoiceId),
-      ]);
+    } catch {
+      // Leave ambiguous outcomes for retry and the existing reconciliation worker.
       return <PaymentVerificationView status={false} failureReason="unavailable" />;
     }
   }

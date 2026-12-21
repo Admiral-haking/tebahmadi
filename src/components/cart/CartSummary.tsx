@@ -6,10 +6,8 @@ import { Box, Button, Chip, CircularProgress, Divider, Stack, Typography } from 
 import {
   priceCartAction,
   checkoutAndPayAction,
-  checkSnappPayEligibilityAction,
   getAvailablePaymentGatewaysAction,
   type PriceCartResult,
-  type SnappPayEligibilityResult,
 } from '@/app/(public)/cart/actions';
 import { useTransportOptions } from './useTransportOptions';
 
@@ -83,13 +81,12 @@ export default function CartSummary({
   const gatewayRestoredRef = useRef(false);
   const gatewayPersistenceInitializedRef = useRef(false);
 
-  const [snappPayEligibility, setSnappPayEligibility] = useState<SnappPayEligibilityResult | null>(null);
 
   useEffect(() => {
     if (gatewayRestoredRef.current || typeof window === 'undefined') return;
     gatewayRestoredRef.current = true;
     const storedGateway = window.sessionStorage.getItem(CHECKOUT_GATEWAY_STORAGE_KEY);
-    if (storedGateway) {
+    if (storedGateway === 'zibal') {
       setSelectedGateway(storedGateway as PaymentGateway);
     }
   }, []);
@@ -176,39 +173,6 @@ export default function CartSummary({
     const timer=setTimeout(()=>requote(n=>n+1),Math.max(1000,Math.min(ms,60000)))
     return ()=>clearTimeout(timer)
   },[promotion])
-
-  const grandTotal = useMemo(() => {
-    if (pricingResult.status === 'success') {
-      return pricingResult.totals.grandTotal;
-    }
-    return null;
-  }, [pricingResult]);
-
-  useEffect(() => {
-    if (grandTotal === null || grandTotal <= 0) {
-      setSnappPayEligibility(null);
-      return;
-    }
-
-    let cancelled = false;
-
-    checkSnappPayEligibilityAction(grandTotal)
-      .then((result) => {
-        if (!cancelled) {
-          setSnappPayEligibility(result);
-        }
-      })
-      .catch((error) => {
-        console.error('SnappPay eligibility check failed', error);
-        if (!cancelled) {
-          setSnappPayEligibility({ enabled: false, reason: 'eligibility_failed' });
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [grandTotal]);
 
   const totals = useMemo(() => {
     const estimate = pricingResult.estimate ?? computeLocalEstimate(lines);
@@ -332,127 +296,16 @@ export default function CartSummary({
         accent: 'var(--mui-palette-warning-main)',
         accentCh: 'var(--mui-palette-warning-mainChannel)',
       },
-      {
-        value: 'torob',
-        title: 'ترب‌پی',
-        subtitle: 'پرداخت از طریق اعتبار و سرویس ترب',
-        badge: 'اعتباری',
-        icon: (
-          <Box
-            component="img"
-            src="/payment-logos/torob.jpeg"
-            alt="Torob"
-            sx={{
-              width: 44,
-              height: 44,
-              objectFit: 'cover',
-              display: 'block',
-            }}
-          />
-        ),
-        accent: 'var(--mui-palette-error-main)',
-        accentCh: 'var(--mui-palette-error-mainChannel)',
-      },
-      {
-        value: 'digipay',
-        title: 'دیجی‌پی',
-        subtitle: 'پرداخت آنلاین از طریق درگاه دیجی‌پی',
-        badge: 'آنلاین',
-        icon: (
-          <Box
-            component="img"
-            src="/payment-logos/dg.png"
-            alt="Digipay"
-            sx={{
-              width: 44,
-              height: 44,
-              objectFit: 'cover',
-              display: 'block',
-            }}
-          />
-        ),
-        accent: 'var(--mui-palette-primary-main)',
-        accentCh: 'var(--mui-palette-primary-mainChannel)',
-      },
-      {
-        value: 'azkivam',
-        title: 'ازکی‌وام',
-        subtitle: 'خرید اعتباری و پرداخت قسطی',
-        badge: 'اقساطی',
-        icon: (
-          <Box
-            component="img"
-            src="/payment-logos/azkivam-logo.webp"
-            alt="Azkivam"
-            sx={{
-              width: 44,
-              height: 44,
-              objectFit: 'cover',
-              display: 'block',
-            }}
-          />
-        ),
-        accent: 'var(--mui-palette-secondary-main)',
-        accentCh: 'var(--mui-palette-secondary-mainChannel)',
-      },
     ];
   const paymentOptions: PaymentOption[] = basePaymentOptions.filter((option) =>
     availableGateways.includes(option.value),
   );
 
-  const snappPayEnabled = snappPayEligibility?.enabled === true;
-  if (snappPayEnabled && availableGateways.includes('snapppay')) {
-    const installmentAmount = formatToman((grandTotal ?? 0) / 4);
-    // Two-line label driven entirely by the eligibility response's
-    // title_message / description (SnappPay certification requirement); fall back
-    // to sensible defaults only if the response omits them.
-    const eligible = snappPayEligibility as { enabled: true; title?: string; description?: string };
-    const snappTitle = eligible.title?.trim() || 'خرید اقساطی با اسنپ‌پی';
-    const snappSubtitle = eligible.description?.trim() || `۴ قسط به مبلغ ${installmentAmount}`;
-    paymentOptions.splice(1, 0, {
-      value: 'snapppay',
-      title: snappTitle,
-      subtitle: snappSubtitle,
-      badge: 'اقساطی',
-      icon: (
-        <Box
-          component="img"
-          src="/payment-logos/snapppay.svg"
-          alt="SnappPay"
-          sx={{
-            width: 44,
-            height: 44,
-            objectFit: 'contain',
-            display: 'block',
-          }}
-        />
-      ),
-      accent: 'var(--mui-palette-success-main)',
-      accentCh: 'var(--mui-palette-success-mainChannel)',
-    });
-  }
-
-  if (availableGateways.includes('bajetpay')) {
-    paymentOptions.push({
-      value: 'bajetpay',
-      title: 'باجت‌پی',
-      subtitle: 'پرداخت آنلاین از طریق باجت‌پی',
-      badge: 'آنلاین',
-      icon: (
-        <Typography component="span" fontWeight={900} color="inherit" sx={{ fontSize: 15 }}>
-          BP
-        </Typography>
-      ),
-      accent: 'var(--mui-palette-info-main)',
-      accentCh: 'var(--mui-palette-info-mainChannel)',
-    });
-  }
-
   useEffect(() => {
     if (!paymentOptions.some((option) => option.value === selectedGateway)) {
       setSelectedGateway(paymentOptions[0]?.value ?? null);
     }
-  }, [availableGateways, snappPayEnabled, selectedGateway]);
+  }, [availableGateways, selectedGateway]);
 
   const shippingDisplay = pricingReady
     ? formatToman(shippingInfo?.chargedPrice ?? totals.shippingTotal)
@@ -468,12 +321,12 @@ export default function CartSummary({
         {promotion&&<Box dir="rtl" sx={{border:"1px solid",borderColor:"divider",borderRadius:3,p:2}}>
           <Typography fontWeight={700}>{promotion.summary.title}</Typography>
           {promotion.options.map(option=><Box key={option.id} sx={{my:1}}>
-          <label><input type="checkbox" disabled={!campaignSelected.includes(option.id)&&option.reason==="موجودی کافی نیست"} checked={campaignSelected.includes(option.id)} onChange={event=>{
+          <label><input type="checkbox" disabled={option.locked||(!campaignSelected.includes(option.id)&&option.reason==="موجودی کافی نیست")} checked={option.confirmed||campaignSelected.includes(option.id)} onChange={event=>{
            const checked=event.target.checked
            const conflicts=promotion.options.filter(o=>campaignSelected.includes(o.id)&&(option.excludes.includes(o.id)||o.excludes.includes(option.id)||(o.group===option.group&&option.limit===1)))
            if(checked&&conflicts.length&&!window.confirm('با این انتخاب، این موارد حذف می‌شوند: '+conflicts.map(o=>o.title).join('، ')))return
            selectCampaign(prev=>checked?[...prev.filter(id=>!conflicts.some(o=>o.id===id)),option.id]:prev.filter(id=>id!==option.id))
-          }}/>{option.title}</label><Typography variant="body2">{[option.gift && "یک واحد "+option.gift,option.description,option.reason].filter(Boolean).join(" · ")}</Typography></Box>)}
+          }}/>{option.title}</label><Typography variant="body2">{[option.gift && "یک واحد "+option.gift,option.description,option.confirmed?"انتخاب ثبت‌شده · "+option.reason:option.reason].filter(Boolean).join(" · ")}</Typography></Box>)}
           {promotion.summary.gifts.map(g=><Line key={g.rule} label={"هدیه · "+g.title+" · "+g.sku} value="رایگان"/>)}
           {promotion.summary.effects.filter(e=>e.action!=="gift").map(e=><Line key={e.id} label={e.title} value={e.amount?formatToman(e.amount):'✓'}/>)}
           {!!promotion.summary.productSavings&&<Line label="صرفه‌جویی کالا" value={formatToman(promotion.summary.productSavings)}/>}
@@ -611,8 +464,8 @@ export default function CartSummary({
                       sx={{ minWidth: 0 }}
                     >
                       <Typography
-                        variant={option.value === 'snapppay' ? 'body1' : 'body2'}
-                        fontWeight={option.value === 'snapppay' ? 900 : 800}
+                        variant="body2"
+                        fontWeight={800}
                         sx={{
                           color: 'text.primary',
                           whiteSpace: 'normal',
@@ -646,7 +499,7 @@ export default function CartSummary({
                     </Stack>
                     {option.subtitle ? (
                       <Typography
-                        variant={option.value === 'snapppay' ? 'body2' : 'caption'}
+                        variant="caption"
                         color="text.secondary"
                         sx={{
                           display: 'block',
@@ -654,7 +507,7 @@ export default function CartSummary({
                           whiteSpace: 'normal',
                           overflowWrap: 'anywhere',
                           lineHeight: 1.6,
-                          fontWeight: option.value === 'snapppay' ? 700 : 400,
+                          fontWeight: 400,
                         }}
                       >
                         {option.subtitle}

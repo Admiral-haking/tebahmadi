@@ -52,3 +52,9 @@ Verified means observed locally under the conditions in [testing](testing.md). N
 
 - src/views/{home/components/loaders,store/components/product-loader,product/data}.ts, product detail and related components, src/components/product/card.tsx
 - src/orders/services/cartAvailabilityService.ts, src/components/cart/{CartLineItem.tsx,cart-availability.ts}, src/payments/snappPayCalc.ts
+
+## Zibal scope update
+
+New storefront payments use Zibal exclusively. Other providers and a wallet are outside the current scope. Historical modules remain in the repository. No live refund API or merchant sandbox was verified. The server checks callback identity before handling paid retries. Browser redirect status does not authorize cancellation. Uncertain outcomes require independent reconciliation.
+
+Random and weighted policies now use a persisted per-account ticket for each version. The TTL index in scripts/campaign-indexes.mjs expires these tickets after the campaign ends. The evaluator reads paid invoice count, sum of invoice totals and redeemed uses when requested by rules. Locked groups reuse prior reserved and redeemed choices for the same customer and version. The new daily accounting view covers the latest 20 versions, with a 93-day maximum range and CSV. This does not cover visitor analytics or line-level return allocation.

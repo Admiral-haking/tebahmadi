@@ -1,3 +1,4 @@
+import {dailyReport,reportPeriod} from "@/campaigns/report";
 import { giftRules, giftInventory } from "@/campaigns/gifts";
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -25,6 +26,7 @@ const input = z.discriminatedUnion("operation", [
     slug: key,
     version: z.int().positive(),
     budget: z.int().positive(),
+    dailyBudget:z.int().positive().optional(),
     catalog: z.boolean().optional(),
     giftFreightCap: z.int().nonnegative().optional(),
     priority: z.int(),
@@ -68,6 +70,11 @@ async function handle(req: NextRequest, write: boolean) {
         .sort({ version: -1 })
         .limit(20)
         .toArray();
+      const params=req.nextUrl.searchParams;
+      if(params.has("start")||params.has("end")){
+        const period=reportPeriod.parse({start:params.get("start"),end:params.get("end")});
+        return reply({days:await dailyReport(db,rows.map(r=>r._id),period)});
+      }
       const recent = await ledger
         .find(
           { pool: { $in: rows.map((r) => r._id) } },
@@ -162,7 +169,7 @@ async function handle(req: NextRequest, write: boolean) {
       return reply(
         {
           error:
-            "تاریخ و قیمت‌ها را کامل کنید. قرعه، قفل قطعی و سابقهٔ مشتری هنوز قابل فعال‌سازی نیستند.",
+            "تاریخ و قیمت‌ها را کامل کنید. شناسهٔ هدیه را بررسی کنید.",
         },
         422,
       );
@@ -224,6 +231,7 @@ async function handle(req: NextRequest, write: boolean) {
         ...(giftSkus.length ? { giftFreightCap: command.giftFreightCap } : {}),
         priority: command.priority,
         coupons: command.coupons,
+        dailyBudget:command.dailyBudget,
         limit: command.limit,
         actor,
         updated: new Date(),

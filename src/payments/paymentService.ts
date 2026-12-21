@@ -2172,11 +2172,11 @@ export async function cancelSnappPayPayment(invoiceId: string): Promise<SnappPay
 export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResult> {
   await connectMongoose();
 
-  const query = input.authority
-    ? { $or: [{ _id: input.transactionId }, { authority: input.authority }] }
-    : { _id: input.transactionId };
-
-  const transaction = await PaymentTransactionModel.findOne(query).exec();
+  const transaction = await PaymentTransactionModel.findById(input.transactionId).exec();
+  if (transaction && (input.authority || transaction.gateway === 'zibal') &&
+      (transaction.gateway !== 'zibal' || !transaction.authority || transaction.authority !== input.authority)) {
+    throw new Error('zibal_track_id_mismatch');
+  }
   if (!transaction) {
     throw new Error('transaction_not_found');
   }
@@ -2230,40 +2230,25 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
   ensureInvoicePayable(invoice, transaction.amount);
 
   if (transaction.gateway === 'zibal') {
-    const callbackTrackId = input.authority?.trim();
-    const storedTrackId = transaction.authority?.trim();
-    if (callbackTrackId && storedTrackId && callbackTrackId !== storedTrackId) {
-      throw new Error('zibal_track_id_mismatch');
-    }
-
-    const trackId = storedTrackId || callbackTrackId;
-    if (!trackId) {
-      throw new Error('zibal_track_id_missing');
-    }
-    if (!storedTrackId && callbackTrackId) {
-      transaction.authority = callbackTrackId;
-      await transaction.save();
-    }
-
+    if(String(invoice.userId)!==String(transaction.userId))throw Error('transaction_account_mismatch');
+    const trackId = transaction.authority!;
+    const fail = async (errorMessage:string) => {
+      const result = await PaymentTransactionModel.updateOne(
+        {_id:transaction._id,status:{$in:['requested','redirected']}},
+        {$set:{status:'failed',verifyPayload:verifyResult.raw,errorCode:verifyResult.code,errorMessage}},
+      );
+      if(result.modifiedCount)await InvoiceModel.updateOne(
+        {_id:invoice._id,status:'pending','paymentMethodData.transactionId':String(transaction._id)},
+        {$set:{'paymentMethodData.status':'failed','paymentMethodData.lastError':{code:verifyResult.code,message:errorMessage}}},
+      );
+    };
     const verifyResult = await getZibalClient(getZibalEnv()).verifyPayment({ trackId });
     const expectedAmountRial = tomanToRial(transaction.amount);
     if (verifyResult.ok && verifyResult.amountRial !== expectedAmountRial) {
       const errorMessage = verifyResult.amountRial === undefined
         ? 'zibal_amount_missing'
         : 'zibal_amount_mismatch';
-      await setTransactionStatus(transaction._id.toString(), 'failed', {
-        verifyPayload: verifyResult.raw,
-        errorCode: verifyResult.code,
-        errorMessage,
-      });
-      await updateInvoicePaymentContext(invoice, transaction.gateway, {
-        status: 'failed',
-        verify: verifyResult.raw,
-        lastError: {
-          code: verifyResult.code,
-          message: errorMessage,
-        },
-      });
+      await fail(errorMessage);
       return {
         ok: false,
         code: verifyResult.code,
@@ -2282,19 +2267,7 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
     }
 
     const errorMessage = verifyResult.message ?? `zibal_verification_failed_${verifyResult.code}`;
-    await setTransactionStatus(transaction._id.toString(), 'failed', {
-      verifyPayload: verifyResult.raw,
-      errorCode: verifyResult.code,
-      errorMessage,
-    });
-    await updateInvoicePaymentContext(invoice, transaction.gateway, {
-      status: 'failed',
-      verify: verifyResult.raw,
-      lastError: {
-        code: verifyResult.code,
-        message: errorMessage,
-      },
-    });
+    await fail(errorMessage);
     return {
       ok: false,
       code: verifyResult.code,

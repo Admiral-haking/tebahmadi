@@ -213,6 +213,9 @@ class ZibalClient implements IZibalClient {
     );
     const data = asRecord(raw);
     const code = asNumber(data.result) ?? -1;
+    if (data.trackId != null && asTrackId(data.trackId) !== trackId) {
+      throw new Error('zibal_response_track_id_mismatch');
+    }
     const status = asNumber(data.status);
     const amountRial = asNumber(data.amount);
     const refId =

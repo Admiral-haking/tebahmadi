@@ -1,3 +1,4 @@
+import {allocationLimits,customerFacts,customerDraw} from "./customerFacts";
 import { giftInventory, giftRules, type Gift } from "./gifts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -31,16 +32,11 @@ export type CartFacts = {
 export function checkScope(data: Definition) {
   if (!data.start || !data.end || data.prices.some((l) => l.price === null))
     throw Error("INCOMPLETE");
-  const unavailable = ["spent", "orders", "participations"];
+
   for (const g of data.groups) {
-    if (["weighted", "random"].includes(g.policy) || g.lock)
-      throw Error("UNSUPPORTED_POLICY");
+
     for (const r of g.rules) {
-      if (
-        (r.action === "gift" && !r.sku.trim()) ||
-        r.conditions.some((c) => unavailable.includes(c.field)) ||
-        (r.action === "percent" && unavailable.includes(r.base))
-      )
+      if (r.action === "gift" && !r.sku.trim())
         throw Error("UNSUPPORTED_RULE");
     }
   }
@@ -50,6 +46,8 @@ export function calculate(
   cart: CartFacts,
   now: Date,
   inventory = new Map<string, Gift>(),
+  confirmed:string[]=[],
+  facts={orders:0,spent:0,participations:0,draw:0},
 ) {
   const { data } = pool;
   checkScope(data);
@@ -87,6 +85,8 @@ export function calculate(
   const input = emptyScenario();
   input.at = now.toISOString();
   input.selected = cart.selected;
+  input.confirmed=confirmed;
+  input.draw=facts.draw;
   const rules = giftRules(data);
   for (const r of rules) {
     const gift = inventory.get(r.sku);
@@ -107,6 +107,7 @@ export function calculate(
   }
   input.values = {
     ...input.values,
+    orders:facts.orders,spent:facts.spent,participations:facts.participations,
     subtotal: original - productSavings,
     eligible: original - productSavings,
     shipping: freight,
@@ -126,6 +127,8 @@ export function calculate(
         title: r.title,
         description: r.description,
         gift: r.action === "gift" ? inventory.get(r.sku)?.title : undefined,
+        locked:g.lock && g.rules.some(rule=>confirmed.includes(rule.id)),
+        confirmed:g.lock && confirmed.includes(r.id),
         group: g.id,
         limit: g.limit,
         excludes: r.excludes,
@@ -197,6 +200,8 @@ export async function checkoutQuote(
     .limit(32)
     .toArray();
 
+  const limits=await allocationLimits(db,candidates,cart.account,now,session);
+  const history=await customerFacts(db,candidates,cart.account,session);
   const capped = candidates
     .filter((p) => p.checkout?.limit != null)
     .map((p) => p._id);
@@ -234,7 +239,13 @@ export async function checkoutQuote(
       (counts.find((c) => c._id === p._id)?.n ?? 0) >= p.checkout.limit
     )
       continue;
-    const result = calculate(p, cart, now, inventory);
+    if(p.checkout?.dailyBudget){
+      const available=p.checkout.dailyBudget-(limits.budgets.get(p._id)??0);
+      if(available<=0)continue;
+      p.remaining=Math.min(p.remaining,available);
+    }
+    const draw=await customerDraw(db,p,cart.account,session);
+    const result = calculate(p, cart, now, inventory,limits.locks.get(p._id)??[],{orders:history.orders,spent:history.spent,participations:history.uses.get(p._id)??0,draw});
     if (!result) continue;
     const { summary, quote, options } = result;
     if (summary.gifts.length) {
@@ -291,7 +302,7 @@ export async function checkoutQuote(
             expires: new Date(
               Math.min(Date.parse(summary.end), now.getTime() + p.timeoutMs),
             ),
-            draw: 0,
+            draw,
             status: "reserved",
             units: {},
             quote,

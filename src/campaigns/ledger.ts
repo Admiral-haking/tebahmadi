@@ -22,6 +22,7 @@ export const poolSchema = z.strictObject({
   checkout: z
     .strictObject({
       refund: z.enum(["retain", "full", "proportional"]).optional(),
+      dailyBudget: z.int().positive().optional(),
       catalog: z.boolean().optional(),
       giftFreightCap: units.optional(),
       mappings: z

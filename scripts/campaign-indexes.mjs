@@ -9,6 +9,7 @@ try {
       { slug: 1, version: -1 },
       { unique: true, name: "campaign_history" },
     );
+  await client.db().collection("campaign_draws").createIndex({expires:1},{expireAfterSeconds:0});
   const entries = client.db().collection("campaign_ledger");
   await entries.createIndex({ pool: 1, account: 1, status: 1 });
   await entries.createIndex({ pool: 1, created: -1 });

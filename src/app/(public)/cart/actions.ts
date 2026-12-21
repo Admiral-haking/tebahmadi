@@ -21,7 +21,6 @@ import {
 import { getCartVariantAvailability } from '@/orders/services/cartAvailabilityService';
 import { previewInvoice, createInvoice, updateInvoiceStatus, type InvoicePricingInput } from '@/orders/services/invoiceService';
 import {
-  checkSnappPayEligibilityForAmount,
   createPaymentForInvoice,
   type PaymentGateway,
 } from '@/payments/paymentService';
@@ -114,13 +113,6 @@ export type PriceCartResult =
 export type CheckoutResult =
   | { ok: true; redirectTo: string; redirectDelayMs?: number }
   | { ok: false; error: string };
-
-export type SnappPayEligibilityResult = {
-  enabled: boolean;
-  title?: string;
-  description?: string;
-  reason?: string;
-};
 
 function hasPersianText(value: string): boolean {
   return /[\u0600-\u06FF]/.test(value);
@@ -497,30 +489,6 @@ export async function priceCartAction(rawState: CartStateInput): Promise<PriceCa
   }
 }
 
-/**
- * Separate server action to check SnappPay eligibility.
- * Runs independently AFTER priceCartAction so it doesn't block pricing display.
- */
-export async function checkSnappPayEligibilityAction(
-  amountToman: number,
-): Promise<SnappPayEligibilityResult> {
-  try {
-    await connectMongoose();
-    const result = await checkSnappPayEligibilityForAmount(amountToman);
-    if (result.enabled) {
-      return {
-        enabled: true,
-        title: result.title,
-        description: result.description,
-      };
-    }
-    return { enabled: false, reason: result.reason };
-  } catch (error) {
-    console.error('checkSnappPayEligibilityAction failed', error);
-    return { enabled: false, reason: 'eligibility_failed' };
-  }
-}
-
 export async function getAvailablePaymentGatewaysAction(): Promise<PaymentGateway[]> {
   try {
     return await getVisiblePaymentGateways();
@@ -553,6 +521,9 @@ export async function checkoutAndPayAction(
   const shippingAddress = normalizeAndValidateShippingAddress(parsed.address);
   if (!shippingAddress.success) return { ok: false, error: shippingAddress.error };
 
+  if (gateway !== 'zibal' || !(await getAvailablePaymentGatewaysAction()).includes('zibal')) {
+    return { ok:false, error:'درگاه زیبال در دسترس نیست.' };
+  }
   const preflight = await preflightCheckoutInventoryAction(parsed);
   if (!preflight.ok) return { ok: false, error: preflight.error };
 
@@ -588,13 +559,6 @@ export async function checkoutAndPayAction(
     if (pricing.grandTotal <= 0) {
       return { ok: false, error: 'مبلغ سفارش نامعتبر است.' };
     }
-    if (gateway === 'snapppay') {
-      const snapppayEligibility = await checkSnappPayEligibilityForAmount(pricing.grandTotal);
-      if (!snapppayEligibility.enabled) {
-        return { ok: false, error: 'در حال حاضر پرداخت با اسنپ‌پی برای این سفارش فعال نیست.' };
-      }
-    }
-
     const invoice = await createInvoice(invoiceInput);
     let payment;
     try {
@@ -615,7 +579,7 @@ export async function checkoutAndPayAction(
     return {
       ok: true,
       redirectTo: payment.gatewayUrl,
-      redirectDelayMs: gateway === 'azkivam' ? 5_000 : undefined,
+
     };
   } catch (error) {
     const msg = error instanceof Error ? error.message : '';

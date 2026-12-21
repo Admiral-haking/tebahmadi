@@ -1,4 +1,5 @@
 "use client";
+import DailyReport from "./DailyReport";
 import { useState } from "react";
 type Report = {
   enabled: boolean;
@@ -101,6 +102,7 @@ export default function Operations({
                     operation: "enable",
                     version,
                     refund: f.get("refund"),
+                    dailyBudget:f.get("dailyBudget")?Number(f.get("dailyBudget")):undefined,
                     budget: Number(f.get("budget")),
                     catalog: f.has("catalog"),
                     giftFreightCap: f.get("giftFreightCap")
@@ -119,6 +121,7 @@ export default function Operations({
               </p>
               <div>
                 {Object.entries({
+                  dailyBudget:"سقف روزانه به تومان (اختیاری، به وقت تهران)",
                   budget: "بودجه کل به تومان",
                   priority: "اولویت",
                   minutes: "مهلت بررسی به دقیقه",
@@ -128,7 +131,7 @@ export default function Operations({
                     {t}
                     <input
                       name={k}
-                      required={k !== "limit"}
+                      required={k !== "limit" && k !== "dailyBudget"}
                       min={k === "priority" ? undefined : 1}
                       type="number"
                     />
@@ -189,6 +192,7 @@ export default function Operations({
               )}
             </article>
           ))}
+          <DailyReport key={slug} slug={slug}/>
           <h3>۵۰ رویداد اخیر دفتر مالی</h3>
           <button
             disabled={!report.recent.length}
@@ -237,7 +241,7 @@ export default function Operations({
             <article key={r._id}>
               {r.cancellationPending && (
                 <p role="alert">
-                  لغو اسنپ‌پی در انتظار تطبیق است. پیش از هر اقدام، وضعیت را با
+                  لغو پرداخت در انتظار تطبیق است. پیش از هر اقدام، وضعیت را با
                   درگاه بررسی کنید.
                 </p>
               )}
@@ -271,7 +275,7 @@ export default function Operations({
                       })
                     }
                   >
-                    تطبیق مجدد پرداخت و لغو اسنپ‌پی
+                    تطبیق مجدد پرداخت
                   </button>
                 )}
               {r.status === "redeemed" &&
