@@ -1,5 +1,8 @@
 # Anonymous production probes, 2026-12-21
 
+Optional private process and MongoDB timing collection is documented in
+[origin metrics](origin-metrics.md). It requires deployment-side activation.
+
 One client, fresh curl connections, 20 attempts per URL spaced about 1.2 seconds apart. Times in ms, nearest-rank percentiles, median of central pair. Excluded timeouts (14 s) from distributions. No P99 estimate at this sample size. Checkout is a state of /cart, not separately exercised with a production identity.
 
 | Route | Completed | HTTP | Timeout | Min | Median | P75 | P90 | P95 | Max | Median DNS / TCP / TLS / pretransfer to first byte / body |

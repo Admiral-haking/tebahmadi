@@ -58,8 +58,17 @@ export async function connectMongoose(): Promise<typeof mongoose> {
       serverSelectionTimeoutMS,
       connectTimeoutMS: serverSelectionTimeoutMS,
       autoIndex: process.env.NODE_ENV !== 'production',
+      monitorCommands: process.env.STORE_RUNTIME_METRICS === '1',
     }))
-    .then((connection) => {
+    .then(async (connection) => {
+      if (process.env.STORE_RUNTIME_METRICS === '1') {
+        try {
+          const { attachMongoMetrics } = await import('@/observability/runtime-metrics');
+          attachMongoMetrics(connection.connection.getClient());
+        } catch {
+          console.warn('[store-runtime] Mongo monitoring unavailable');
+        }
+      }
       globalWithMongoose.__mongooseConnectionFailure = undefined;
       return connection;
     })
