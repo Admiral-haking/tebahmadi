@@ -183,7 +183,7 @@ function buildQuery(
 // Compute stages: derive active variants, price range and inventory total, then
 // drop products that have no in-stock active variants so out-of-stock items
 // ("عدم موجودی") never appear in store listings.
-function buildComputeStages(prices:Map<string,number>): PipelineStage[] {
+function buildComputeStages(prices:Map<string,number>,discountOnly=false,now=new Date()): PipelineStage[] {
   return [
     {
       $addFields: {
@@ -203,14 +203,21 @@ function buildComputeStages(prices:Map<string,number>): PipelineStage[] {
             input:"$activeVariants", as:"variant", in: {
               $mergeObjects:["$$variant",{
                 campaignEffectivePrice:{
-                  $let:{vars:{campaign:{$first:{$filter:{
-                    input:{$literal:Array.from(prices,([sku,price])=>({sku,price}))},
-                    as:"campaign",cond:{$eq:["$$campaign.sku","$$variant.sku"]}
-                  }}}},in:{$cond:[{$and:[
+                  $let:{vars:{
+                    campaign:{$first:{$filter:{
+                      input:{$literal:Array.from(prices,([sku,price])=>({sku,price}))},
+                      as:"campaign",cond:{$eq:["$$campaign.sku","$$variant.sku"]}
+                    }}},
+                    ordinary:{$cond:[{$and:[
+                      {$gt:["$$variant.offer.amount",0]},
+                      {$lte:[{$ifNull:["$$variant.offer.startsAt",now]},now]},
+                      {$gt:[{$ifNull:["$$variant.offer.endsAt",now]},now]}
+                    ]},{$max:[0,{$subtract:["$$variant.price.amount","$$variant.offer.amount"]}]},"$$variant.price.amount"]}
+                  },in:{$cond:[{$and:[
                     {$eq:["$$variant.price.model","fixed"]},
                     {$gt:[{$ifNull:["$$variant.inventory.quantity",0]},0]},
-                    {$lt:["$$campaign.price","$$variant.price.amount"]}
-                  ]},"$$campaign.price","$$variant.price.amount"]}
+                    {$lt:["$$campaign.price","$$ordinary"]}
+                  ]},"$$campaign.price","$$ordinary"]}
                   }
                 }
               }]
@@ -219,6 +226,11 @@ function buildComputeStages(prices:Map<string,number>): PipelineStage[] {
         }
       }
     },
+    ...(discountOnly?[{$addFields:{activeVariants:{$map:{
+      input:"$activeVariants",as:"variant",in:{$mergeObjects:["$$variant",{
+        campaignDiscounted:{$lt:["$$variant.campaignEffectivePrice",{$cond:[{$and:[{$gt:["$$variant.offer.amount",0]},{$lte:[{$ifNull:["$$variant.offer.startsAt",now]},now]},{$gt:[{$ifNull:["$$variant.offer.endsAt",now]},now]}]},{$max:[0,{$subtract:["$$variant.price.amount","$$variant.offer.amount"]}]},"$$variant.price.amount"]}]}
+      }]}
+    }}}}]:[]),
     {
       $addFields: {
         minPrice: {
@@ -250,6 +262,7 @@ function buildComputeStages(prices:Map<string,number>): PipelineStage[] {
         },
       },
     },
+    ...(discountOnly?[{$match:{"activeVariants.campaignDiscounted":true}}]:[]),
     {
       $addFields: {
         minPriceMissing: {
@@ -475,7 +488,8 @@ export async function loadStoreProducts(
   if (hasSearch) {
     baseStages.push({ $addFields: { textScore: { $meta: "textScore" } } });
   }
-  baseStages.push(...buildComputeStages(campaignPriceMap));
+  const discountOnly=["1","true"].includes(singleValue(searchParams.discount)??"");
+  baseStages.push(...buildComputeStages(campaignPriceMap,discountOnly,new Date()));
   const minPriceValue=Number(singleValue(searchParams.minPrice));
   const maxPriceValue=Number(singleValue(searchParams.maxPrice));
   const priceRange:Record<string,number>={};
