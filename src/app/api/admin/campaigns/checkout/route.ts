@@ -1,5 +1,5 @@
 import {ObjectId} from "mongodb";
-import {dailyReport,reportPeriod} from "@/campaigns/report";
+import {dailyReport,rewardReport,reportPeriod} from "@/campaigns/report";
 import { giftRules, giftInventory } from "@/campaigns/gifts";
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -79,7 +79,7 @@ async function handle(req: NextRequest, write: boolean) {
       const params=req.nextUrl.searchParams;
       if(params.has("start")||params.has("end")){
         const period=reportPeriod.parse({start:params.get("start"),end:params.get("end")});
-        return reply({days:await dailyReport(db,rows.map(r=>r._id),period)});
+        return reply({days:await dailyReport(db,rows.map(r=>r._id),period),rewards:await rewardReport(db,rows.map(r=>r._id),period)});
       }
       const recent = await ledger
         .find(

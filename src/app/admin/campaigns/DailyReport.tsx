@@ -1,10 +1,10 @@
 import {useState} from "react";
 import {DateTime} from "luxon";
-import type {DayReport} from "@/campaigns/report";
+import type {DayReport,RewardReport} from "@/campaigns/report";
 
 export default function DailyReport({slug}:{slug:string}){
  const today=DateTime.now().setZone("Asia/Tehran");
- const [data,set]=useState<DayReport[]>(),[message,say]=useState(""),[busy,wait]=useState(false);
+ const [data,set]=useState<DayReport[]>(),[rewards,setRewards]=useState<RewardReport[]>([]),[message,say]=useState(""),[busy,wait]=useState(false);
  const labels=["روز ثبت","رزرو","آزاد","تسویه","پرداختی","کل برگشتی","برگشتی کالا","برگشتی ارسال","برگشتی بدون تفکیک","خالص دریافتی","مصرف خالص بودجه","میانگین پرداختی"];
  const rows=data?.map(d=>[DateTime.fromISO(d._id).reconfigure({outputCalendar:"persian",locale:"fa-IR"}).toFormat("yyyy/MM/dd"),d.reserved,d.released,d.paid,d.payable,d.refunded,d.productRefund,d.shippingRefund,d.unallocatedRefund,d.payable-d.refunded,d.cost-d.restored,d.paid?Math.round(d.payable/d.paid):"—"]);
  return <section dir="rtl">
@@ -19,7 +19,7 @@ export default function DailyReport({slug}:{slug:string}){
  const res=await fetch("/api/admin/campaigns/checkout?"+q,{cache:"no-store"});
  if(!res.ok)throw Error();
  const result=await res.json();
- set(result.days);if(!result.days.length)say("در این بازه سفارشی ثبت نشده است.");
+ set(result.days);setRewards(result.rewards??[]);if(!result.days.length)say("در این بازه سفارشی ثبت نشده است.");
  }catch{say("گزارش دریافت نشد. بازهٔ یک تا ۹۳ روزه را بررسی کنید.")}finally{wait(false)}
  }}>
  <label>از تاریخ میلادی<input type="date" name="start" required defaultValue={today.minus({days:29}).toISODate()!}/></label>
@@ -41,6 +41,11 @@ export default function DailyReport({slug}:{slug:string}){
  </figure>
  <div style={{overflowX:"auto"}}><table><thead><tr>{labels.map(t=><th key={t}>{t}</th>)}</tr></thead>
  <tbody>{rows.map(row=><tr key={row[0]}>{row.map((v,i)=><td key={i}>{v.toLocaleString("fa-IR")}</td>)}</tr>)}</tbody></table></div>
+ <button onClick={()=>{
+ const csv=[["شناسه","پاداش","نوع","تخصیص","تسویه","آزادشده","مبلغ"],...rewards.map(r=>[r._id,r.title,r.action,r.assigned,r.redeemed,r.released,r.value])];
+ const url=URL.createObjectURL(new Blob(["\uFEFF"+csv.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
+ const a=document.createElement("a");a.href=url;a.download=slug+"-rewards.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }}>خروجی CSV پاداش‌ها</button>
  <button onClick={()=>{
  const url=URL.createObjectURL(new Blob(["\uFEFF"+[labels,...rows].map(r=>r.join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
  const a=document.createElement("a");a.href=url;a.download=slug+"-daily.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);

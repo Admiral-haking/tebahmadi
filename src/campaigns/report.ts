@@ -37,3 +37,20 @@ export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof rep
   ],{maxTimeMS:4000}).toArray();
   return days.map(({allocated,shipping,...day})=>({...day,...refundBreakdown(day.refunded,allocated,shipping)}));
 }
+
+export type RewardReport={_id:string;title:string;action:string;assigned:number;redeemed:number;released:number;value:number};
+export async function rewardReport(db:Db,pools:string[],period:z.infer<typeof reportPeriod>) {
+  return db.collection("campaign_ledger").aggregate<RewardReport>([
+    {$match:{pool:{$in:pools},created:{$gte:period.from,$lt:period.until}}},
+    {$unwind:"$quote.effects"},
+    {$group:{
+      _id:"$quote.effects.id",title:{$first:"$quote.effects.title"},action:{$first:"$quote.effects.action"},
+      assigned:{$sum:1},
+      redeemed:{$sum:{$cond:[{$eq:["$status","redeemed"]},1,0]}},
+      released:{$sum:{$cond:[{$eq:["$status","released"]},1,0]}},
+      value:{$sum:{$cond:[{$eq:["$status","redeemed"]},"$quote.effects.amount",0]}}
+    }},
+    {$sort:{redeemed:-1,title:1}},
+    {$limit:200}
+  ],{maxTimeMS:4000}).toArray();
+}
