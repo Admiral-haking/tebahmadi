@@ -21,6 +21,7 @@ export function displayPrices(rows: DisplayPool[], now: Date) {
     (p) =>
       p.data.start &&
       p.data.end &&
+      p.checkout?.catalog === true &&
       Date.parse(p.data.start) <= +now &&
       +now < Date.parse(p.data.end),
   );

@@ -24,11 +24,13 @@ it("offers only a reduction and preserves an explicitly free price", () => {
 });
 it("hides suppressed, exhausted and expired promotions", () => {
   expect(
-    displayPrices(
-      [{ ...row, checkout: { ...row.checkout, catalog: false } }, row],
-      now,
-    ).size,
+    displayPrices([{ ...row, checkout: { ...row.checkout, catalog: false } }], now).size,
   ).toBe(0);
   expect(displayPrices([{ ...row, remaining: 0 }], now).size).toBe(0);
   expect(displayPrices([row], new Date(row.data.end)).size).toBe(0);
+});
+
+it("skips higher-priority campaigns that do not publish catalog prices",()=>{
+  const hidden={...row,checkout:{...row.checkout,catalog:false,priority:2}};
+  expect(displayPrices([hidden,row],now).get("a")).toBe(30);
 });
