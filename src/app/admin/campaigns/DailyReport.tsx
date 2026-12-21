@@ -1,5 +1,6 @@
 import {useState} from "react";
 import {DateTime} from "luxon";
+import {csvRows} from "@/campaigns/csv";
 import {fillReportDays,type DayReport,type RewardReport} from "@/campaigns/report";
 
 export default function DailyReport({slug}:{slug:string}){
@@ -44,11 +45,11 @@ export default function DailyReport({slug}:{slug:string}){
  <tbody>{rows.map(row=><tr key={row[0]}>{row.map((v,i)=><td key={i}>{v.toLocaleString("fa-IR")}</td>)}</tr>)}</tbody></table></div>
  <button onClick={()=>{
  const csv=[["شناسه","پاداش","نوع","تخصیص","تسویه","آزادشده","مبلغ"],...rewards.map(r=>[r._id,r.title,r.action,r.assigned,r.redeemed,r.released,r.value])];
- const url=URL.createObjectURL(new Blob(["\uFEFF"+csv.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
+ const url=URL.createObjectURL(new Blob(["\uFEFF"+csvRows(csv)],{type:"text/csv;charset=utf-8"}));
  const a=document.createElement("a");a.href=url;a.download=slug+"-rewards.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }}>خروجی CSV پاداش‌ها</button>
  <button onClick={()=>{
- const url=URL.createObjectURL(new Blob(["\uFEFF"+[labels,...rows].map(r=>r.join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}));
+ const url=URL.createObjectURL(new Blob(["\uFEFF"+csvRows([labels,...rows])],{type:"text/csv;charset=utf-8"}));
  const a=document.createElement("a");a.href=url;a.download=slug+"-daily.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }}>خروجی CSV روزانه</button></>}
  </section>
