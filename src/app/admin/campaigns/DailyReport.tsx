@@ -3,13 +3,17 @@ import {DateTime} from "luxon";
 import JalaliDateField from "@/components/jalali-date-field";
 import {csvRows} from "@/campaigns/csv";
 import {fillReportDays,type DayReport,type ProductReport,type RewardReport} from "@/campaigns/report";
+import type {CustomerCohorts} from "@/campaigns/customer-cohorts";
 import CampaignComparison from "./CampaignComparison";
 import ScheduledReports from "./ScheduledReports";
+import CampaignOrderReport from "./CampaignOrderReport";
 
 export default function DailyReport({slug}:{slug:string}){
  const today=DateTime.now().setZone("Asia/Tehran");
  const [start,setStart]=useState(today.minus({days:29}).toISODate()!),[end,setEnd]=useState(today.toISODate()!);
  const [data,set]=useState<DayReport[]>(),[rewards,setRewards]=useState<RewardReport[]>([]),[products,setProducts]=useState<ProductReport[]>([]),[message,say]=useState(""),[busy,wait]=useState(false);
+ const [cohorts,setCohorts]=useState<CustomerCohorts>();
+ const [cohortMessage,setCohortMessage]=useState("");
  const labels=["روز ثبت","بازدیدکننده یکتا","بازدید صفحه","خواندن فال","نمایش کمپین","نمایش هدیه","انتخاب هدیه","حذف انتخاب","شروع پرداخت","رزرو","آزاد","تسویه","مشتری تسویه‌شده","پرداختی","فروش ناخالص کالا","فروش خالص کالا","تخفیف کمپین","یارانه ارسال","ارزش خرده‌فروشی هدیه","بهای واقعی هدیه","کل برگشتی","برگشتی کالا","برگشتی ارسال","برگشتی بدون تفکیک","خالص دریافتی","مصرف خالص بودجه","میانگین پرداختی"];
  const rows=data?.map(d=>[DateTime.fromISO(d._id).reconfigure({outputCalendar:"persian",locale:"fa-IR"}).toFormat("yyyy/MM/dd"),d.uniqueVisitors,d.landingViews,d.fortuneReadings,d.campaignViews,d.rewardImpressions,d.rewardSelections,d.rewardRemovals,d.checkoutStarts,d.reserved,d.released,d.paid,d.customers,d.payable,d.grossMerchandise,d.netMerchandise,d.campaignDiscount,d.shippingSubsidy,d.giftRetail,d.giftCost===null?"نامشخص":d.giftCost,d.refunded,d.productRefund,d.shippingRefund,d.unallocatedRefund,d.payable-d.refunded,d.cost-d.restored,d.paid?Math.round(d.averageOrderValue):"—"]);
  return <section dir="rtl">
@@ -19,14 +23,14 @@ export default function DailyReport({slug}:{slug:string}){
  e.preventDefault();
  const q=new URLSearchParams({slug});
  new FormData(e.currentTarget).forEach((value,k)=>q.set(k,String(value)));
- wait(true);say("");set(undefined);setProducts([]);
+ wait(true);say("");set(undefined);setProducts([]);setCohorts(undefined);setCohortMessage("");
  try{
  const res=await fetch("/api/admin/campaigns/checkout?"+q,{cache:"no-store"});
- if(!res.ok)throw Error();
+ if(!res.ok){const error=await res.json().catch(()=>({}));throw Error(error.error??"");}
  const result=await res.json();
  const days=fillReportDays(String(q.get("start")),String(q.get("end")),result.days);
- set(days);setRewards(result.rewards??[]);setProducts(result.products??[]);if(!result.days.length)say("در این بازه سفارشی ثبت نشده است.");
- }catch{say("گزارش دریافت نشد. بازهٔ یک تا ۹۳ روزه را بررسی کنید.")}finally{wait(false)}
+ set(days);setRewards(result.rewards??[]);setProducts(result.products??[]);setCohorts(result.cohorts??undefined);setCohortMessage(result.cohortsError??"");if(!result.days.length)say("در این بازه سفارشی ثبت نشده است.");
+ }catch(error){say(error instanceof Error && error.message?error.message:"گزارش دریافت نشد. بازهٔ یک تا ۹۳ روزه را بررسی کنید.")}finally{wait(false)}
  }}>
  <label>از تاریخ شمسی<JalaliDateField value={start} onChange={setStart} required/></label>
  <input type="hidden" name="start" value={start}/>
@@ -35,6 +39,19 @@ export default function DailyReport({slug}:{slug:string}){
  <button disabled={busy}>دریافت گزارش</button>
  </form><p role="status">{message}</p>
  {rows && rows.length>0 && <>
+ {cohortMessage && <p role="status">{cohortMessage}</p>}
+ {cohorts && <section>
+ <h4>مشتریان جدید و بازگشتی</h4>
+ <p>هر مشتری در کل بازه یک‌بار شمرده می‌شود. اولین پرداخت ثبت‌شدهٔ او در کل فروشگاه با اولین سفارش جشنواره مقایسه می‌شود. سفارش‌های بازپرداخت‌شده نیز خرید پیشین محسوب می‌شوند. در نبود زمان معتبر پرداخت، گروه نامشخص است. مبنای بازه زمان رزرو جشنواره است.</p>
+ <table><thead><tr><th>گروه</th><th>مشتری یکتا</th><th>سفارش جشنواره</th></tr></thead>
+ <tbody>{([ ["جدید",cohorts.new],["بازگشتی",cohorts.returning],["نامشخص",cohorts.unknown] ] as const).map(([label,row])=><tr key={label}><td>{label}</td><td>{row.customers.toLocaleString("fa-IR")}</td><td>{row.orders.toLocaleString("fa-IR")}</td></tr>)}</tbody></table>
+ {!!cohorts.unmatchedOrders && <p>سفارش با شناسه مشتری ناسازگار · {cohorts.unmatchedOrders.toLocaleString("fa-IR")}</p>}
+ <button type="button" onClick={()=>{
+ const csv=[["گروه","مشتری یکتا","سفارش"],["جدید",cohorts.new.customers,cohorts.new.orders],["بازگشتی",cohorts.returning.customers,cohorts.returning.orders],["نامشخص",cohorts.unknown.customers,cohorts.unknown.orders],["سفارش ناسازگار", "",cohorts.unmatchedOrders]];
+ const url=URL.createObjectURL(new Blob(["\uFEFF"+csvRows(csv)],{type:"text/csv;charset=utf-8"}));
+ const a=document.createElement("a");a.href=url;a.download=slug+"-customers.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }}>خروجی CSV مشتریان</button>
+ </section>}
  <figure style={{margin:0}}>
  <figcaption>خالص دریافتی روزانه به تومان</figcaption>
  {data?.map((day,index)=>{
@@ -68,6 +85,7 @@ export default function DailyReport({slug}:{slug:string}){
  const a=document.createElement("a");a.href=url;a.download=slug+"-daily.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }}>خروجی CSV روزانه</button></>}
  <CampaignComparison key={slug+start+end} slug={slug} start={start} end={end} />
+ <CampaignOrderReport key={slug+start+end} slug={slug} start={start} end={end} />
  <ScheduledReports key={slug} slug={slug} />
  </section>
 }

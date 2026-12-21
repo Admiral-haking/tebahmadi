@@ -18,6 +18,7 @@ try {
   const drafts = client.db().collection("campaign_editor_drafts");
   await drafts.createIndex({ owner: 1, updated: -1 }, { name: "campaign_editor_draft_owner" });
   await drafts.createIndex({ expires: 1 }, { expireAfterSeconds: 0, name: "campaign_editor_draft_expiry" });
+  await client.db().collection("campaign_workflow_blocks").createIndex({ active: 1, created: -1 }, { name: "campaign_workflow_block_list" });
   await client.db().collection("campaign_report_schedules").createIndex(
     { enabled: 1, lastChecked: 1, _id: 1 }, { name: "campaign_report_schedule_scan" });
   const reportRuns = client.db().collection("campaign_report_runs");
@@ -28,6 +29,7 @@ try {
     { name: "zibal_refund_sweep" },
   );
   await client.db().collection("invoice_returns").createIndex({ order: 1, index: 1, created: -1 }, { name: "invoice_return_history" });
+  await client.db().collection("invoices").createIndex({ userId: 1, status: 1 }, { name: "campaign_customer_purchase_history" });
   const entries = client.db().collection("campaign_ledger");
   await entries.createIndex({ pool: 1, account: 1, status: 1 });
   await entries.createIndex({ pool: 1, created: -1 });

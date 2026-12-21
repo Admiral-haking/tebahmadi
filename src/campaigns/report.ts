@@ -52,7 +52,7 @@ export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof rep
       payable:paidSum("$quote.payable"),cost:paidSum("$quote.cost"),
       grossMerchandise:invoiceSum("$invoice.subtotal"),
       netMerchandise:invoiceSum({$max:[0,{$subtract:["$invoice.subtotal",{$ifNull:["$invoice.discountTotal",0]}]}]}),
-      campaignDiscount:invoiceSum({$add:[{$ifNull:["$invoice.campaignSnapshot.productSavings",0]},{$ifNull:["$invoice.campaignSnapshot.savings",0]}]}),
+      campaignDiscount:invoiceSum("$invoice.campaignSnapshot.savings"),
       shippingSubsidy:invoiceSum("$invoice.campaignSnapshot.shippingSavings"),
       giftRetail:invoiceSum({$reduce:{input:{$ifNull:["$invoice.campaignSnapshot.gifts",[]]},initialValue:0,in:{$add:["$$value",{$ifNull:["$$this.retail",0]}]}}}),
       giftCost:{$sum:{$cond:[{$and:[paidInvoice,giftCostAvailable]},{$reduce:{input:"$giftLines",initialValue:0,in:{$add:["$$value",{$multiply:[{$ifNull:["$$this.unitCostSnapshot",0]},{$ifNull:["$$this.qty",1]}]}]}}},0]}},

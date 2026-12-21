@@ -41,3 +41,12 @@ Verification on 2026-12-21: the isolated invoice, report, product/gift and funne
 
 ## Daily limits, locks and poems
 The local run passed 225 tests in 82 files. The invoice fixture checks a consumed daily ceiling and a previously reserved selection. Fortune tests check exclusion of disabled poems, an empty selection and an editor-supplied interpretation. Provider sandbox, production telemetry and full browser coverage remain outstanding.
+
+## Customer cohorts and workflow editing
+
+The isolated run passed 270 tests in 100 files with the MongoDB replica-set
+checks enabled. TypeScript, ESLint and the production build passed using the
+repository lockfile. New checks cover historical payment timestamps, unmatched
+customers, filtered order totals, discount double counting and workflow cycles.
+The new workflow and reporting interfaces have not been browser-tested in this
+pass. No live campaign or payment was activated.

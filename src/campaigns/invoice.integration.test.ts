@@ -487,7 +487,7 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
         paid:1,
         grossMerchandise:invoiceSnapshot!.subtotal,
         netMerchandise:Math.max(0,invoiceSnapshot!.subtotal-invoiceSnapshot!.discountTotal),
-        campaignDiscount:campaignSnapshot.productSavings+campaignSnapshot.savings,
+        campaignDiscount:campaignSnapshot.savings,
         shippingSubsidy:campaignSnapshot.shippingSavings,
       });
       expect(financialDay.giftRetail).toBe(campaignSnapshot.gifts.reduce((sum,gift)=>sum+gift.retail,0));

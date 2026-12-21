@@ -1,5 +1,9 @@
 "use client";
 import { useState, useRef } from "react";
+import WorkflowInspector from "./WorkflowInspector";
+import WorkflowSimulation from "./WorkflowSimulation";
+import WorkflowBlocks from "./WorkflowBlocks";
+import { newRule } from "@/campaigns/templates";
 import {
   actions,
   policies,
@@ -30,6 +34,8 @@ export default function Workflow({
     [edge, mode] = useState<Edge>("requires"),
     [warning, warn] = useState("");
   const [clipboard,copyRule]=useState<Rule>();
+  const [editing,setEditing]=useState(true), [selectedRule,selectRule]=useState(""), [selectedGroup,selectGroup]=useState("");
+  const [newPolicy,setNewPolicy]=useState<keyof typeof policies | "">("");
   const pan=useRef<{x:number;y:number;left:number;top:number}|null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const nodes = data.groups.flatMap((g, i) =>
@@ -47,6 +53,23 @@ export default function Workflow({
       260,
       130 + 128 * Math.max(0, ...data.groups.map((g) => g.rules.length)),
     );
+  const inspected = nodes.find(node => node.r.id === selectedRule)?.r;
+  const group = data.groups.find(item => item.id === selectedGroup);
+  function changeGroup(update: (group: Definition["groups"][number]) => void) {
+    edit(draft => { const item = draft.groups.find(g => g.id === selectedGroup); if (item) update(item); });
+  }
+  function freshId() {
+    let id: string;
+    do { id = "r" + crypto.randomUUID().slice(0, 8); }
+    while (data.groups.some(g => g.id === id || g.rules.some(r => r.id === id)));
+    return id;
+  }
+  function changeInspected(update: (rule: Rule) => void) {
+    edit(draft => {
+      const rule = draft.groups.flatMap(group => group.rules).find(item => item.id === selectedRule);
+      if (rule) update(rule);
+    });
+  }
   function connect(r: Rule) {
     warn("");
     if (!source) {
@@ -125,15 +148,16 @@ export default function Workflow({
         قانون مبدأ و سپس مقصد را انتخاب کنید. مقصد به مبدأ وابسته می‌شود.
       </p>
       <nav>
+        <button type="button" aria-pressed={editing} onClick={() => { setEditing(true); pick(""); }}>ویرایش گره</button>
         {(Object.keys(labels) as Edge[]).map((k) => (
           <button
             key={k}
-            aria-pressed={k === edge}
+            aria-pressed={!editing && k === edge}
             style={{
               background: colors[k],
-              outline: edge === k ? "3px solid #d5af56" : "",
+              outline: !editing && edge === k ? "3px solid #d5af56" : "",
             }}
-            onClick={() => mode(k)}
+            onClick={() => { mode(k); setEditing(false); pick(""); }}
           >
             {labels[k]}
           </button>
@@ -156,8 +180,24 @@ export default function Workflow({
         </button>
       </nav>
       <div>
-        <button disabled={!source} onClick={()=>{
-          const node=nodes.find(n=>n.r.id===source);
+        <label>سیاست گروه جدید<select value={newPolicy} onChange={event => setNewPolicy(event.target.value as typeof newPolicy)}>
+          <option value="">انتخاب سیاست</option>
+          {Object.entries(policies).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+        </select></label>
+        <button type="button" disabled={!newPolicy || data.groups.length >= 24} onClick={() => {
+          if (!newPolicy) return;
+          const id = freshId();
+          edit(d => { d.groups.push({ id, title: "گروه جدید", policy: newPolicy, limit: 1, lock: false, rules: [] }); });
+          selectGroup(id); selectRule(""); setEditing(true); setNewPolicy("");
+        }}>افزودن گروه</button>
+        <button type="button" disabled={!group || nodes.length >= 64} onClick={() => {
+          if (!group) return;
+          const id = freshId();
+          edit(d => { d.groups.find(g => g.id === group.id)?.rules.push(newRule(id)); });
+          selectRule(id); selectGroup(""); setEditing(true);
+        }}>افزودن قانون به گروه</button>
+        <button disabled={!(editing ? selectedRule : source)} onClick={()=>{
+          const node=nodes.find(n=>n.r.id===(editing ? selectedRule : source));
           if(node)copyRule(structuredClone(node.r));
           pick("");
         }}>کپی قانون انتخاب‌شده</button>
@@ -314,7 +354,7 @@ export default function Workflow({
                   height: 70,
                   overflow: "hidden",
                 }}
-                onClick={() => document.getElementById(g.id)?.scrollIntoView()}
+                onClick={() => { if (editing) { selectGroup(g.id); selectRule(""); } else document.getElementById(g.id)?.scrollIntoView(); }}
               >
                 {i + 1} · {g.title}
                 <br />
@@ -325,14 +365,14 @@ export default function Workflow({
               <button
                 key={r.id}
                 dir="rtl"
-                aria-pressed={source === r.id}
+                aria-pressed={(editing ? selectedRule : source) === r.id}
                 draggable
                 onDragStart={event=>{
                   const node=nodes.find(item=>item.r.id===r.id)!;
                   event.dataTransfer.setData("application/x-rule",node.i+":"+node.j);
                   event.dataTransfer.effectAllowed="move";
                 }}
-                onClick={() => connect(r)}
+                onClick={() => { if (editing) { selectRule(r.id); selectGroup(""); } else connect(r); }}
                 style={{
                   position: "absolute",
                   left: x,
@@ -340,7 +380,7 @@ export default function Workflow({
                   width: 224,
                   height: 96,
                   overflow: "hidden",
-                  background: source === r.id ? "#ffe2a6" : "#fff",
+                  background: (editing ? selectedRule : source) === r.id ? "#ffe2a6" : "#fff",
                   color: "#173b35",
                   border: "2px solid #397362",
                 }}
@@ -353,6 +393,21 @@ export default function Workflow({
           </div>
         </div>
       </div>
+      {editing && group && <section dir="rtl" aria-label="ویرایش گروه">
+        <h4>ویرایش گروه</h4>
+        <label>عنوان<input value={group.title} onChange={event => changeGroup(g => { g.title = event.target.value; })} /></label>
+        <label>سیاست انتخاب<select value={group.policy} onChange={event => changeGroup(g => { g.policy = event.target.value as typeof g.policy; })}>
+          {Object.entries(policies).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+        </select></label>
+        <label>حد انتخاب<input type="number" min="1" max="64" value={group.limit} onChange={event => {
+          const value = Number(event.target.value);
+          if (Number.isInteger(value) && value >= 1 && value <= 64) changeGroup(g => { g.limit = value; });
+        }} /></label>
+        <label><input type="checkbox" checked={group.lock} onChange={event => changeGroup(g => { g.lock = event.target.checked; })} /> قفل انتخاب</label>
+      </section>}
+      {editing && inspected && <WorkflowInspector key={inspected.id} rule={inspected} change={changeInspected} />}
+      <WorkflowSimulation data={data} edit={edit} />
+      <WorkflowBlocks data={data} selected={editing ? inspected : undefined} edit={edit} />
     </section>
   );
 }

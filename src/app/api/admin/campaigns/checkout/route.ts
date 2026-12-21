@@ -1,5 +1,6 @@
 import {ObjectId} from "mongodb";
 import {dailyReport,rewardReport,productReport,reportPeriod} from "@/campaigns/report";
+import {customerCohortReport} from "@/campaigns/customer-cohorts";
 import { giftRules, giftInventory } from "@/campaigns/gifts";
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -80,10 +81,14 @@ async function handle(req: NextRequest, write: boolean) {
       if(params.has("start")||params.has("end")){
         const period=reportPeriod.parse({start:params.get("start"),end:params.get("end")});
         const ids=rows.map(r=>r._id);
-        const [days,rewards,products]=await Promise.all([
-          dailyReport(db,ids,period),rewardReport(db,ids,period),productReport(db,ids,period),
+        const cohortResult=customerCohortReport(db,ids,period).then(cohorts=>({cohorts,cohortsError:""})).catch(error=>({
+          cohorts:null,cohortsError:error instanceof Error && error.message==="COHORT_REPORT_TOO_LARGE"
+            ? "بازهٔ گزارش مشتریان را کوتاه‌تر کنید." : "دریافت گزارش مشتریان ممکن نشد."
+        }));
+        const [days,rewards,products,customers]=await Promise.all([
+          dailyReport(db,ids,period),rewardReport(db,ids,period),productReport(db,ids,period),cohortResult,
         ]);
-        return reply({days,rewards,products});
+        return reply({days,rewards,products,...customers});
       }
       const recent = await ledger
         .find(
