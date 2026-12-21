@@ -106,7 +106,7 @@ async function validateToken(token: string): Promise<boolean> {
   }
 }
 
-async function getProductsByPage(page: number, sort: string, baseUrl?: URL, now?: Date) {
+async function getProductsByPage(page: number, sort: string, baseUrl?: URL, now?: Date, campaignPrices = new Map<string,number>()) {
   const skip = (page - 1) * PAGE_SIZE;
   const currentDate = now || new Date();
 
@@ -152,7 +152,8 @@ async function getProductsByPage(page: number, sort: string, baseUrl?: URL, now?
     for (const v of variants) {
       const basePrice = Number(v?.price?.amount ?? NaN);
       if (!Number.isFinite(basePrice)) continue;
-      const finalPrice = effectiveUnitPrice(v as LeanVariant, currentDate);
+      const ordinaryPrice = effectiveUnitPrice(v as LeanVariant, currentDate);
+      const finalPrice = Number(v.inventory?.quantity)>0 && v.price?.model==="fixed" ? Math.min(ordinaryPrice,campaignPrices.get(v.sku)??ordinaryPrice) : ordinaryPrice;
       if (!Number.isFinite(finalPrice)) continue;
 
       if (minPrice === null || finalPrice < minPrice) minPrice = finalPrice;
@@ -217,6 +218,7 @@ async function getProductsByUrls(pageUrls: string[], baseUrl?: URL, now?: Date) 
     };
   }
 
+  const campaignPrices = await (await import("@/campaigns/catalog")).catalogPrices();
   const products = await ProductModel.find({ slug: { $in: slugs } })
     .lean()
     .exec();
@@ -238,7 +240,8 @@ async function getProductsByUrls(pageUrls: string[], baseUrl?: URL, now?: Date) 
     for (const v of variants) {
       const basePrice = Number(v?.price?.amount ?? NaN);
       if (!Number.isFinite(basePrice)) continue;
-      const finalPrice = effectiveUnitPrice(v as LeanVariant, currentDate);
+      const ordinaryPrice = effectiveUnitPrice(v as LeanVariant, currentDate);
+      const finalPrice = Number(v.inventory?.quantity)>0 && v.price?.model==="fixed" ? Math.min(ordinaryPrice,campaignPrices.get(v.sku)??ordinaryPrice) : ordinaryPrice;
       if (!Number.isFinite(finalPrice)) continue;
 
       if (minPrice === null || finalPrice < minPrice) minPrice = finalPrice;
@@ -356,7 +359,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: 'Invalid sort parameter' }, { status: 400 });
     }
 
-    const result = await getProductsByPage(page, sort, baseUrl, now);
+    const result = await getProductsByPage(page, sort, baseUrl, now, await (await import("@/campaigns/catalog")).catalogPrices());
     return NextResponse.json(result);
   }
 

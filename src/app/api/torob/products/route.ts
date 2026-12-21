@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import ProductModel, { type ProductDocument } from '@/catalog/models/Product';
 import { effectiveUnitPrice } from '@/catalog/services/productService';
 import { connectMongoose } from '@/lib/mongoose';
+import { catalogPrices, reducedPrice } from '@/campaigns/catalog';
 import { resolveSiteBaseUrl, toAbsoluteUrl } from '@/seo/utils/url';
 
 export const runtime = 'nodejs';
@@ -56,6 +57,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
   const baseUrl = resolveSiteBaseUrl();
   const now = new Date();
+  const campaignPrices = await catalogPrices();
   const query = { status: 'active' as const };
 
   const [products, total] = await Promise.all([
@@ -89,7 +91,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           return;
         }
 
-        const finalPrice = effectiveUnitPrice(leanVariant, now);
+        const ordinaryPrice = effectiveUnitPrice(leanVariant, now);
+        const finalPrice = Number(leanVariant.inventory?.quantity)>0 && leanVariant.price?.model==="fixed" ? reducedPrice(ordinaryPrice,campaignPrices.get(leanVariant.sku)) ?? ordinaryPrice : ordinaryPrice;
         if (!Number.isFinite(finalPrice)) {
           return;
         }
