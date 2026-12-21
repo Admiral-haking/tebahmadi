@@ -18,6 +18,7 @@ type Report = {
   recent: {
     _id: string;
     pool: string;
+    primaryPool?: string;
     order: string;
     status: "reserved" | "released" | "redeemed";
     expires: string;
@@ -106,6 +107,7 @@ export default function Operations({
                     operation: "enable",
                     version,
                     refund: f.get("refund"),
+                    stacking: f.get("stacking"),
                     dailyBudget:f.get("dailyBudget")?Number(f.get("dailyBudget")):undefined,
                     budget: Number(f.get("budget")),
                     catalog: f.has("catalog"),
@@ -120,8 +122,7 @@ export default function Operations({
               }}
             >
               <p>
-                اولویت بیشتر زودتر بررسی می‌شود. در هر سفارش یک جشنواره اعمال
-                می‌شود. سهمیهٔ خالی یعنی نامحدود. نرخ و قیمت فقط کاهش می‌یابند.
+                اولویت بیشتر زودتر بررسی می‌شود. ترکیب فقط میان جشنواره‌هایی مجاز است که هر دو آن را فعال کرده‌اند. سهمیهٔ خالی یعنی نامحدود.
               </p>
               <div>
                 {Object.entries({
@@ -148,6 +149,12 @@ export default function Operations({
                     برای هدیهٔ فیزیکی الزامی است. صفر یعنی فقط بدون افزایش هزینهٔ
                     حمل.
                   </small>
+                </label>
+                <label>ترکیب با جشنواره‌های دیگر
+                  <select name="stacking" defaultValue="exclusive">
+                    <option value="exclusive">انحصاری بر اساس اولویت</option>
+                    <option value="stack">ترکیب با جشنواره‌های مجاز به ترتیب اولویت</option>
+                  </select>
                 </label>
                 <label>
                   <input type="checkbox" name="catalog" />
@@ -303,7 +310,7 @@ export default function Operations({
               {r.status === "redeemed" &&
                 !r.cancellationPending &&
                 (r.refunded ?? 0) < r.quote.payable && (
-                  <ZibalCampaignRefund order={r.order} pool={r.pool}
+                  <ZibalCampaignRefund order={r.order} pool={r.primaryPool ?? r.pool}
                     remaining={r.quote.payable - (r.refunded ?? 0)} lines={report.items?.[r.order] ?? []}
                     onChange={() => { void run(); }} />
                 )}

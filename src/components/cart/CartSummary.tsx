@@ -173,26 +173,45 @@ export default function CartSummary({
     return () => {stale=true;clearTimeout(timer)};
   }, [lines, state,campaignSelected,user?.id,selectedGateway,refresh]);
   const promotion=pricingResult.status==="success"?pricingResult.campaign:null
+  const selectionContext = promotion?.summary.components ? "stack" : promotion?.summary.pool
   useEffect(()=>{
-    if(pricingResult.status!=="success" || !selectionPool || promotion?.summary.pool===selectionPool)return
+    if(pricingResult.status!=="success" || !selectionPool || selectionContext===selectionPool)return
     selectCampaign([])
     setSelectionPool(undefined)
     setSelectionNotice("شرایط جشنواره تغییر کرده است. هدایا را دوباره بررسی کنید.")
-  },[pricingResult,promotion,selectionPool])
+  },[pricingResult,selectionContext,selectionPool])
+  const sendCampaignEvent=(event:string,id?:string)=>{
+    if(!promotion)return
+    const parts=promotion.summary.components ?? [promotion.summary]
+    const part=id?.includes("~") ? parts.find(p=>p.pool===id.split("~")[0]) : parts[0]
+    if(!part)return
+    const reward=id?.includes("~") ? id.slice(id.indexOf("~")+1) : id
+    void fetch(`/api/campaigns/${part.slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({event,pool:part.pool,...(reward?{reward}:{})})}).catch(()=>{})
+  }
   const changeCampaignSelection=(id:string,checked:boolean,conflicts:string[])=>{
     if(!promotion)return
-    setSelectionPool(!checked && campaignSelected.every(value=>value===id) ? undefined : promotion.summary.pool)
+    setSelectionPool(!checked && campaignSelected.every(value=>value===id) ? undefined : selectionContext)
     setSelectionNotice("")
-    for(const removed of conflicts)void fetch(`/api/campaigns/${promotion.summary.slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:"reward_removed",pool:promotion.summary.pool,reward:removed})}).catch(()=>{});
-    void fetch(`/api/campaigns/${promotion.summary.slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:checked?"reward_selected":"reward_removed",pool:promotion.summary.pool,reward:id})}).catch(()=>{});
+    for(const removed of conflicts)sendCampaignEvent("reward_removed",removed)
+    sendCampaignEvent(checked?"reward_selected":"reward_removed",id)
     selectCampaign(prev=>checked?[...prev.filter(value=>value!==id&&!conflicts.includes(value)),id]:prev.filter(value=>value!==id))
   }
   useEffect(()=>{
     if(!promotion)return;
-    const key=promotion.summary.pool+":"+promotion.summary.version;
+    const parts=promotion.summary.components ?? [promotion.summary]
+    const key=parts.map(p=>p.pool+":"+p.version).join(",")
     if(trackedCampaignRef.current===key)return;
     trackedCampaignRef.current=key;
-    void fetch(`/api/campaigns/${promotion.summary.slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:"campaign_view",pool:promotion.summary.pool,rewards:promotion.options.map(option=>option.id)})}).catch(()=>{});
+    for(const part of parts){
+      const rewards=promotion.options.flatMap(option=>{
+        if(!promotion.summary.components)return [option.id]
+        const prefix=part.pool+"~"
+        return option.id.startsWith(prefix)?[option.id.slice(prefix.length)]:[]
+      })
+      void fetch(`/api/campaigns/${part.slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({event:"campaign_view",pool:part.pool,rewards})}).catch(()=>{});
+    }
   },[promotion]);
   useEffect(()=>{
     if(!promotion)return
@@ -221,7 +240,8 @@ export default function CartSummary({
 
   const handleCheckout = (gateway: PaymentGateway) => {
     if (beforeCheckout && !beforeCheckout()) return;
-    if(promotion)void fetch(`/api/campaigns/${promotion.summary.slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:"checkout_started",pool:promotion.summary.pool})}).catch(()=>{});
+    if(promotion)for(const part of promotion.summary.components ?? [promotion.summary])
+      void fetch(`/api/campaigns/${part.slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:"checkout_started",pool:part.pool})}).catch(()=>{});
     setCheckoutError(null);
     setIsRedirectPending(false);
     if (redirectTimerRef.current !== null) {
@@ -278,7 +298,7 @@ export default function CartSummary({
   const checkoutDisabled =
     !hasLines ||
     !pricingReady ||
-    (campaignSelected.length>0 && selectionPool!==promotion?.summary.pool) ||
+    (campaignSelected.length>0 && selectionPool!==selectionContext) ||
     campaignSelected.some(id=>!promotion?.summary.effects.some(e=>e.id===id)) ||
     !selectedGateway ||
     paymentGatewaysLoading ||
@@ -351,10 +371,10 @@ export default function CartSummary({
         {campaignFocus && (!pricingReady || promotion?.summary.slug !== campaignFocus) &&
           <Typography variant="body2" role="status">برای بررسی هدایا، سبد و اطلاعات ارسال را تکمیل کنید. شرایط جشنواره هنگام محاسبه سبد بررسی می‌شود.</Typography>}
         <RewardPicker options={promotion?.options} selected={campaignSelected} onChange={changeCampaignSelection}
-          focus={campaignFocus} slug={promotion?.summary.slug}
+          focus={campaignFocus} slug={promotion?.summary.components?.find(p=>p.slug===campaignFocus)?.slug ?? promotion?.summary.slug}
           loading={pricingResult.status==="incomplete" || pricingResult.status==="empty"}/>
         {promotion&&<Box dir="rtl" sx={{border:"1px solid",borderColor:"divider",borderRadius:3,p:2}}>
-          <Typography fontWeight={700}>{promotion.summary.title}</Typography>
+          <Typography fontWeight={700}>{promotion.summary.components?.map(p=>p.title).join(" · ") ?? promotion.summary.title}</Typography>
           {promotion.summary.gifts.map(g=><Line key={g.rule} label={"هدیه · "+g.title+" · "+g.sku} value="رایگان"/>)}
           {promotion.summary.effects.filter(e=>e.action!=="gift").map(e=><Line key={e.id} label={e.title} value={e.amount?formatToman(e.amount):'✓'}/>)}
           {!!promotion.summary.productSavings&&<Line label="صرفه‌جویی کالا" value={formatToman(promotion.summary.productSavings)}/>}

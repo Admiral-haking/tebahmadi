@@ -1,4 +1,4 @@
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 import { z } from "zod";
 import type { Db, ClientSession, MongoClient } from "mongodb";
 import {
@@ -22,6 +22,7 @@ export const poolSchema = z.strictObject({
   checkout: z
     .strictObject({
       refund: z.enum(["retain", "full", "proportional"]).optional(),
+      stacking: z.enum(["exclusive", "stack"]).optional(),
       dailyBudget: z.int().positive().optional(),
       catalog: z.boolean().optional(),
       giftFreightCap: units.optional(),
@@ -45,6 +46,8 @@ type Pool = z.infer<typeof poolSchema>;
 export type Entry = {
   _id: string;
   pool: string;
+  primaryPool?: string;
+  paymentReceipt?: string;
   version: number;
   order: string;
   account: string;
@@ -75,6 +78,7 @@ export async function provisionIndexes(db: Db) {
   const entries = db.collection<Entry>("campaign_ledger");
   await entries.createIndex({ pool: 1, order: 1 }, { unique: true });
   await entries.createIndex({ status: 1, expires: 1 });
+  await entries.createIndex({ order: 1, primaryPool: 1 }, { name: "campaign_stack_order" });
   await entries.createIndex(
     { receipt: 1 },
     { unique: true, partialFilterExpression: { receipt: { $type: "string" } } },
@@ -199,27 +203,43 @@ export async function settle(
   return atomic(client, async (session) => {
     const entries = db.collection<Entry>("campaign_ledger");
     const pools = db.collection<Pool>("campaign_pools");
-    const row = await entries.findOne({ pool, order }, { session });
-    if (!row) throw Error("MISSING_RESERVATION");
-    if (row.status !== "reserved") {
-      if (row.receipt !== receipt) throw Error("RECONCILIATION_REQUIRED");
-      return row;
+    const requested = await entries.findOne({ pool, order }, { session });
+    if (!requested) throw Error("MISSING_RESERVATION");
+    const primary = requested.primaryPool;
+    const rows = primary
+      ? await entries.find({ order, primaryPool: primary }, { session }).toArray()
+      : [requested];
+    if (!rows.length || (primary && !rows.some(row => row.pool === primary)) ||
+        rows.some(row => row.account !== requested.account || row.quote.payable !== requested.quote.payable))
+      throw Error("RECONCILIATION_REQUIRED");
+    for (const row of rows) {
+      if (row.status !== "reserved") {
+        const previousReceipt = row.paymentReceipt ?? row.receipt;
+        if (row.status !== (receipt ? "redeemed" : "released") || previousReceipt !== receipt)
+          throw Error("RECONCILIATION_REQUIRED");
+      }
     }
-    const p = poolSchema.parse(await pools.findOne({ _id: pool }, { session }));
-    if (row.version !== p.version) throw Error("VERSION_MISMATCH");
-    p.held -= row.quote.cost;
-    if (receipt) {
-      row.receipt = receipt;
-      row.status = "redeemed";
-      p.consumed += row.quote.cost;
-    } else {
-      row.status = "released";
-      p.remaining += row.quote.cost;
-      for (const [sku, n] of Object.entries(row.units)) p.stock[sku] += n;
+    if (rows.every(row => row.status !== "reserved")) return requested;
+    if (rows.some(row => row.status !== "reserved")) throw Error("RECONCILIATION_REQUIRED");
+    for (const row of rows) {
+      const p = poolSchema.parse(await pools.findOne({ _id: row.pool }, { session }));
+      if (row.version !== p.version || p.held < row.quote.cost) throw Error("VERSION_MISMATCH");
+      p.held -= row.quote.cost;
+      if (receipt) {
+        row.receipt = primary && row.pool !== primary
+          ? createHash("sha256").update(receipt + ":" + row.pool).digest("hex") : receipt;
+        if (primary) row.paymentReceipt = receipt;
+        row.status = "redeemed";
+        p.consumed += row.quote.cost;
+      } else {
+        row.status = "released";
+        p.remaining += row.quote.cost;
+        for (const [sku, n] of Object.entries(row.units)) p.stock[sku] += n;
+      }
+      row.closed = new Date();
+      await pools.replaceOne({ _id: row.pool }, poolSchema.parse(p), { session });
+      await entries.replaceOne({ _id: row._id }, row, { session });
     }
-    row.closed = new Date();
-    await pools.replaceOne({ _id: pool }, poolSchema.parse(p), { session });
-    await entries.replaceOne({ _id: row._id }, row, { session });
-    return row;
+    return rows.find(row => row.pool === pool)!;
   });
 }

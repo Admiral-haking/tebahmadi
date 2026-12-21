@@ -30,6 +30,7 @@ const input = z.discriminatedUnion("operation", [
   z.strictObject({
     operation: z.literal("enable"),
     refund: z.enum(["retain", "full", "proportional"]),
+    stacking: z.enum(["exclusive", "stack"]).optional(),
     slug: key,
     version: z.int().positive(),
     budget: z.int().positive(),
@@ -96,6 +97,7 @@ async function handle(req: NextRequest, write: boolean) {
           {
             projection: {
               pool: 1,
+              primaryPool: 1,
               order: 1,
               status: 1,
               expires: 1,
@@ -114,8 +116,10 @@ async function handle(req: NextRequest, write: boolean) {
         .toArray();
       const invoices=await db.collection("invoices").find({
         _id:{$in:recent.filter(r=>r.status==="redeemed" && ObjectId.isValid(r.order)).map(r=>new ObjectId(r.order))},
-        $or:[{status:"paid"},{status:"refunded",refundStockManagedSeparately:true}],
-        "campaignSnapshot.pool":{$in:rows.map(r=>r._id)}
+        $and:[
+          {$or:[{status:"paid"},{status:"refunded",refundStockManagedSeparately:true}]},
+          {$or:[{"campaignSnapshot.pool":{$in:rows.map(r=>r._id)}},{"campaignSnapshot.components.pool":{$in:rows.map(r=>r._id)}}]}
+        ]
       },{projection:{"lines.title":1,"lines.sku":1,"lines.requestedQty":1,"lines.requestedUnit":1,"lines.unitOfMeasure":1,"lines.qty":1,"lines.receivedQty":1,"lines.giftRule":1,"lines.priceModel":1}}).toArray();
       return reply({
         items:Object.fromEntries(invoices.map(i=>[String(i._id),i.lines])),
@@ -133,11 +137,12 @@ async function handle(req: NextRequest, write: boolean) {
     const command = input.parse(await req.json());
     const { slug, version } = command;
     const _id = slug + "_" + version;
+    const primary = "order" in command ? (await ledger.findOne({ pool: _id, order: command.order }, { projection: { primaryPool: 1 } }))?.primaryPool ?? _id : _id;
     const actor = String(user._id);
     if(command.operation==="receive"){
       await requirePermission(req,"orders:write");
       const {receiveLine}=await import("@/campaigns/returns");
-      return reply({result:await receiveLine(mongo.connection.getClient(),_id,command.order,command.index,command.target,actor)});
+      return reply({result:await receiveLine(mongo.connection.getClient(),primary,command.order,command.index,command.target,actor)});
     }
     if (command.operation === "refund")
       await requirePermission(req, "orders:write");
@@ -145,7 +150,7 @@ async function handle(req: NextRequest, write: boolean) {
       return reply({
         result: await recordRefund(
           mongo.connection.getClient(),
-          _id,
+          primary,
           command.order,
           command.reference,
           command.amount,
@@ -158,7 +163,7 @@ async function handle(req: NextRequest, write: boolean) {
       return reply({
         result: await reconcileOrder(
           mongo.connection.getClient(),
-          _id,
+          primary,
           command.order,
         ),
       });
@@ -250,6 +255,7 @@ async function handle(req: NextRequest, write: boolean) {
       held: 0,
       checkout: {
         refund: command.refund,
+        stacking: command.stacking ?? "exclusive",
         mappings: [...gifts.values()].map((g) => ({
           sku: g.sku,
           variant: g.variantId,

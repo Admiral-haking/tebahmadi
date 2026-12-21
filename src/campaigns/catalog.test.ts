@@ -35,3 +35,13 @@ it("does not advertise a lower-priority price when a hidden campaign may win",()
   expect(displayPrices([hidden,row],now).has("a")).toBe(false);
   expect(displayPrices([{...hidden,data:{...hidden.data,end:now.toISOString()}},row],now).get("a")).toBe(30);
 });
+
+it("combines only explicitly stackable public prices in priority order", () => {
+  const first = { ...row, checkout: { ...row.checkout, stacking: "stack" as const },
+    data: { ...row.data, slug: "first" } };
+  const second = { ...first, data: { ...first.data, slug: "second",
+    prices: [{ id: "p", name: "test", sku: "a", price: 20 }] } };
+  expect(displayPrices([first, second], now).get("a")).toBe(20);
+  expect(displayPrices([first, { ...second, checkout: { ...second.checkout, stacking: "exclusive" } }], now).get("a")).toBe(30);
+  expect(displayPrices([first, { ...second, data: { ...second.data, slug: "first" } }], now).get("a")).toBe(30);
+});

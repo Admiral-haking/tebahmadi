@@ -62,7 +62,7 @@ const attributionSchema = z.object({
 });
 
 const cartStateSchema = z.object({
-  campaignSelected:z.array(z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/)).max(64).optional(),
+  campaignSelected:z.array(z.string().regex(/^(?:[a-z][a-z0-9_-]{0,47}|[a-z][a-z0-9_-]{0,79}~[a-z][a-z0-9_-]{0,47})$/)).max(2048).optional(),
   campaignToken:z.string().regex(/^[a-f0-9]{64}$/).optional(),
   lines: z.array(cartLineSchema),
   savedLines: z.array(cartLineSchema).default([]),

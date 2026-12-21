@@ -12,23 +12,28 @@ export function activeFilter(now: Date) {
   };
 }
 type DisplayPool = Pick<Pool, "remaining" | "checkout"> & {
-  data: Pick<Pool["data"], "prices" | "start" | "end">;
+  data: Pick<Pool["data"], "prices" | "start" | "end"> & { slug?: string };
 };
 export function displayPrices(rows: DisplayPool[], now: Date) {
   const prices = new Map<string, number>();
   // Rows are in checkout priority order. A hidden campaign can still win
   // checkout, so publishing a lower-priority price could understate the charge.
-  const first = rows.find(
-    (p) =>
-      p.data.start &&
-      p.data.end &&
-      p.checkout &&
-      Date.parse(p.data.start) <= +now &&
-      +now < Date.parse(p.data.end),
-  );
-  if (first?.checkout?.catalog && first.remaining > 0)
-    for (const l of first.data.prices)
-      if (l.price !== null) prices.set(l.sku, l.price);
+  const live = rows.filter(p => p.checkout && p.data.start && p.data.end &&
+    Date.parse(p.data.start) <= +now && +now < Date.parse(p.data.end));
+  const first = live[0];
+  if (!first?.checkout?.catalog || first.remaining <= 0) return prices;
+  const seen = new Set<string>();
+  for (const [index, pool] of live.entries()) {
+    if (index && (first.checkout.stacking !== "stack" || pool.checkout?.stacking !== "stack")) break;
+    if (pool.data.slug && seen.has(pool.data.slug)) continue;
+    if (pool.data.slug) seen.add(pool.data.slug);
+    if (!pool.checkout?.catalog || pool.remaining <= 0) break;
+    for (const line of pool.data.prices) {
+      if (line.price !== null && (!prices.has(line.sku) || line.price < prices.get(line.sku)!))
+        prices.set(line.sku, line.price);
+    }
+    if (first.checkout.stacking !== "stack") break;
+  }
   return prices;
 }
 export function reducedPrice(base: number, configured?: number) {
@@ -55,6 +60,8 @@ export const catalogPrices = cache(async () => {
           "data.start": 1,
           "data.end": 1,
           "checkout.catalog": 1,
+          "checkout.stacking": 1,
+          "data.slug": 1,
           remaining: 1,
         },
       })

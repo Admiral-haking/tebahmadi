@@ -1,6 +1,7 @@
 import { DateTime } from "luxon";
 import type {Db} from "mongodb";
 import { z } from "zod";
+import { reportCampaignPart, reportLineInPools } from "./report-parts";
 
 export const reportPeriod=z.object({
   start:z.iso.date(),
@@ -41,20 +42,32 @@ export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof rep
   const [days,events] = await Promise.all([
   db.collection("campaign_ledger").aggregate<DayReport & {allocated:number;shipping:number}>([
     {$match:{pool:{$in:pools},created:{$gte:period.from,$lt:period.until}}},
+    // A stacked order has one ledger row per campaign. Count the order once,
+    // while attributing each campaign's own costs and benefits to the selection.
+    {$group:{_id:{order:"$order",pool:"$pool"},row:{$first:"$$ROOT"}}},
+    {$replaceRoot:{newRoot:"$row"}},
     {$set:{invoiceId:{$convert:{input:"$order",to:"objectId",onError:null,onNull:null}}}},
     {$lookup:{from:"invoices",localField:"invoiceId",foreignField:"_id",pipeline:[{$project:{status:1,subtotal:1,discountTotal:1,grandTotal:1,campaignSnapshot:1,lines:1}}],as:"invoice"}},
     {$unwind:{path:"$invoice",preserveNullAndEmptyArrays:true}},
+    {$set:{part:reportCampaignPart()}},
+    {$group:{_id:"$order",created:{$first:"$created"},status:{$first:"$status"},account:{$first:"$account"},
+      invoice:{$first:"$invoice"},payable:{$first:"$quote.payable"},cost:{$sum:"$quote.cost"},
+      refunded:{$max:"$refunded"},restored:{$sum:"$restored"},allocated:{$first:"$allocated"},pools:{$addToSet:"$pool"},
+      campaignSavings:{$sum:{$ifNull:["$part.savings",0]}},shippingSavings:{$sum:{$ifNull:["$part.shippingSavings",0]}},
+      giftRetail:{$sum:{$reduce:{input:{$ifNull:["$part.gifts",[]]},initialValue:0,in:{$add:["$$value",{$ifNull:["$$this.retail",0]}]}}}},
+    }},
+    {$set:{"invoice.lines":{$filter:{input:{$ifNull:["$invoice.lines",[]]},as:"line",cond:reportLineInPools("$$line.giftRule","$pools")}}}},
     {$set:{giftLines}},
     {$group:{
       _id:{$dateToString:{date:"$created",format:"%Y-%m-%d",timezone:"Asia/Tehran"}},
       reserved:count("reserved"),released:count("released"),paid:count("redeemed"),
       accounts:{$addToSet:{$cond:[{$eq:["$status","redeemed"]},"$account",null]}},
-      payable:paidSum("$quote.payable"),cost:paidSum("$quote.cost"),
+      payable:paidSum("$payable"),cost:paidSum("$cost"),
       grossMerchandise:invoiceSum("$invoice.subtotal"),
       netMerchandise:invoiceSum({$max:[0,{$subtract:["$invoice.subtotal",{$ifNull:["$invoice.discountTotal",0]}]}]}),
-      campaignDiscount:invoiceSum("$invoice.campaignSnapshot.savings"),
-      shippingSubsidy:invoiceSum("$invoice.campaignSnapshot.shippingSavings"),
-      giftRetail:invoiceSum({$reduce:{input:{$ifNull:["$invoice.campaignSnapshot.gifts",[]]},initialValue:0,in:{$add:["$$value",{$ifNull:["$$this.retail",0]}]}}}),
+      campaignDiscount:invoiceSum("$campaignSavings"),
+      shippingSubsidy:invoiceSum("$shippingSavings"),
+      giftRetail:invoiceSum("$giftRetail"),
       giftCost:{$sum:{$cond:[{$and:[paidInvoice,giftCostAvailable]},{$reduce:{input:"$giftLines",initialValue:0,in:{$add:["$$value",{$multiply:[{$ifNull:["$$this.unitCostSnapshot",0]},{$ifNull:["$$this.qty",1]}]}]}}},0]}},
       giftCostUnknown:{$sum:{$cond:[{$and:[paidInvoice,{$not:[giftCostAvailable]}]},1,0]}},
       allocated:{$sum:{$sum:{$map:{input:{$objectToArray:{$ifNull:["$allocated",{}]}},as:"part",in:"$$part.v"}}}},
@@ -115,10 +128,12 @@ export async function productReport(db:Db,pools:string[],period:z.infer<typeof r
   if(!pools.length)return [] as ProductReport[];
   return db.collection("campaign_ledger").aggregate<ProductReport>([
     {$match:{pool:{$in:pools},status:"redeemed",created:{$gte:period.from,$lt:period.until}}},
-    {$set:{invoiceId:{$convert:{input:"$order",to:"objectId",onError:null,onNull:null}}}},
+    {$group:{_id:"$order",pools:{$addToSet:"$pool"}}},
+    {$set:{invoiceId:{$convert:{input:"$_id",to:"objectId",onError:null,onNull:null}}}},
     {$lookup:{from:"invoices",localField:"invoiceId",foreignField:"_id",pipeline:[{$project:{status:1,lines:1}}],as:"invoice"}},
     {$unwind:"$invoice"},
     {$match:{"invoice.status":{$in:["paid","refunded"]}}},
+    {$set:{"invoice.lines":{$filter:{input:{$ifNull:["$invoice.lines",[]]},as:"line",cond:reportLineInPools("$$line.giftRule","$pools")}}}},
     {$unwind:"$invoice.lines"},
     {$group:{
       _id:{$concat:[{$ifNull:["$invoice.lines.productSlug","unknown"]},"|",{$ifNull:["$invoice.lines.sku","unknown"]},"|",{$ifNull:["$invoice.lines.giftRule",""]}]},

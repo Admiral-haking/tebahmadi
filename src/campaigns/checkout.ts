@@ -8,6 +8,7 @@ import { evaluate } from "./evaluate";
 import { poolSchema, type Entry } from "./ledger";
 import { emptyScenario } from "./templates";
 import type { Definition } from "./definition";
+import { advanceCart, localSelection, scopedRule, stackPolicy } from "./stacking";
 
 export type Pool = z.infer<typeof poolSchema>;
 type Line = {
@@ -191,9 +192,8 @@ export function calculate(
     quote: { ...evaluation, cost, remaining: pool.remaining - cost },
   };
 }
-export type CampaignSummary = NonNullable<
-  ReturnType<typeof calculate>
->["summary"];
+type LocalSummary = NonNullable<ReturnType<typeof calculate>>["summary"];
+export type CampaignSummary = LocalSummary & { components?: LocalSummary[] };
 export async function checkoutQuote(
   db: Db,
   cart: CartFacts,
@@ -240,86 +240,124 @@ export async function checkoutQuote(
     ],
     session,
   );
+  type Stage = { pool: Pool; draw: number; result: NonNullable<ReturnType<typeof calculate>> };
+  const stages: Stage[] = [];
+  let current = cart;
+  let giftFreight = 0;
+  let stacked = false;
+  const usedSlugs = new Set<string>();
+  const gifts: Gift[] = [];
+  const usedStock = new Map<string, number>();
   for (const row of candidates) {
     const p = poolSchema.parse(row);
-    if (
-      p.checkout?.limit != null &&
-      (counts.find((c) => c._id === p._id)?.n ?? 0) >= p.checkout.limit
-    )
-      continue;
-    if(p.checkout?.dailyBudget){
-      const available=p.checkout.dailyBudget-(limits.budgets.get(p._id)??0);
-      if(available<=0)continue;
-      p.remaining=Math.min(p.remaining,available);
+    if (stages.length && (!stacked || stackPolicy(p.checkout?.stacking) !== "stack" || usedSlugs.has(p.data.slug))) continue;
+    if (p.checkout?.limit != null &&
+      (counts.find(c => c._id === p._id)?.n ?? 0) >= p.checkout.limit) continue;
+    if (p.checkout?.dailyBudget) {
+      const available = p.checkout.dailyBudget - (limits.budgets.get(p._id) ?? 0);
+      if (available <= 0) continue;
+      p.remaining = Math.min(p.remaining, available);
     }
-    const draw=await customerDraw(db,p,cart.account,session);
-    const result = calculate(p, cart, now, inventory,limits.locks.get(p._id)??[],{orders:history.orders,spent:history.spent,participations:history.uses.get(p._id)??0,draw});
+    const draw = await customerDraw(db, p, cart.account, session);
+    const stock = new Map([...inventory].map(([sku, gift]) =>
+      [sku, { ...gift, available: Math.max(0, gift.available - (usedStock.get(sku) ?? 0)) }]));
+    const selected = stages.length || stackPolicy(p.checkout?.stacking) === "stack"
+      ? localSelection(cart.selected, p._id)
+      : cart.selected;
+    const result = calculate(p, { ...current, selected }, now, stock, limits.locks.get(p._id) ?? [],
+      { orders: history.orders, spent: history.spent, participations: history.uses.get(p._id) ?? 0, draw });
     if (!result) continue;
-    const { summary, quote, options } = result;
+    const { summary, quote } = result;
     if (summary.gifts.length) {
       if (!cart.prepareGifts) throw Error("GIFT_UNAVAILABLE");
-      const extra = await cart.prepareGifts(
-        summary.gifts.map((g) => inventory.get(g.sku)!),
-      );
-      if (
-        !Number.isSafeInteger(extra) ||
-        extra < 0 ||
-        extra > quote.remaining ||
-        extra > (p.checkout?.giftFreightCap ?? 0)
-      ) {
-        if (summary.gifts.some((g) => cart.selected.includes(g.rule)))
-          throw Error("GIFT_UNAVAILABLE");
+      const nextGifts = [...gifts, ...summary.gifts.map(g => inventory.get(g.sku)!)];
+      const totalFreight = await cart.prepareGifts(nextGifts);
+      const extra = totalFreight - giftFreight;
+      if (!Number.isSafeInteger(extra) || extra < 0 || extra > quote.remaining ||
+          extra > (p.checkout?.giftFreightCap ?? 0)) {
+        if (summary.gifts.some(g => selected.includes(g.rule))) throw Error("GIFT_UNAVAILABLE");
         continue;
       }
       summary.giftFreight = extra;
       quote.cost += extra;
       quote.remaining -= extra;
-      summary.token = createHash("sha256")
-        .update(JSON.stringify([summary.token, extra]))
-        .digest("hex");
-    }
-    if (order) {
-      if (!session?.inTransaction()) throw Error("TRANSACTIONS_REQUIRED");
-      if (
-        summary.payable <= 0 ||
-        cart.selected.some((id) => !summary.effects.some((e) => e.id === id))
-      )
-        throw Error("CAMPAIGN_CHANGED");
-      if (quote.cost || summary.effects.length) {
-        const updated = await pools.updateOne(
-          {
-            _id: p._id,
-            enabled: true,
-            version: p.version,
-            remaining: { $gte: quote.cost },
-          },
-          {
-            $inc: { remaining: -quote.cost, held: quote.cost, allocations: 1 },
-          },
-          { session },
-        );
-        if (!updated.matchedCount) throw Error("CAMPAIGN_CHANGED");
-        await entries.insertOne(
-          {
-            _id: p._id + ":" + cart.account + ":" + order,
-            order,
-            pool: p._id,
-            version: p.version,
-            account: cart.account,
-            created: now,
-            expires: new Date(
-              Math.min(Date.parse(summary.end), now.getTime() + p.timeoutMs),
-            ),
-            draw,
-            status: "reserved",
-            units: {},
-            quote,
-          },
-          { session },
-        );
+      summary.token = createHash("sha256").update(JSON.stringify([summary.token, extra])).digest("hex");
+      giftFreight = totalFreight;
+      for (const gift of summary.gifts) {
+        gifts.push(inventory.get(gift.sku)!);
+        usedStock.set(gift.sku, (usedStock.get(gift.sku) ?? 0) + 1);
       }
     }
-    return { summary, options };
+    if (!stages.length) stacked = stackPolicy(p.checkout?.stacking) === "stack";
+    stages.push({ pool: p, draw, result });
+    usedSlugs.add(p.data.slug);
+    if (!stacked) break;
+    current = advanceCart(current, summary);
   }
-  return null;
+  if (!stages.length) {
+    if (order && cart.selected.length) throw Error("CAMPAIGN_CHANGED");
+    return null;
+  }
+  // The invoice builder may have examined a gift from a rejected stage.
+  // Rebuild its lines from the accepted gifts only.
+  if (gifts.length && cart.prepareGifts) {
+    const total = await cart.prepareGifts(gifts);
+    if (total !== giftFreight) throw Error("CAMPAIGN_CHANGED");
+  }
+  const committed = stages.filter(s => s.result.summary.requiresReservation);
+  const primary = committed[0] ?? stages[0];
+  let summary: CampaignSummary;
+  let options: NonNullable<ReturnType<typeof calculate>>["options"];
+  if (!stacked) {
+    ({ summary, options } = stages[0].result);
+  } else {
+    const components = stages.map(s => s.result.summary);
+    const scope = (pool: string, id: string) => scopedRule(pool, id);
+    const items = cart.lines.map((line, i) => ({
+      variant: line.variantId.toString(), sku: line.sku, original: line.lineTotal,
+      saving: components.reduce((n, c) => n + c.items[i].saving, 0), quantity: line.qty ?? 1,
+    }));
+    summary = {
+      ...primary.result.summary,
+      requiresReservation: committed.length > 0,
+      components,
+      end: components.reduce((end, c) => Date.parse(c.end) < Date.parse(end) ? c.end : end, components[0].end),
+      original: cart.subtotal, coupon: cart.coupon, items,
+      productSavings: components.reduce((n, c) => n + c.productSavings, 0),
+      savings: components.reduce((n, c) => n + c.savings, 0),
+      shippingSavings: cart.shipping - current.shipping, shipping: current.shipping,
+      giftFreight,
+      payable: current.subtotal - cart.coupon + current.shipping,
+      selected: cart.selected,
+      gifts: components.flatMap(c => c.gifts.map(g => ({ ...g, rule: scope(c.pool, g.rule) }))),
+      effects: components.flatMap(c => c.effects.map(e => ({ ...e, id: scope(c.pool, e.id) }))),
+      token: "",
+    };
+    summary.token = createHash("sha256").update(JSON.stringify([cart.account, summary])).digest("hex");
+    options = stages.flatMap(({ pool, result }) => result.options.map(o => ({
+      ...o, id: scope(pool._id, o.id), group: scope(pool._id, o.group),
+      replaces: o.replaces.map(id => scope(pool._id, id)),
+      requires: o.requires.map(id => scope(pool._id, id)),
+      excludes: o.excludes.map(id => scope(pool._id, id)),
+    })));
+  }
+  if (order) {
+    if (!session?.inTransaction()) throw Error("TRANSACTIONS_REQUIRED");
+    if (summary.payable <= 0 || cart.selected.some(id => !summary.effects.some(e => e.id === id)))
+      throw Error("CAMPAIGN_CHANGED");
+    for (const { pool: p, draw, result: { quote, summary: part } } of committed) {
+      const updated = await pools.updateOne(
+        { _id: p._id, enabled: true, version: p.version, remaining: { $gte: quote.cost } },
+        { $inc: { remaining: -quote.cost, held: quote.cost, allocations: 1 } }, { session });
+      if (!updated.matchedCount) throw Error("CAMPAIGN_CHANGED");
+      await entries.insertOne({
+        _id: p._id + ":" + cart.account + ":" + order, order, pool: p._id,
+        ...(stacked ? { primaryPool: primary.pool._id } : {}),
+        version: p.version, account: cart.account, created: now,
+        expires: new Date(Math.min(Date.parse(part.end), now.getTime() + p.timeoutMs)),
+        draw, status: "reserved", units: {}, quote: { ...quote, payable: summary.payable },
+      }, { session });
+    }
+  }
+  return { summary, options };
 }

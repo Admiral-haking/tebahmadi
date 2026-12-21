@@ -11,7 +11,7 @@ const bodySchema = z.strictObject({
   event: z.enum(campaignEventTypes),
   reward: z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/).optional(),
   rewards: z.array(z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/)).max(64).refine(values=>new Set(values).size===values.length).optional(),
-  pool: z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/).optional(),
+  pool: z.string().regex(/^[a-z][a-z0-9_-]{0,79}$/).optional(),
 }).refine(value=>!value.rewards||value.event==="campaign_view")
   .refine(value=>["reward_impression","reward_selected","reward_removed"].includes(value.event)?Boolean(value.reward):!value.reward);
 

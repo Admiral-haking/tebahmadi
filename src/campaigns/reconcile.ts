@@ -1,7 +1,9 @@
 import type { TelegramInvoiceRow } from "@/telegram/journal-types";
+import type { TelegramInvoiceRow } from "@/telegram/journal-types";
 import {allocateRefund,type RefundPart} from "./refundAllocation";
 import { ObjectId, type MongoClient } from "mongodb";
 import { settle, type Entry } from "./ledger";
+import { reservationParts, type ReservationSnapshot } from "./stacking";
 
 // The invoice and the gateway transaction are durable evidence. The sweep
 // retries after a crash between payment commit and campaign settlement.
@@ -14,27 +16,17 @@ export async function reconcileOrder(
   if (!ObjectId.isValid(order)) return "review";
   const invoiceId = new ObjectId(order);
   const invoice = await db.collection("invoices").findOne(
-    { _id: invoiceId, "campaignSnapshot.pool": pool },
-    {
-      projection: {
-        status: 1,
-        grandTotal: 1,
-        userId: 1,
-        campaignSnapshot: 1,
-      },
-    },
-  );
-  const entry = await db
-    .collection<Entry>("campaign_ledger")
-    .findOne({ pool, order });
-  if (
-    !invoice ||
-    !entry ||
-    entry.account !== String(invoice.userId) ||
-    entry.quote.payable !== invoice.grandTotal ||
-    entry.version !== invoice.campaignSnapshot.version
-  )
-    return "review";
+    { _id: invoiceId }, { projection: { status: 1, grandTotal: 1, userId: 1, campaignSnapshot: 1 } });
+  if (!invoice?.campaignSnapshot) return "review";
+  const parts = reservationParts(invoice.campaignSnapshot as ReservationSnapshot);
+  if (!parts.some(part => part.pool === pool)) return "review";
+  const rows = await db.collection<Entry>("campaign_ledger")
+    .find({ pool: { $in: parts.map(part => part.pool) }, order }).toArray();
+  const entry = rows.find(row => row.pool === invoice.campaignSnapshot.pool);
+  if (!entry || rows.length !== parts.length || rows.some(row =>
+      row.account !== String(invoice.userId) || row.quote.payable !== invoice.grandTotal ||
+      row.version !== parts.find(part => part.pool === row.pool)?.version ||
+      (row.primaryPool && row.primaryPool !== entry.pool))) return "review";
   const payments = await db
     .collection("payment_transactions")
     .find(
@@ -84,14 +76,14 @@ export async function reconcileOrder(
     paid[0].amount === invoice.grandTotal &&
     String(paid[0].userId) === entry.account
   ) {
-    await settle(client, pool, order, { receipt: String(paid[0]._id) });
+    await settle(client, entry.pool, order, { receipt: String(paid[0]._id) });
     return "redeemed";
   }
   if (
     invoice.status === "canceled" &&
     payments.every((p) => ["failed", "canceled"].includes(p.status))
   ) {
-    await settle(client, pool, order, { release: true });
+    await settle(client, entry.pool, order, { release: true });
     return "released";
   }
   return "review";
@@ -168,30 +160,23 @@ export async function recordRefund(
             throw Error("REFERENCE_CONFLICT");
           return prior;
         }
-        const entries = db.collection<Entry & {allocated?:Record<string,number>}>("campaign_ledger");
-        const row = await entries.findOne(
-          { pool, order, status: "redeemed" },
-          options,
-        );
-        const invoice = await db.collection("invoices").findOne(
-          {
-            _id: new ObjectId(order),
-            "campaignSnapshot.pool": pool,
-            status: { $in: ["paid", "refunded", "canceled"] },
-          },
-          options,
-        );
-        if (
-          !invoice ||
-          !row ||
-          (row.cancellationPending && actor !== "system_snapppay") ||
-          invoice.grandTotal !== row.quote.payable ||
-          String(invoice.userId) !== row.account ||
-          row.version !== invoice.campaignSnapshot.version ||
-          row.quote.payable !== invoice.campaignSnapshot.payable ||
-          !row.receipt
-        )
-          throw Error("REVIEW");
+        const entries = db.collection<Entry & { allocated?: Record<string, number> }>("campaign_ledger");
+        const invoice = await db.collection("invoices").findOne({
+          _id: new ObjectId(order), "campaignSnapshot.pool": pool,
+          status: { $in: ["paid", "refunded", "canceled"] },
+        }, options);
+        if (!invoice?.campaignSnapshot) throw Error("REVIEW");
+        const partsOfOrder = reservationParts(invoice.campaignSnapshot as ReservationSnapshot);
+        const rows = await entries.find({ pool: { $in: partsOfOrder.map(part => part.pool) }, order,
+          status: "redeemed" }, options).toArray();
+        const row = rows.find(item => item.pool === pool);
+        if (!row || rows.length !== partsOfOrder.length || rows.some(item =>
+          (item.cancellationPending && actor !== "system_snapppay") ||
+          item.account !== String(invoice.userId) || item.quote.payable !== invoice.grandTotal ||
+          item.version !== partsOfOrder.find(part => part.pool === item.pool)?.version ||
+          (item.paymentReceipt ?? item.receipt) !== (row.paymentReceipt ?? row.receipt) ||
+          (item.refunded ?? 0) !== (row.refunded ?? 0) || !item.receipt) ||
+          row.version !== invoice.campaignSnapshot.version) throw Error("REVIEW");
         const lock = invoice.zibalRefundLock;
         if ((lock && lock !== gatewayRefundId) || (gatewayRefundId && lock !== gatewayRefundId))
           throw Error("REFUND_PENDING");
@@ -219,35 +204,26 @@ export async function recordRefund(
           const result = await updateInvoiceStatus(order, "refunded", s, gatewayRefundId);
           if (!result.ok) throw Error("REVIEW");
         }
-        const pools =
-          db.collection<import("./checkout").Pool>("campaign_pools");
-        const p = await pools.findOne(
-          { _id: pool, version: row.version },
-          options,
-        );
-        const policy = p?.checkout?.refund;
-        if (!p || !policy) throw Error("REVIEW");
-        const total =
-          policy === "proportional"
-            ? Number((BigInt(row.quote.cost) * BigInt(refunded)) / BigInt(paid))
-            : policy === "full" && refunded === paid
-              ? row.quote.cost
-              : 0;
-        const restored = total - (row.restored ?? 0);
-        if (restored < 0 || restored > p.consumed) throw Error("REVIEW");
-        await pools.updateOne(
-          { _id: pool },
-          { $inc: { consumed: -restored, remaining: restored } },
-          options,
-        );
-        await entries.updateOne(
-          { _id: row._id },
-          {
-            $set: { refunded, restored: total, ...(allocated && {allocated}) },
+        const pools = db.collection<import("./checkout").Pool>("campaign_pools");
+        let restored = 0;
+        for (const item of rows) {
+          const p = await pools.findOne({ _id: item.pool, version: item.version }, options);
+          const policy = p?.checkout?.refund;
+          if (!p || !policy) throw Error("REVIEW");
+          const total = policy === "proportional"
+            ? Number((BigInt(item.quote.cost) * BigInt(refunded)) / BigInt(paid))
+            : policy === "full" && refunded === paid ? item.quote.cost : 0;
+          const delta = total - (item.restored ?? 0);
+          if (delta < 0 || delta > p.consumed) throw Error("REVIEW");
+          restored += delta;
+          const updated = await pools.updateOne({ _id: item.pool, consumed: { $gte: delta } },
+            { $inc: { consumed: -delta, remaining: delta } }, options);
+          if (!updated.matchedCount) throw Error("REVIEW");
+          await entries.updateOne({ _id: item._id }, {
+            $set: { refunded, restored: total, ...(allocated && { allocated }) },
             $unset: { cancellationPending: "" },
-          },
-          options,
-        );
+          }, options);
+        }
         if(!returnAll) {
           await db.collection<TelegramInvoiceRow>("invoices").updateOne({_id:invoice._id}, {
             $set:{updatedAt:new Date()},
@@ -308,26 +284,22 @@ export async function assertPayableReservation(
   version: number,
 ) {
   const db = client.db();
-  const [entry, active] = await Promise.all([
-    db.collection<Entry>("campaign_ledger").findOne(
-      {
-        pool,
-        order,
-        account,
-        status: "reserved",
-        version,
-        "quote.payable": amount,
-        expires: { $gt: new Date() },
-      },
-      { projection: { _id: 1 } },
-    ),
-    db
-      .collection<import("./checkout").Pool>("campaign_pools")
-      .findOne(
-        { _id: pool, version, enabled: true },
-        { projection: { _id: 1 } },
-      ),
-  ]);
-  if (!entry || !active || process.env.CAMPAIGN_CHECKOUT !== "1")
+  if (process.env.CAMPAIGN_CHECKOUT !== "1" || !ObjectId.isValid(order)) throw Error("CAMPAIGN_CHANGED");
+  const invoice = await db.collection("invoices").findOne({ _id: new ObjectId(order) },
+    { projection: { campaignSnapshot: 1 } });
+  if (!invoice?.campaignSnapshot || invoice.campaignSnapshot.pool !== pool ||
+      invoice.campaignSnapshot.version !== version || invoice.campaignSnapshot.payable !== amount)
+    throw Error("CAMPAIGN_CHANGED");
+  const parts = reservationParts(invoice.campaignSnapshot as ReservationSnapshot);
+  const entries = await db.collection<Entry>("campaign_ledger").find({
+    pool: { $in: parts.map(part => part.pool) }, order, account, status: "reserved",
+    "quote.payable": amount, expires: { $gt: new Date() },
+  }).toArray();
+  const active = await db.collection<import("./checkout").Pool>("campaign_pools").find({
+    _id: { $in: parts.map(part => part.pool) }, enabled: true,
+  }, { projection: { version: 1 } }).toArray();
+  if (entries.length !== parts.length || active.length !== parts.length ||
+      parts.some(part => !entries.some(row => row.pool === part.pool && row.version === part.version) ||
+        !active.some(row => row._id === part.pool && row.version === part.version)))
     throw Error("CAMPAIGN_CHANGED");
 }

@@ -1,6 +1,7 @@
 import type { Db } from "mongodb";
 import { z } from "zod";
 import type { reportPeriod } from "./report";
+import { reportCampaignPart } from "./report-parts";
 
 export const orderReportFilters = z.strictObject({
   product: z.string().trim().min(1).max(100).optional(),
@@ -40,23 +41,26 @@ export async function campaignOrderReport(db: Db, pools: string[], period: z.inf
       { $project: { userId: 1, status: 1, subtotal: 1, grandTotal: 1, lines: 1, campaignSnapshot: 1 } },
     ] } },
     { $unwind: "$invoice" },
+    { $set: { part: reportCampaignPart() } },
     { $match: { "invoice.status": filters.status ?? { $in: ["paid", "refunded"] },
       ...(filters.product ? { "invoice.lines.sku": filters.product } : {}),
       $expr: { $and: [
         { $eq: [{ $convert: { input: "$invoice.userId", to: "string", onError: "", onNull: "" } }, "$account"] },
-        { $eq: ["$invoice.campaignSnapshot.pool", "$pool"] },
-        { $eq: ["$invoice.campaignSnapshot.version", "$version"] },
+        { $eq: ["$part.pool", "$pool"] },
+        { $eq: ["$part.version", "$version"] },
       ] },
     } },
+    { $group: { _id: { invoice: "$invoiceId", pool: "$pool" }, row: { $first: "$$ROOT" } } },
+    { $replaceRoot: { newRoot: "$row" } },
     { $group: { _id: "$invoiceId", account: { $first: "$account" }, created: { $first: "$created" },
       gross: { $first: { $ifNull: ["$invoice.subtotal", 0] } }, payable: { $first: { $ifNull: ["$invoice.grandTotal", 0] } },
       refunded: { $first: { $ifNull: ["$refunded", 0] } },
-      productDiscount: { $first: { $ifNull: ["$invoice.campaignSnapshot.productSavings", 0] } },
-      campaignDiscount: { $first: { $max: [0, { $subtract: [
-        { $ifNull: ["$invoice.campaignSnapshot.savings", 0] }, { $ifNull: ["$invoice.campaignSnapshot.productSavings", 0] },
+      productDiscount: { $sum: { $ifNull: ["$part.productSavings", 0] } },
+      campaignDiscount: { $sum: { $max: [0, { $subtract: [
+        { $ifNull: ["$part.savings", 0] }, { $ifNull: ["$part.productSavings", 0] },
       ] }] } },
       coupon: { $first: { $ifNull: ["$invoice.campaignSnapshot.coupon", 0] } },
-      shippingSubsidy: { $first: { $ifNull: ["$invoice.campaignSnapshot.shippingSavings", 0] } },
+      shippingSubsidy: { $sum: { $ifNull: ["$part.shippingSavings", 0] } },
     } },
     { $facet: {
       totals: [{ $group: { _id: null, ...amounts } }, { $project: { _id: 0 } }],
