@@ -267,7 +267,7 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       const days=await dailyReport(db,[pool._id],period);
       expect(days.find(day=>day.paid===1)).toMatchObject({
         refunded:850,productRefund:425,shippingRefund:0,unallocatedRefund:425,
-        restored:250,payable:850
+        restored:250,payable:850,customers:1
       });
       await expect(recordRefund(client,pool._id,order,ref,425,"admin",false,
         [{line:"shipping",amount:425}])).rejects.toThrow("REFERENCE_CONFLICT");
