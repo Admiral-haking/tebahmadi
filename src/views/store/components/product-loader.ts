@@ -183,7 +183,7 @@ function buildQuery(
 // Compute stages: derive active variants, price range and inventory total, then
 // drop products that have no in-stock active variants so out-of-stock items
 // ("عدم موجودی") never appear in store listings.
-function buildComputeStages(): PipelineStage[] {
+function buildComputeStages(prices:Map<string,number>): PipelineStage[] {
   return [
     {
       $addFields: {
@@ -198,12 +198,35 @@ function buildComputeStages(): PipelineStage[] {
     },
     {
       $addFields: {
+        activeVariants: {
+          $map: {
+            input:"$activeVariants", as:"variant", in: {
+              $mergeObjects:["$$variant",{
+                campaignEffectivePrice:{
+                  $let:{vars:{campaign:{$first:{$filter:{
+                    input:{$literal:Array.from(prices,([sku,price])=>({sku,price}))},
+                    as:"campaign",cond:{$eq:["$$campaign.sku","$$variant.sku"]}
+                  }}}},in:{$cond:[{$and:[
+                    {$eq:["$$variant.price.model","fixed"]},
+                    {$gt:[{$ifNull:["$$variant.inventory.quantity",0]},0]},
+                    {$lt:["$$campaign.price","$$variant.price.amount"]}
+                  ]},"$$campaign.price","$$variant.price.amount"]}
+                  }
+                }
+              }]
+            }
+          }
+        }
+      }
+    },
+    {
+      $addFields: {
         minPrice: {
           $min: {
             $map: {
               input: "$activeVariants",
               as: "variant",
-              in: "$$variant.price.amount",
+              in: "$$variant.campaignEffectivePrice",
             },
           },
         },
@@ -212,7 +235,7 @@ function buildComputeStages(): PipelineStage[] {
             $map: {
               input: "$activeVariants",
               as: "variant",
-              in: "$$variant.price.amount",
+              in: "$$variant.campaignEffectivePrice",
             },
           },
         },
@@ -443,6 +466,8 @@ export async function loadStoreProducts(
   });
   const hasSearch = typeof searchTerm === "string" && searchTerm.length > 0;
 
+  const campaignPriceMap=await catalogPrices();
+
   // Base stages shared by both the count and data queries. The inventory filter
   // lives inside the compute stages, so the total must also be computed through
   // the aggregation (countDocuments would over-count out-of-stock products).
@@ -450,7 +475,7 @@ export async function loadStoreProducts(
   if (hasSearch) {
     baseStages.push({ $addFields: { textScore: { $meta: "textScore" } } });
   }
-  baseStages.push(...buildComputeStages());
+  baseStages.push(...buildComputeStages(campaignPriceMap));
 
   const countResult = (await ProductModel.aggregate([
     ...baseStages,
