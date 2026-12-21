@@ -17,8 +17,8 @@ function authorized(request:NextRequest) {
 export async function GET(request:NextRequest) {
   if(!authorized(request))return NextResponse.json({error:"unauthorized"},{status:process.env.CAMPAIGN_CRON_SECRET?401:503});
   try {
-    await connectMongoose();
-    await sweepReservations((await connectMongoose()).connection.getClient());
+    const mongo=await connectMongoose();
+    await sweepReservations(mongo.connection.getClient());
     return NextResponse.json({status:"succeeded"},{headers:{"Cache-Control":"no-store"}});
   } catch {
     return NextResponse.json({error:"اجرای تطبیق رزروها ناموفق بود."},{status:502,headers:{"Cache-Control":"no-store"}});
