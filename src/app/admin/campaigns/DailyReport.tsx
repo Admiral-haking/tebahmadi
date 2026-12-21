@@ -1,10 +1,12 @@
 import {useState} from "react";
 import {DateTime} from "luxon";
+import JalaliDateField from "@/components/jalali-date-field";
 import {csvRows} from "@/campaigns/csv";
 import {fillReportDays,type DayReport,type RewardReport} from "@/campaigns/report";
 
 export default function DailyReport({slug}:{slug:string}){
  const today=DateTime.now().setZone("Asia/Tehran");
+ const [start,setStart]=useState(today.minus({days:29}).toISODate()!),[end,setEnd]=useState(today.toISODate()!);
  const [data,set]=useState<DayReport[]>(),[rewards,setRewards]=useState<RewardReport[]>([]),[message,say]=useState(""),[busy,wait]=useState(false);
  const labels=["روز ثبت","رزرو","آزاد","تسویه","مشتری یکتا","پرداختی","کل برگشتی","برگشتی کالا","برگشتی ارسال","برگشتی بدون تفکیک","خالص دریافتی","مصرف خالص بودجه","میانگین پرداختی"];
  const rows=data?.map(d=>[DateTime.fromISO(d._id).reconfigure({outputCalendar:"persian",locale:"fa-IR"}).toFormat("yyyy/MM/dd"),d.reserved,d.released,d.paid,d.customers,d.payable,d.refunded,d.productRefund,d.shippingRefund,d.unallocatedRefund,d.payable-d.refunded,d.cost-d.restored,d.paid?Math.round(d.payable/d.paid):"—"]);
@@ -24,8 +26,10 @@ export default function DailyReport({slug}:{slug:string}){
  set(days);setRewards(result.rewards??[]);if(!result.days.length)say("در این بازه سفارشی ثبت نشده است.");
  }catch{say("گزارش دریافت نشد. بازهٔ یک تا ۹۳ روزه را بررسی کنید.")}finally{wait(false)}
  }}>
- <label>از تاریخ میلادی<input type="date" name="start" required defaultValue={today.minus({days:29}).toISODate()!}/></label>
- <label>تا تاریخ میلادی<input type="date" name="end" required defaultValue={today.toISODate()!}/></label>
+ <label>از تاریخ شمسی<JalaliDateField value={start} onChange={setStart} required/></label>
+ <input type="hidden" name="start" value={start}/>
+ <label>تا تاریخ شمسی<JalaliDateField value={end} onChange={setEnd} required/></label>
+ <input type="hidden" name="end" value={end}/>
  <button disabled={busy}>دریافت گزارش</button>
  </form><p role="status">{message}</p>
  {rows && rows.length>0 && <>
