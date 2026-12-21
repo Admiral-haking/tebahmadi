@@ -476,6 +476,12 @@ export async function loadStoreProducts(
     baseStages.push({ $addFields: { textScore: { $meta: "textScore" } } });
   }
   baseStages.push(...buildComputeStages(campaignPriceMap));
+  const minPriceValue=Number(singleValue(searchParams.minPrice));
+  const maxPriceValue=Number(singleValue(searchParams.maxPrice));
+  const priceRange:Record<string,number>={};
+  if(Number.isSafeInteger(minPriceValue)&&minPriceValue>=0)priceRange.$gte=minPriceValue;
+  if(Number.isSafeInteger(maxPriceValue)&&maxPriceValue>=0)priceRange.$lte=maxPriceValue;
+  if(Object.keys(priceRange).length)baseStages.push({$match:{minPrice:priceRange}});
 
   const countResult = (await ProductModel.aggregate([
     ...baseStages,
