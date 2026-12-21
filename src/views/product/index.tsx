@@ -5,6 +5,7 @@ import ProductDetailView from "./components/view";
 import SimilarProducts from "./components/similar";
 import type { ProductDetailData } from "./data";
 import { getProductDetail } from "./cached-data";
+import { catalogPrices, reducedPrice } from "@/campaigns/catalog";
 import { resolveSiteBaseUrl, toAbsoluteUrl } from "@/seo/utils/url";
 
 const PRICE_CURRENCY = "IRR";
@@ -54,14 +55,15 @@ type OfferEntry = {
     inStock: boolean;
 };
 
-function buildOfferEntries(product: ProductDetailData, productUrl: string): OfferEntry[] {
+function buildOfferEntries(product: ProductDetailData, productUrl: string, campaignPrices: Map<string,number>): OfferEntry[] {
     const entries: OfferEntry[] = [];
     product.variants.forEach((variant) => {
         const priceValue = Number(variant.finalPrice);
         if (!Number.isFinite(priceValue) || priceValue <= 0) {
             return;
         }
-        const normalizedPrice = Math.max(0, priceValue);
+        const campaignPrice=variant.inventoryQuantity>0 && variant.priceModel==="fixed" ? reducedPrice(priceValue,campaignPrices.get(variant.sku)) : undefined;
+        const normalizedPrice = Math.max(0, campaignPrice ?? priceValue);
         // The catalog stores toman; schema.org IRR prices must be expressed in rial.
         const priceString = formatPriceValue(Math.round(normalizedPrice * 10));
         const inventoryQuantity = Number(variant.inventoryQuantity);
@@ -143,7 +145,7 @@ export default async function ProductView({
     const baseUrl = resolveSiteBaseUrl();
     const productUrl = toAbsoluteUrl(`/product/${product.slug}`, baseUrl);
     const imageUrls = collectProductImageUrls(product, baseUrl ?? undefined);
-    const offerEntries = buildOfferEntries(product, productUrl);
+    const offerEntries = buildOfferEntries(product, productUrl, await catalogPrices());
     const offersSchema = createOffersSchema(offerEntries);
     const categories = (product.categories ?? [])
         .map((category) => category?.name?.trim())

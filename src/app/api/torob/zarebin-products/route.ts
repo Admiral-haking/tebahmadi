@@ -5,6 +5,7 @@ import CategoryModel from '@/catalog/models/Category';
 import MediaModel from '@/media/models/Media';
 import { effectiveUnitPrice } from '@/catalog/services/productService';
 import { connectMongoose } from '@/lib/mongoose';
+import { catalogPrices, reducedPrice } from '@/campaigns/catalog';
 import { resolveSiteBaseUrl, toAbsoluteUrl } from '@/seo/utils/url';
 import { Types } from 'mongoose';
 
@@ -104,6 +105,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
   const baseUrl = resolveSiteBaseUrl();
   const now = new Date();
+  const campaignPrices = await catalogPrices();
 
   // ساخت کور محصولات فعال
   const baseQuery: Record<string, unknown> = { status: 'active' };
@@ -232,7 +234,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       const basePrice = Number((variant as any).price?.amount ?? Number.NaN);
       if (!Number.isFinite(basePrice)) continue;
 
-      const finalPrice = effectiveUnitPrice(variant as any, now);
+      const ordinaryPrice = effectiveUnitPrice(variant as any, now);
+      const finalPrice = Number((variant as any).inventory?.quantity)>0 && (variant as any).price?.model==="fixed" ? reducedPrice(ordinaryPrice,campaignPrices.get((variant as any).sku)) ?? ordinaryPrice : ordinaryPrice;
       if (!Number.isFinite(finalPrice)) continue;
 
       // کمترین قیمت
