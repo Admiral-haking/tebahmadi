@@ -80,11 +80,11 @@ export async function GET(request: NextRequest) {
           total_count: 0,
         }),
         optional('employees', listTapinEmployees(shopId), { list: [], total_count: 0 }),
-        InvoiceModel.countDocuments({ 'tapinShipment.orderId': { $type: 'number' } }),
-        InvoiceModel.countDocuments({
+        InvoiceModel.countDocuments(({ 'tapinShipment.orderId': { $type: 'number' } } as import("mongoose").QueryFilter<Record<string, unknown>>)),
+        InvoiceModel.countDocuments(({
           'tapinShipment.orderId': { $type: 'number' },
           'tapinShipment.status': { $nin: TAPIN_TERMINAL_STATUSES },
-        }),
+        } as import("mongoose").QueryFilter<Record<string, unknown>>)),
         InvoiceModel.countDocuments({ 'tapinShipment.syncFailureCount': { $gt: 0 } }),
       ]);
     return NextResponse.json({

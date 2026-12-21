@@ -123,7 +123,7 @@ export async function createAccount(input: {
   parentId?: string;
 }) {
   await connectMongoose();
-  return AccountModel.create(input);
+  return new AccountModel(input).save();
 }
 
 export async function createCashAccount(input: {
@@ -739,7 +739,7 @@ export async function financialStatements(from?: Date, to?: Date) {
     SettlementModel.find({}).sort({ settledAt: -1 }).limit(100).lean(),
     CashAccountModel.find({ active: true }).lean(),
     FinancialPeriodModel.find({}).sort({ startsAt: -1 }).lean(),
-    JournalEntryModel.find(match).sort({ date: -1 }).limit(200).lean(),
+    JournalEntryModel.find((match as import("mongoose").QueryFilter<Record<string, unknown>>)).sort({ date: -1 }).limit(200).lean(),
     JournalEntryModel.aggregate([
       { $match: match },
       { $unwind: '$lines' },

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { statusTelegramEvents } from "@/telegram/status-events";
 import {timed} from "@/observability/store-timing";
 import { PaymentTransactionModel } from '@/models/Payment';
 import {checkoutQuote, type CampaignSummary} from "@/campaigns/checkout";
@@ -104,6 +106,7 @@ interface BuiltLine {
 }
 
 type InvoiceCreatePayload = {
+  telegramEvents?: Array<{id:string;kind:string;at:Date}>;
   _id:Types.ObjectId; campaignSnapshot?:CampaignSummary;
   number: string;
   checkoutAttemptKey?: string;
@@ -477,7 +480,7 @@ async function applyInvoiceProgressTransition(
 
   await InvoiceModel.updateOne(
     { _id: invoice._id },
-    { $set: { progress, updatedAt: now } },
+    { $set: { progress, updatedAt: now }, $push: { telegramEvents: { $each: [{ id: randomUUID(), kind: nextProgress === 'in-progress' ? 'preparing' : nextProgress === 'packaged-posted' ? 'shipped' : 'delivered', at: now }, ...(trackingCode ? [{ id: randomUUID(), kind: 'tracking', at: now }] : [])] } } },
     { session },
   ).exec();
 
@@ -1196,7 +1199,7 @@ async function executeInvoiceCreation(
   const number = await generateInvoiceNumber(session);
 
   const invoiceDoc: InvoiceCreatePayload = {
-    _id:orderId,campaignSnapshot:pricing.campaign?.summary,
+    _id:orderId,telegramEvents:[{id:randomUUID(),kind:"created",at:new Date()},{id:randomUUID(),kind:"pending",at:new Date()}],campaignSnapshot:pricing.campaign?.summary,
     number,
     checkoutAttemptKey: input.checkoutAttemptKey?.trim() || undefined,
     status: 'pending' as const,
@@ -1534,6 +1537,11 @@ export async function updateInvoiceStatus(
 ): Promise<InvoiceStatusUpdateResult> {
   if (!Types.ObjectId.isValid(id)) return { ok: false, reason: 'invalid_id' };
   const result = await updateInvoiceStatusImpl(id, nextStatus, session, gatewayRefundId);
+  if(!session&&!result.ok&&['insufficient_inventory','invalid_inventory_configuration','product_not_found','variant_not_found'].includes(result.reason)) {
+    try {
+      await InvoiceModel.updateOne({_id:id},{$push:{telegramEvents:{id:randomUUID(),kind:"stock_issue",at:new Date()}}},session?{session}:undefined);
+    } catch { console.warn("Telegram stock issue event could not be recorded"); }
+  }
   // Push the invoice into the Holoo accounting service once it is paid. Runs
   // fire-and-forget after commit; no-op unless Holoo auto-sync is configured.
   if (result.ok && nextStatus === 'paid') {
@@ -1622,6 +1630,11 @@ export async function updateInvoiceProgress(
     }
   }
 
+  if (nextProgress === 'packaged-posted' && currentProgress !== nextProgress) {
+    const { packingReady } = await import('@/telegram/checklist');
+    if (!await packingReady(invoice as unknown as import("@/telegram/order").Order)) return { ok: false as const, reason: 'packing_checklist_incomplete' };
+  }
+
   await applyInvoiceProgressTransition(invoice, nextProgress, session, { trackingCode });
 
   if (nextProgress === 'packaged-posted' && trackingCode && trackingCode !== previousTracking) {
@@ -1708,7 +1721,7 @@ async function applyInvoiceStatusTransition(
 
   await InvoiceModel.updateOne(
     { _id: invoice._id },
-    { $set: setPayload },
+    { $set: setPayload, $push: { telegramEvents: { $each: statusTelegramEvents(nextStatus,invoice.shippingDeferred,now) } } },
     { session },
   ).exec();
 

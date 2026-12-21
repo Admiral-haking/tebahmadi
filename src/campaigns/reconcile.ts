@@ -1,3 +1,4 @@
+import type { TelegramInvoiceRow } from "@/telegram/journal-types";
 import {allocateRefund,type RefundPart} from "./refundAllocation";
 import { ObjectId, type MongoClient } from "mongodb";
 import { settle, type Entry } from "./ledger";
@@ -247,6 +248,12 @@ export async function recordRefund(
           },
           options,
         );
+        if(!returnAll) {
+          await db.collection<TelegramInvoiceRow>("invoices").updateOne({_id:invoice._id}, {
+            $set:{updatedAt:new Date()},
+            $push:{telegramEvents:{$each:[{id:"refund:"+reference,kind:"refunded",at:new Date(),amount}]}},
+          }, options);
+        }
         const adjustment = {
           _id: reference,
           pool,

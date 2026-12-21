@@ -108,7 +108,7 @@ export async function dgkSyncHistoryOrders(vendorId: string) {
                 if (!variantIds.length) continue;
 
                 await ProductModel.findOneAndUpdate(
-                    { 'variants._id': { $in: variantIds } },
+                    ({ 'variants._id': { $in: variantIds } } as import("mongoose").QueryFilter<Record<string, unknown>>),
                     [
                         {
                             $set: {
@@ -147,7 +147,7 @@ export async function dgkSyncHistoryOrders(vendorId: string) {
                             }
                         }
                     ],
-                    { runValidators: true }
+                    { updatePipeline: true,  runValidators: true }
                 );
 
                 await Promise.all(variantIds.map((variantId) => syncVariantStockById(variantId)));

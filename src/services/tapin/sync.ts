@@ -103,10 +103,10 @@ export async function runTapinStatusSync(options: { forceRetryFailures?: boolean
   let selectedIds: string[] = [];
   try {
     await connectMongoose();
-    const invoices = await InvoiceModel.find({
+    const invoices = await InvoiceModel.find(({
       'tapinShipment.orderId': { $type: 'number' },
       'tapinShipment.status': { $nin: TAPIN_TERMINAL_STATUSES },
-    })
+    } as import("mongoose").QueryFilter<Record<string, unknown>>))
       .select('_id tapinShipment')
       .sort({ 'tapinShipment.syncedAt': 1 })
       .limit(500)

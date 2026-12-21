@@ -255,6 +255,11 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     }
   }
 
+  // Telegram endpoints validate their own webhook or worker secrets.
+  if ((pathname === "/api/telegram/webhook" || pathname === "/api/telegram/worker") && method === "POST") {
+    return NextResponse.next();
+  }
+
   // DGK webhook — external POST from Digikala servers (no auth token available)
   if (pathname === "/api/digikala/webhook" && (method === "POST" || method === "GET")) {
     return NextResponse.next();

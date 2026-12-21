@@ -44,7 +44,7 @@ export async function bslOrderToTrack({
         trackingCode
     })));
 
-    if (!exists) return await TrackerModel.create({
+    if (!exists) return await new TrackerModel({
         serviceId: 'basalaam',
         orderId: `bsl-${id}`,
         vendorId,
@@ -61,7 +61,7 @@ export async function bslOrderToTrack({
         customerHouseUnit: order?.customer?.recipient?.house_unit,
         items,
         createdAt: new Date(created_at)
-    });
+    }).save();
 
 
     await TrackerModel.updateOne({ _id: exists._id }, {

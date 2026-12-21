@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Tebahmadi Telegram delivery worker
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

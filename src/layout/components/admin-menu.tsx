@@ -377,6 +377,7 @@ const allMenu: MenuItem[] = [
       </svg>
     ),
   },
+  {title:"مدیریت ربات تلگرام",href:"/admin/telegram",icon:<Category />},
   {title:"مرکز مدیریت جشنواره‌ها",href:"/admin/campaigns",icon:<Category />},
   {title:"بازپرداخت زیبال",href:"/admin/zibal-refunds",icon:<Category />},
   {

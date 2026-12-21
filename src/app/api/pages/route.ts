@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { FilterQuery, Types } from 'mongoose';
+import { QueryFilter, Types } from 'mongoose';
 import { connectMongoose } from '@/lib/mongoose';
 import { createPage } from '@/content/services/pageService';
 import { PageModel, type PageDocument } from '@/content/models/Page';
@@ -105,7 +105,7 @@ export async function GET(request: NextRequest) {
   const limit = Math.min(Math.max(parsed.data.limit ?? 20, 1), 100);
   const skip = Math.max(parsed.data.skip ?? 0, 0);
 
-  const filter: FilterQuery<PageDocument> = {};
+  const filter: QueryFilter<PageDocument> = {};
 
   const normalizedStatuses = normalizeStatuses(statusFilters);
   if (normalizedStatuses && normalizedStatuses.length > 0) {

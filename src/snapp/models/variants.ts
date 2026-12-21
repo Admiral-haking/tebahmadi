@@ -1,8 +1,8 @@
 import { Document, model, Model, models, Schema, Types } from "mongoose";
 
 export interface SnapVariant extends Document<Types.ObjectId> {
-    productId?: Types.ObjectId
-    variantId?: Types.ObjectId
+    productId?: Types.ObjectId | null
+    variantId?: Types.ObjectId | null
     barcode: string
     snpProductId: string
     quantity: number

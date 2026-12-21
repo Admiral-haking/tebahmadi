@@ -124,7 +124,7 @@ export async function persistTapinStatus(input: {
 export async function recordTapinSyncFailure(invoiceId: string, error: unknown) {
   const message = error instanceof Error ? error.message.slice(0, 300) : 'خطای ناشناخته';
   await InvoiceModel.updateOne(
-    { _id: invoiceId, 'tapinShipment.orderId': { $type: 'number' } },
+    ({ _id: invoiceId, 'tapinShipment.orderId': { $type: 'number' } } as import("mongoose").QueryFilter<Record<string, unknown>>),
     {
       $inc: { 'tapinShipment.syncFailureCount': 1 },
       $set: {

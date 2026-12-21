@@ -1,4 +1,4 @@
-import { FilterQuery } from "mongoose"
+import { QueryFilter } from "mongoose"
 import { TrackerModel } from "../model"
 import { enrichTrackingRecords } from "./enrich-tracking";
 
@@ -54,8 +54,8 @@ export function buildTrackingListMatch({
     hasTrackingCode,
     from,
     to,
-}: Partial<Props>): FilterQuery<any> {
-    const match: FilterQuery<any> = {};
+}: Partial<Props>): QueryFilter<any> {
+    const match: QueryFilter<any> = {};
 
     if (search) {
         const regex = new RegExp(escapeRegExp(search), 'i');
@@ -155,18 +155,13 @@ export async function getTrackingList({
         sort, skip, limit
     }
 
-    const dataQuery = enrich
-        ? TrackerModel.find(match, null, options)
-        : TrackerModel.find(match, TRACKING_LIST_PROJECTION, options).lean();
-
     const countQuery = TrackerModel.countDocuments(match);
-
-    const [rawItems, count] = await Promise.all([dataQuery, countQuery]);
-
-    let items: unknown[] = rawItems;
-    if (enrich && items.length <= 100) {
-        items = await enrichTrackingRecords(rawItems);
-    }
+    const [items, count] = await Promise.all([
+        enrich
+            ? TrackerModel.find(match, null, options).then(rows=>enrichTrackingRecords(rows))
+            : TrackerModel.find(match, TRACKING_LIST_PROJECTION, options).lean(),
+        countQuery,
+    ]);
 
     return {
         items,

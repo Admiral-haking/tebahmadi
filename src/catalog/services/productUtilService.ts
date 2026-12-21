@@ -1,4 +1,4 @@
-import { FilterQuery, PipelineStage } from "mongoose";
+import { QueryFilter, PipelineStage } from "mongoose";
 import ProductModel from "../models/Product";
 
 type Props = {
@@ -66,7 +66,7 @@ function buildPipeline(): PipelineStage[] {
 }
 
 export async function getPopularProducts({ page = 1, perPage = 12, q }: Props) {
-    const $match: FilterQuery<any> = {
+    const $match: QueryFilter<any> = {
         status: "active"
     };
 
@@ -126,7 +126,7 @@ export async function getPopularProducts({ page = 1, perPage = 12, q }: Props) {
 
 
 export async function getDiscountProducts({ page = 1, perPage = 12, q }: Props) {
-    const $match: FilterQuery<any> = {
+    const $match: QueryFilter<any> = {
         status: "active",
         "variants.offer": { $exists: true }
     };
@@ -202,7 +202,7 @@ export async function getDiscountProducts({ page = 1, perPage = 12, q }: Props) 
 
 
 export async function getNewestProducts({ page = 1, perPage = 12, q }: Props) {
-    const $match: FilterQuery<any> = {
+    const $match: QueryFilter<any> = {
         status: "active",
     };
 

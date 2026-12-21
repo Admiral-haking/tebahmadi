@@ -78,7 +78,7 @@ export async function PATCH(req: NextRequest) {
         if (trackingDoc.vendorId) return trackingDoc.vendorId;
 
         const variantIds = trackingDoc.items.map((item) => item.variantId).filter(Boolean);
-        const variant = await BslVariantModel.findOne({ variantId: { $in: variantIds } }, { vendorId: 1 }).lean();
+        const variant = await BslVariantModel.findOne(({ variantId: { $in: variantIds } } as import("mongoose").QueryFilter<Record<string, unknown>>), { vendorId: 1 }).lean();
         return variant?.vendorId;
     }
 

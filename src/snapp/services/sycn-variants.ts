@@ -1,4 +1,5 @@
 import ProductModel from "@/catalog/models/Product";
+import { Types } from "mongoose";
 
 import { snpGetProducts, snpGetVendors } from "../api";
 import SnapVariantModel, { ensureSnpVariantIndexes } from "../models/variants";
@@ -40,10 +41,10 @@ export async function snpSyncVariants(vendorId: string) {
                         ]);
 
                         // barcode -> { productId, variantId, stock }
-                        const byBarcode = new Map<string, { productId: unknown; variantId: unknown; stock: number }>();
+                        const byBarcode = new Map<string, { productId: Types.ObjectId; variantId: Types.ObjectId; stock: number }>();
                         for (const p of siteProducts) {
                             for (const v of p.variants ?? []) {
-                                if (v.barcode && !byBarcode.has(v.barcode)) {
+                                if (v.barcode && p._id instanceof Types.ObjectId && v._id instanceof Types.ObjectId && !byBarcode.has(v.barcode)) {
                                     byBarcode.set(v.barcode, {
                                         productId: p._id,
                                         variantId: v._id,

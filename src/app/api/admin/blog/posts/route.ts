@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { FilterQuery, Types } from 'mongoose';
+import { QueryFilter, Types } from 'mongoose';
 
 import { connectMongoose } from '@/lib/mongoose';
 import { BlogPostModel, type BlogPostDocument } from '@/content/models/BlogPost';
@@ -101,14 +101,14 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       categoryOptions.map((item) => [item.id, { name: item.name, path: item.path }]),
     );
 
-    const filter: FilterQuery<BlogPostDocument> = {};
+    const filter: QueryFilter<BlogPostDocument> = {};
 
     if (statusParam && statusParam.length > 0) {
       filter.status = { $in: statusParam };
     }
 
     if (q && q.trim()) {
-      filter.$text = { $search: q.trim() } as FilterQuery<BlogPostDocument>['$text'];
+      filter.$text = { $search: q.trim() } as QueryFilter<BlogPostDocument>['$text'];
     }
 
     if (categoryId) {
@@ -147,7 +147,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       .select(projection as any)
       .lean();
 
-    const filterForStatusBuckets: FilterQuery<BlogPostDocument> = { ...filter };
+    const filterForStatusBuckets: QueryFilter<BlogPostDocument> = { ...filter };
     delete filterForStatusBuckets.status;
 
     const [posts, total, statusBuckets] = await Promise.all([

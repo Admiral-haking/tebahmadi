@@ -141,6 +141,12 @@ const tapinRegistrationAttemptSchema = new Schema(
 
 const invoiceSchema = new Schema(
   {
+    fulfillment: {
+      confirmedAt: Date, confirmedBy: String,
+      packingAt: Date, packingBy: String,
+      packedAt: Date, packedBy: String,
+    },
+    telegramEvents: { type: [new Schema({ id: String, kind: String, at: Date, amount: Number }, { _id: false })], default: undefined },
     number: { type: String, required: true, trim: true },
     campaignSnapshot:{type:Schema.Types.Mixed,immutable:true},
     zibalRefundLock: { type: String },

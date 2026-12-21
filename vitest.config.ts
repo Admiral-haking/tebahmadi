@@ -5,8 +5,8 @@ export default defineConfig({
   test: {
     environment: 'node',
   },
-  esbuild: {
-    jsx: 'automatic',
+  oxc: {
+    jsx: { runtime: 'automatic' },
   },
   resolve: {
     alias: {

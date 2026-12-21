@@ -51,7 +51,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
         // Site catalog: active variants with a barcode.
         const products = await ProductModel.find(
-            { ...statusFilter, "variants.barcode": { $exists: true, $ne: "" } },
+            ({ ...statusFilter, "variants.barcode": { $exists: true, $ne: "" } } as import("mongoose").QueryFilter<Record<string, unknown>>),
             { title: 1, "variants.barcode": 1, "variants.sku": 1, "variants.price": 1, "variants.active": 1, "variants.inventory": 1, "variants.attributeValues": 1 },
         )
             .skip(skip)

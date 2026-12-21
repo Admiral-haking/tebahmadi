@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import mongoose, { Types } from 'mongoose';
-import sharp from 'sharp';
+import sharp, { type Sharp } from 'sharp';
 import { ALLOWED_IMAGE_MIME_SET } from './media-constants';
 
 const GRIDFS_BUCKET_NAME = 'fs';
@@ -44,8 +44,7 @@ export async function uploadBufferToGridFS(
 ): Promise<Types.ObjectId> {
   const bucket = ensureBucket();
   const uploadStream = bucket.openUploadStream(filename, {
-    contentType,
-    metadata,
+    metadata: { ...metadata, contentType },
   });
 
   return new Promise<Types.ObjectId>((resolve, reject) => {
@@ -73,7 +72,7 @@ export type ImageVariantResult = {
  * normalized "original" keeps the format marketplaces/clients expect (jpeg/png)
  * while still being meaningfully smaller. mozjpeg + high-effort encoders.
  */
-function encodeInSourceFormat(pipeline: sharp.Sharp, contentType: string): sharp.Sharp {
+function encodeInSourceFormat(pipeline: Sharp, contentType: string): Sharp {
   switch (contentType) {
     case 'image/png':
       return pipeline.png({ compressionLevel: 9, palette: true });

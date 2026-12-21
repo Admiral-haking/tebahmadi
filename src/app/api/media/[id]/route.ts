@@ -53,7 +53,7 @@ export async function GET(
     return jsonError(500, 'GridFS is not initialized');
   }
 
-  type GridFsFileDoc = { contentType?: string; filename?: string };
+  type GridFsFileDoc = { contentType?: string; filename?: string; metadata?: { contentType?: string } };
   const record = await MediaModel.findOne({ _id: fileId });
 
   if (record) {
@@ -71,7 +71,7 @@ export async function GET(
   const downloadStream = openDownloadStreamById(fileId);
 
   const headers = new Headers({
-    'Content-Type': fileDoc.contentType ?? 'application/octet-stream',
+    'Content-Type': fileDoc.contentType ?? fileDoc.metadata?.contentType ?? 'application/octet-stream',
     'Cache-Control': 'public, max-age=31536000, immutable',
   });
 

@@ -30,7 +30,7 @@ export async function dgkOrderToTrack({ vendorId, image, order_id, quantity, tit
         trackingCode
     };
 
-    if (!exists) return await TrackerModel.create({
+    if (!exists) return await new TrackerModel({
         serviceId: 'dgk',
         orderId: `dgk-${order_id}`,
         vendorId,
@@ -40,7 +40,7 @@ export async function dgkOrderToTrack({ vendorId, image, order_id, quantity, tit
         shippingServiceId: shipmentType,
         items: normalizeTrackerItems([incomingItem]),
         createdAt: date
-    });
+    }).save();
 
     const items = normalizeTrackerItems(exists.items as never);
 

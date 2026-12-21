@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import SupportTicketModel, { type SupportTicketSchema } from '../models/SupportTicket';
 import type {
   SupportReplyAuthorRole,
@@ -87,7 +87,7 @@ export interface ListSupportTicketsOptions {
 }
 
 export async function listSupportTickets({ page, limit, status, search }: ListSupportTicketsOptions) {
-  const filter: FilterQuery<SupportTicketSchema> = {};
+  const filter: QueryFilter<SupportTicketSchema> = {};
   if (status) filter.status = status;
   if (search?.trim()) {
     const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

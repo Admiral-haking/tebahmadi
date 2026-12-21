@@ -202,7 +202,7 @@ async function loadStoreCategoryContextFromMongo(slugSegments: string[]): Promis
     if (segments.length > 1) {
         const resolved = await CategoryModel.findOne(
             { path: activePath, isActive: true },
-            { name: 1, slug: 1, path: 1, depth: 1, parentId: 1, imageId: 1, mediaId: 1, productTypeId: 1, ancestors: 1 },
+            { name: 1, slug: 1, path: 1, depth: 1, parentId: 1, imageId: 1, mediaId: 1, productTypeId: 1, ancestors: 1, seoTitle: 1, seoDescription: 1 },
         )
             .lean()
             .exec();
@@ -231,7 +231,7 @@ async function loadStoreCategoryContextFromMongo(slugSegments: string[]): Promis
     const breadcrumbDocs = uniqueBreadcrumbIds.length
         ? await CategoryModel.find(
             { _id: { $in: uniqueBreadcrumbIds } },
-            { name: 1, slug: 1, path: 1, depth: 1, parentId: 1, imageId: 1, mediaId: 1, productTypeId: 1 },
+            { name: 1, slug: 1, path: 1, depth: 1, parentId: 1, imageId: 1, mediaId: 1, productTypeId: 1, ancestors: 1, seoTitle: 1, seoDescription: 1 },
         )
             .lean()
             .exec()
@@ -252,7 +252,7 @@ async function loadStoreCategoryContextFromMongo(slugSegments: string[]): Promis
             isActive: true,
             $or: [{ _id: activeCategory._id }, { ancestors: activeCategory._id }],
         },
-        { name: 1, slug: 1, path: 1, depth: 1, parentId: 1, imageId: 1, mediaId: 1, productTypeId: 1, ancestors: 1 },
+        { name: 1, slug: 1, path: 1, depth: 1, parentId: 1, imageId: 1, mediaId: 1, productTypeId: 1, ancestors: 1, seoTitle: 1, seoDescription: 1 },
     )
         .lean()
         .exec();

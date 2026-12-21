@@ -1,6 +1,6 @@
 "use server";
 
-import { Types, type FilterQuery } from "mongoose";
+import { Types, type QueryFilter } from "mongoose";
 
 import { connectMongoose, isMongoConfigured } from "@/lib/mongoose";
 import { getPreviewBlogIndex, getPreviewBlogPost } from "@/lib/preview-fallback";
@@ -169,7 +169,7 @@ export async function loadBlogIndex(searchParams: RawSearchParams): Promise<Blog
 
     try {
 
-    const baseMatch: FilterQuery<BlogPostDocument> = {
+    const baseMatch: QueryFilter<BlogPostDocument> = {
         status: "published",
     };
 
@@ -220,7 +220,7 @@ export async function loadBlogIndex(searchParams: RawSearchParams): Promise<Blog
         }
     }
 
-    const query: FilterQuery<BlogPostDocument> = { ...baseMatch };
+    const query: QueryFilter<BlogPostDocument> = { ...baseMatch };
     if (categoryFilterIds) {
         query.categories = { $in: categoryFilterIds };
     }

@@ -84,7 +84,7 @@ export async function bslSyncOrders(vendorId: string) {
                                 }
                             }
                         ],
-                        { runValidators: true }
+                        { updatePipeline: true,  runValidators: true }
                     );
 
                     await Promise.all(validVariantIds.map((variantId) => syncVariantStockById(variantId)));
@@ -148,7 +148,7 @@ async function bslOrderCreateDecide(order: IBslOrder, vendorId: string): Promise
             paymentType: "cache"
         }
 
-        if (!exists) await BslOrder.create(bslOrder)
+        if (!exists) await new BslOrder(bslOrder).save()
         else {
             await BslOrder.updateOne({ _id: exists._id }, { $set: bslOrder })
         }

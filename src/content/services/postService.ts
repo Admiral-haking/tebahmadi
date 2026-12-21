@@ -1,4 +1,4 @@
-import { FilterQuery, Types } from 'mongoose';
+import { QueryFilter, Types } from 'mongoose';
 import { revalidatePath, revalidateTag, TAGS } from '@/lib/cache';
 import { BlogPostModel, type BlogPostDocument } from '@/content/models/BlogPost';
 import { subtreeIds } from '@/content/services/categoryService';
@@ -127,7 +127,7 @@ export async function updatePost(id: string, input: PostUpdateInput) {
 }
 
 export async function listPosts(filters: ListPostFilters = {}) {
-  const query: FilterQuery<BlogPostDocument> = {};
+  const query: QueryFilter<BlogPostDocument> = {};
 
   const statuses = normalizeStatusFilter(filters.status);
   if (statuses && statuses.length > 0) {
@@ -135,7 +135,7 @@ export async function listPosts(filters: ListPostFilters = {}) {
   }
 
   if (filters.q) {
-    query.$text = { $search: filters.q } as FilterQuery<BlogPostDocument>['$text'];
+    query.$text = { $search: filters.q } as QueryFilter<BlogPostDocument>['$text'];
   }
 
   if (filters.categoryId) {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { FilterQuery } from "mongoose";
+import type { QueryFilter } from "mongoose";
 
 import { connectMongoose } from "@/lib/mongoose";
 import { requirePermission } from "@/lib/auth";
@@ -85,7 +85,7 @@ function getPendingExpirationThreshold(): Date {
 
 function buildStatusFilter(
   status: "all" | InvoiceStatus,
-): FilterQuery<InvoiceDocument> {
+): QueryFilter<InvoiceDocument> {
   const threshold = getPendingExpirationThreshold();
   if (status === "all") {
     return {};
@@ -108,7 +108,7 @@ function buildFilter(
   status: "all" | InvoiceStatus,
   q?: string | null,
   trackerOrderIds: string[] = [],
-): FilterQuery<InvoiceDocument> {
+): QueryFilter<InvoiceDocument> {
   const statusFilter = buildStatusFilter(status);
   const trimmed = q?.trim();
   if (!trimmed) {
@@ -116,7 +116,7 @@ function buildFilter(
   }
 
   const regex = new RegExp(trimmed, "i");
-  const searchFilter: FilterQuery<InvoiceDocument> = {
+  const searchFilter: QueryFilter<InvoiceDocument> = {
     $or: [
       { number: regex },
       { "addressSnapshot.phone": regex },
@@ -418,14 +418,14 @@ export async function GET(request: NextRequest) {
   ]);
 
   const [paidWithoutProgress, packagedWithoutTracking] = await Promise.all([
-    InvoiceModel.countDocuments({
+    InvoiceModel.countDocuments(({
       status: "paid",
       $or: [
         { "progress.current": { $exists: false } },
         { "progress.current": null },
         { "progress.current": "" },
       ],
-    }).exec(),
+    } as import("mongoose").QueryFilter<Record<string, unknown>>)).exec(),
     InvoiceModel.countDocuments({
       status: "paid",
       "progress.current": "packaged-posted",

@@ -1,0 +1,114 @@
+import { createHash } from "node:crypto";
+
+export const eventKinds = ["created","pending","paid","payment_failed","payment_partial","confirmed","status_changed","edited","products_changed","preparing","packing","packed","shipped","tracking","delivered","canceled","return_requested","return_received","cancellation_requested","refunded","stock_issue","processing_error"] as const;
+export type EventKind = typeof eventKinds[number];
+export const eventLabels: Record<EventKind,string> = {
+  created:"سفارش جدید",pending:"در انتظار پرداخت",paid:"پرداخت موفق",payment_failed:"پرداخت ناموفق",payment_partial:"پرداخت ناقص",confirmed:"تأیید سفارش",status_changed:"تغییر وضعیت",edited:"ویرایش سفارش",products_changed:"تغییر محصولات",preparing:"شروع آماده‌سازی",packing:"شروع بسته‌بندی",packed:"تکمیل بسته‌بندی",shipped:"ارسال سفارش",tracking:"ثبت رهگیری",delivered:"تحویل سفارش",canceled:"لغو سفارش",return_requested:"درخواست مرجوعی",return_received:"دریافت کالای مرجوعی در انبار",cancellation_requested:"درخواست لغو",refunded:"بازگشت وجه",stock_issue:"مشکل موجودی",processing_error:"خطای پردازش"
+};
+export function escapeHtml(value: unknown) {
+  return String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
+}
+export function maskPhone(value: unknown) {
+  const s=String(value??"").replace(/\D/g,"");
+  return s.length>=10 ? s.slice(0,4)+"***"+s.slice(-4) : "***";
+}
+export type Order = {
+  _id: unknown; number?:string; status?:string; createdAt?:Date|string; updatedAt?:Date|string; paidAt?:Date|string; refundedAt?:Date|string;
+  telegramEvents?:Array<{id:string;kind:EventKind;at:Date|string;amount?:number}>;
+  addressSnapshot?:{fname?:string;lname?:string;phone?:string;state?:string;city?:string};
+  lines?: Array<{productId?:unknown;variantId?:unknown;mediaId?:unknown;productSlug?:string;categoryNames?:string[];description?:string;title?:string;sku?:string;qty?:number;requestedQty?:number;variantSummary?:string;attributesSnapshot?:unknown;unitPriceEffective?:number;unitPriceBase?:number;lineTotal?:number;weightGrams?:number;giftRule?:string}>;
+  progress?:{current?:string;history?:Array<{state:string;changedAt:Date|string;trackingNumber?:string}>;packagedPostedTrackingNumber?:string};
+  campaignSnapshot?:{title?:string;pool?:string;productSavings?:number;shippingSavings?:number;coupon?:number;effects?:unknown[];selected?:string[];ledgerStatus?:string;gifts?:Array<{title?:string;sku?:string;productId?:unknown;variantId?:unknown;retail?:number;rule?:string}>};
+  subtotal?:number;discountTotal?:number;appliedOfferDiscount?:number;shippingTotal?:number;shippingDeferred?:number;grandTotal?:number;transportName?:string;paymentMethod?:string;
+  paymentMethodData?:{status?:string};
+  transaction?:{status?:string;gateway?:string;refId?:string;paidAmount?:number};
+  fulfillment?:{confirmedAt?:Date|string;packingAt?:Date|string;packedAt?:Date|string}; attribution?:{source?:string};
+};
+export type OrderEvent = { id:string; kind:EventKind; at:string; amount?:number };
+export function orderEvents(o: Order): OrderEvent[] {
+  const result:OrderEvent[]=[];
+  const add=(kind:EventKind, at:unknown, key="", amount?:number)=>{
+    const d=new Date(at as string);
+    if(!at || !Number.isFinite(d.getTime()))return;
+    const iso=d.toISOString();
+    const id=createHash("sha256").update(JSON.stringify([String(o._id),kind,iso,key])).digest("hex");
+    result.push({id,kind,at:iso,...(typeof amount==="number"&&Number.isSafeInteger(amount)&&amount>0?{amount}:{})});
+  };
+  for(const event of o.telegramEvents??[]) {
+    if(eventKinds.includes(event.kind))add(event.kind,event.at,event.id,event.amount);
+  }
+  if(o.telegramEvents?.some(e=>e.kind==="created")) {
+    if(o.status==="refunded"&&!o.telegramEvents.some(e=>e.kind==="refunded"))add("refunded",o.refundedAt??o.updatedAt);
+    return result.sort((a,b)=>a.at.localeCompare(b.at));
+  }
+  const infer=(kind:EventKind,at:unknown,key="")=>{
+    if(!result.some(event=>event.kind===kind))add(kind,at,key);
+  };
+  infer("created",o.createdAt);
+  if(o.status==="pending")infer("pending",o.createdAt);
+  if(o.paidAt)infer("paid",o.paidAt);
+  else if(o.status==="paid")infer("paid",o.createdAt);
+  if(o.status==="canceled")infer("canceled",o.updatedAt);
+  if(o.status==="refunded")infer("refunded",o.refundedAt??o.updatedAt);
+  const payment=o.paymentMethodData?.status;
+  if(payment==="failed"||payment==="rejected"||payment==="expired")infer("payment_failed",o.updatedAt);
+  if(payment==="partial")infer("payment_partial",o.updatedAt);
+  for(const h of o.progress?.history??[]) {
+    const kind=({"in-progress":"preparing","packaged-posted":"shipped","order-finished":"delivered"} as Record<string,EventKind>)[h.state];
+    if(kind)infer(kind,h.changedAt);
+    if(h.trackingNumber)infer("tracking",h.changedAt,h.trackingNumber);
+  }
+  return result.sort((a,b)=>a.at.localeCompare(b.at));
+}
+export type MessageOptions={messageTitle:string;fields:{customer:boolean;location:boolean;financial:boolean;campaign:boolean}};
+export function renderOrder(o:Order, baseUrl="", previousOrders?:number, options?:MessageOptions) {
+  const e=escapeHtml;
+  const money=(n?:number)=>typeof n==="number"?new Intl.NumberFormat("fa-IR").format(n)+" تومان":"ثبت نشده";
+  const date=o.createdAt?new Intl.DateTimeFormat("fa-IR-u-ca-persian",{timeZone:"Asia/Tehran",dateStyle:"short",timeStyle:"short"}).format(new Date(o.createdAt)):"";
+  const a=o.addressSnapshot;
+  const statuses:Record<string,string>={draft:"پیش‌نویس",pending:"در انتظار پرداخت",paid:"پرداخت‌شده",canceled:"لغوشده",refunded:"بازگشت وجه"};
+  const lines=["━━━━━━━━━━━━━━","🛍 <b>"+e(options?.messageTitle??"سفارش طب احمدی")+"</b>","شماره: "+e(o.number),"شناسه: "+e(o._id),"تاریخ: "+e(date),"وضعیت: "+e(statuses[o.status??""]??o.status),"تعداد محصولات: "+(o.lines?.length??0),"تعداد اقلام: "+(o.lines??[]).reduce((n,l)=>n+(l.qty??l.requestedQty??1),0),"منبع: "+e(o.attribution?.source??"سایت"),"","👤 <b>مشتری</b>",e([a?.fname,a?.lname].filter(Boolean).join(" ")),"تماس: "+maskPhone(a?.phone),"شهر: "+e([a?.state,a?.city].filter(Boolean).join("، "))];
+  if(options?.fields.customer===false)lines.splice(lines.indexOf("👤 <b>مشتری</b>"),3);
+  if(options?.fields.location===false)lines.pop();
+  if(previousOrders!==undefined&&options?.fields.customer!==false)lines.push("سفارش‌های قبلی: "+previousOrders,previousOrders?"مشتری قدیمی":"مشتری جدید");
+  lines.push("","📦 <b>محصولات</b>");
+  for(const [i,l] of (o.lines??[]).entries()) {
+    lines.push((i+1)+". "+e(l.title)+" | "+e(l.sku),"تعداد: "+e(l.qty??l.requestedQty??1));
+    if(options?.fields.financial!==false)lines.push("قیمت: "+money(l.unitPriceEffective),"مجموع: "+money(l.lineTotal));
+    if(l.weightGrams!==undefined)lines.push("وزن: "+e(l.weightGrams)+" گرم");
+    if(options?.fields.financial!==false&&l.unitPriceBase!==undefined)lines.push("قیمت پایه: "+money(l.unitPriceBase));
+    if(l.description)lines.push("توضیحات: "+e(l.description));
+    if(l.categoryNames?.length)lines.push("دسته: "+e(l.categoryNames.join("، ")));
+    if(baseUrl&&l.productSlug)lines.push('<a href="'+e(baseUrl+"/product/"+encodeURIComponent(l.productSlug))+'">محصول</a>');
+    if(baseUrl&&/^[a-f0-9]{24}$/i.test(String(l.productId)))lines.push('<a href="'+e(baseUrl+"/admin/catalog/products/save?id="+String(l.productId))+'">مدیریت محصول</a>');
+    if(l.variantSummary)lines.push(e(l.variantSummary));
+    if(l.attributesSnapshot)lines.push(e(JSON.stringify(l.attributesSnapshot)));
+  }
+  if(o.campaignSnapshot&&options?.fields.campaign!==false) {
+    lines.push("","🎁 <b>جشنواره</b> "+e(o.campaignSnapshot.title??o.campaignSnapshot.pool));
+    if(o.campaignSnapshot.pool)lines.push("شناسه کمپین: "+e(o.campaignSnapshot.pool));
+    if(o.campaignSnapshot.ledgerStatus)lines.push("وضعیت رزرو: "+e(o.campaignSnapshot.ledgerStatus));
+    for(const value of o.campaignSnapshot.effects??[]) {
+      if(!value||typeof value!=="object")continue;
+      const effect=value as {title?:unknown;action?:unknown;amount?:unknown};
+      if(typeof effect.title!=="string")continue;
+      lines.push("قانون: "+e(effect.title)+(options?.fields.financial!==false&&typeof effect.amount==="number"&&effect.amount>0?" | "+money(effect.amount):""));
+    }
+    for(const g of o.campaignSnapshot.gifts??[])lines.push("🎁 "+e(g.title)+" | "+e(g.sku)+" | "+(options?.fields.financial===false?"":money(g.retail)));
+  }
+  if(options?.fields.financial!==false)lines.push("","💳 <b>مالی</b>","جمع: "+money(o.subtotal),"تخفیف: "+money(o.discountTotal),"ارسال: "+money(o.shippingTotal),"نهایی: "+money(o.grandTotal), "روش پرداخت: "+e(o.paymentMethod),"وضعیت پرداخت: "+e(o.transaction?.status??o.paymentMethodData?.status??o.status),"درگاه: "+e(o.transaction?.gateway??o.paymentMethod));
+  lines.push("","🚚 "+e(o.transportName),"رهگیری: "+e(o.progress?.packagedPostedTrackingNumber??"ثبت نشده"));
+  if(options?.fields.financial!==false&&o.transaction?.paidAmount!==undefined) {
+    lines.push("پرداخت‌شده: "+money(o.transaction.paidAmount));
+    if(o.grandTotal!==undefined)lines.push("باقی‌مانده: "+money(Math.max(0,o.grandTotal+(o.shippingDeferred??0)-o.transaction.paidAmount)));
+  }
+  if(options?.fields.financial!==false&&o.shippingDeferred&&o.shippingDeferred>0)lines.push("هزینه ارسال هنگام تحویل: "+money(o.shippingDeferred));
+  if(o.fulfillment?.confirmedAt)lines.push("✅ سفارش تأیید شده");
+  if(o.fulfillment?.packingAt)lines.push("📦 بسته‌بندی آغاز شده");
+  if(o.fulfillment?.packedAt)lines.push("📦 بسته‌بندی کامل");
+  if(options?.fields.financial!==false&&o.appliedOfferDiscount!==undefined)lines.push("تخفیف کد: "+money(o.appliedOfferDiscount));
+  if(options?.fields.financial!==false&&o.campaignSnapshot?.productSavings!==undefined)lines.push("تخفیف جشنواره: "+money(o.campaignSnapshot.productSavings));
+  if(options?.fields.financial!==false&&o.transaction?.refId&&/^[a-zA-Z0-9_-]{1,40}$/.test(o.transaction.refId))lines.push("پیگیری پرداخت: "+e(o.transaction.refId));
+  if(baseUrl)lines.push('<a href="'+e(baseUrl+"/admin/orders?q="+encodeURIComponent(o.number??""))+'">مشاهده در پنل</a>');
+  return lines.join("\n");
+}

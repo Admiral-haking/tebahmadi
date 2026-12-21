@@ -1,3 +1,4 @@
+import * as crypto from "node:crypto";
 import mongoose from 'mongoose';
 import { connectMongoose } from '@/lib/mongoose';
 import { buildCallbackUrl, ensureAppBaseUrl, normalizeCallbackPath } from '@/payments/paymentCalc';
@@ -411,6 +412,10 @@ async function persistSnappPayUpdateToInvoice(
     : (invoice.shippingTotal ?? 0);
   const discountTotal = Math.max(0, Math.floor(request.discountAmountToman));
   const grandTotal = rialToToman(payload.amountRial);
+  const lineFacts=(rows:Array<{productId?:unknown;variantId?:unknown;qty?:number|null;requestedQty?:number|null;unitPriceEffective?:number;lineTotal?:number}>)=>
+    JSON.stringify(rows.map(l=>[String(l.productId),String(l.variantId),l.qty,l.requestedQty,l.unitPriceEffective,l.lineTotal]));
+  const productsChanged=lineFacts(invoice.lines??[])!==lineFacts(lines);
+  const changed=productsChanged||subtotal!==invoice.subtotal||shippingTotal!==invoice.shippingTotal||discountTotal!==invoice.discountTotal||grandTotal!==invoice.grandTotal;
 
   await InvoiceModel.updateOne(
     { _id: invoice._id },
@@ -423,6 +428,10 @@ async function persistSnappPayUpdateToInvoice(
         shippingPrice: shippingTotal,
         grandTotal,
       },
+      ...(changed?{$push:{telegramEvents:{$each:[
+        {id:crypto.randomUUID(),kind:"edited",at:new Date()},
+        ...(productsChanged?[{id:crypto.randomUUID(),kind:"products_changed",at:new Date()}]:[]),
+      ]}}}:{}),
     },
   ).exec();
 
@@ -1831,6 +1840,21 @@ async function setTransactionStatus(
   }
 ) {
   await PaymentTransactionModel.updateOne({ _id: transactionId }, { $set: { status, ...updates } }).exec();
+  if(status==="failed")await recordTelegramPaymentFailure(transactionId);
+
+}
+
+async function recordTelegramPaymentFailure(transactionId:string) {
+  try {
+    const payment=await PaymentTransactionModel.findById(transactionId).select("invoiceId").lean();
+    if(!payment)return;
+    const eventId="payment_failed:"+transactionId;
+    await InvoiceModel.updateOne({_id:payment.invoiceId,"telegramEvents.id":{$ne:eventId}},
+      {$push:{telegramEvents:{id:eventId,kind:"payment_failed",at:new Date()}}});
+  } catch {
+    // Notification persistence must not change the payment result.
+    console.warn("Telegram payment event requires reconciliation");
+  }
 }
 
 export async function markTransactionFailed(
@@ -1849,10 +1873,11 @@ export async function markTransactionFailed(
     updates.authority = authority;
   }
 
-  await PaymentTransactionModel.updateOne(
+  const result=await PaymentTransactionModel.updateOne(
     { _id: transactionId, status: { $ne: 'paid' } },
     { $set: updates }
   ).exec();
+  if(status==="failed"&&result.modifiedCount)await recordTelegramPaymentFailure(transactionId);
 }
 
 export async function settleTorobPayment(invoiceId: string): Promise<TorobSettleResult> {
@@ -2239,7 +2264,7 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
       );
       if(result.modifiedCount)await InvoiceModel.updateOne(
         {_id:invoice._id,status:'pending','paymentMethodData.transactionId':String(transaction._id)},
-        {$set:{'paymentMethodData.status':'failed','paymentMethodData.lastError':{code:verifyResult.code,message:errorMessage}}},
+        {$set:{'paymentMethodData.status':'failed','paymentMethodData.lastError':{code:verifyResult.code,message:errorMessage}},$push:{telegramEvents:{id:crypto.randomUUID(),kind:'payment_failed',at:new Date()}}},
       );
     };
     const verifyResult = await getZibalClient(getZibalEnv()).verifyPayment({ trackId });

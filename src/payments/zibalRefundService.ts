@@ -1,3 +1,4 @@
+import type { TelegramInvoiceRow } from "@/telegram/journal-types";
 import { createHash } from 'node:crypto';
 import { ObjectId, type Db, type MongoClient } from 'mongodb';
 import { createZibalClient, type IZibalClient, type ZibalRefundInquiry } from './zibalAdapter';
@@ -193,7 +194,7 @@ export async function reconcileZibalRefund(client: MongoClient, idText: string, 
         status: 'failed', 'meta.zibal.phase': 'failed', 'meta.zibal.refundIds': matched.map(item => item.refundId),
       } }, { session });
       if (!changed.matchedCount) throw new Error('REFUND_REVIEW');
-      const unlocked = await db.collection('invoices').updateOne({ _id: row.invoiceId, zibalRefundLock: idText }, {
+      const unlocked = await db.collection<TelegramInvoiceRow>('invoices').updateOne({ _id: row.invoiceId, zibalRefundLock: idText }, {
         $unset: { zibalRefundLock: '' },
       }, { session });
       if (!unlocked.matchedCount) throw new Error('REFUND_REVIEW');
@@ -211,7 +212,7 @@ export async function reconcileZibalRefund(client: MongoClient, idText: string, 
     if (current?.status === 'completed') return;
     const invoice = await db.collection('invoices').findOne({ _id: row.invoiceId, zibalRefundLock: idText }, { session });
     if (!invoice) throw new Error('REFUND_REVIEW');
-    const update: Record<string, unknown> = { zibalRefundLock: '' };
+    const update: Record<string, ''> = { zibalRefundLock: '' };
     const completed = !data.pool ? await refunds.aggregate<{ total: number }>([
       { $match: { invoiceId: row.invoiceId, status: 'completed', _id: { $ne: id } } },
       { $group: { _id: null, total: { $sum: '$amount' } } },
@@ -223,11 +224,15 @@ export async function reconcileZibalRefund(client: MongoClient, idText: string, 
       ? campaign?.refunded === invoice.grandTotal
       : data.amount + (completed[0]?.total ?? 0) === invoice.grandTotal;
     if (fullyRefunded && invoice.status === 'paid') {
-      await db.collection('invoices').updateOne({ _id: row.invoiceId, zibalRefundLock: idText }, {
-        $set: { status: 'refunded', refundedAt: new Date(), refundStockManagedSeparately: true }, $unset: update,
+      await db.collection<TelegramInvoiceRow>('invoices').updateOne({ _id: row.invoiceId, zibalRefundLock: idText }, {
+        $set: { status: 'refunded', refundedAt: new Date(), updatedAt:new Date(), refundStockManagedSeparately: true }, $unset: update,
+        ...(!data.pool?{$push:{telegramEvents:{$each:[{id:"refund:"+idText,kind:"refunded",at:new Date(),amount:data.amount}]}}}:{}),
       }, { session });
     } else {
-      await db.collection('invoices').updateOne({ _id: row.invoiceId, zibalRefundLock: idText }, { $unset: update }, { session });
+      await db.collection<TelegramInvoiceRow>('invoices').updateOne({ _id: row.invoiceId, zibalRefundLock: idText }, {
+        $unset: update,
+        ...(!data.pool?{$set:{updatedAt:new Date()},$push:{telegramEvents:{$each:[{id:"refund:"+idText,kind:"refunded",at:new Date(),amount:data.amount}]}}}:{}),
+      }, { session });
     }
     await refunds.updateOne({ _id: id, status: 'requested' }, { $set: {
       status: 'completed', completedAt: new Date(), gatewayRefId: ids.join(','),

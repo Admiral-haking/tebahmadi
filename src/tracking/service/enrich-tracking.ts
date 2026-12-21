@@ -150,13 +150,13 @@ async function enrichBasalaamTracking(tracking: TrackingDoc) {
     if (!vendorId) {
         const variantIds = (tracking.items || []).map((item) => item.variantId).filter(Boolean);
         const serviceIds = (tracking.items || []).map((item) => Number(item.serviceVariantId)).filter(Number.isFinite);
-        const variant = await BslVariantModel.findOne({
+        const variant = await BslVariantModel.findOne(({
             $or: [
                 { variantId: { $in: variantIds } },
                 { bslVariantId: { $in: serviceIds } },
                 { bslProductId: { $in: serviceIds } },
             ],
-        }, { vendorId: 1 }).lean();
+        } as import("mongoose").QueryFilter<Record<string, unknown>>), { vendorId: 1 }).lean();
         vendorId = variant?.vendorId;
         if (vendorId) changed = setMissing(tracking, { vendorId }) || changed;
     }

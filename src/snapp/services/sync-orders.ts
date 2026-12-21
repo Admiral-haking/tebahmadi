@@ -132,7 +132,7 @@ export async function snpSyncOrders(vendorId: string) {
                                             }
                                         }
                                     ],
-                                    { runValidators: true }
+                                    { updatePipeline: true,  runValidators: true }
                                 );
 
                                 await syncVariantStockById(obj.variantId);

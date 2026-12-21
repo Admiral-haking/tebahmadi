@@ -1,0 +1,14 @@
+[Unit]
+Description=Tebahmadi Telegram delivery worker
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=ali
+Group=ali
+WorkingDirectory=/home/ali/tebahmadi
+EnvironmentFile=/home/ali/tebahmadi/.env.local
+NoNewPrivileges=true
+PrivateTmp=true
+ExecStart=/usr/bin/node scripts/telegram-worker.mjs
+TimeoutStartSec=130

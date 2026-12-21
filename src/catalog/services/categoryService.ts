@@ -93,7 +93,7 @@ export async function createCategory(payload: unknown): Promise<CategoryDocument
 
   const hierarchy = computeHierarchy(parsed.slug, parent);
 
-  const doc = await CategoryModel.create({
+  const doc = await new CategoryModel({
     name: parsed.name,
     slug: parsed.slug,
     parentId: parent?._id ?? null,
@@ -112,7 +112,7 @@ export async function createCategory(payload: unknown): Promise<CategoryDocument
           ? new mongoose.Types.ObjectId(parsed.mediaId)
           : undefined,
     productTypeId: normalizedProductTypeId instanceof mongoose.Types.ObjectId ? normalizedProductTypeId : undefined,
-  });
+  }).save();
 
   await revalidateCategoryCaches([doc.path]);
   return doc;

@@ -633,7 +633,7 @@ export async function createProduct(payload: unknown): Promise<ProductDocument> 
     variants,
   );
 
-  const doc = await ProductModel.create({
+  const doc = await new ProductModel({
     productTypeId: productType._id,
     typeVersion: productType.version,
     title: parsed.title,
@@ -649,7 +649,7 @@ export async function createProduct(payload: unknown): Promise<ProductDocument> 
     searchableText,
     showInCart: parsed.showInCart ?? false,
     status: parsed.status ?? 'draft',
-  });
+  }).save();
 
 
   syncStockInBackground(doc.variants);

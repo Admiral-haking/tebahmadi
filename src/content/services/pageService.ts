@@ -1,4 +1,4 @@
-import { FilterQuery } from 'mongoose';
+import { QueryFilter } from 'mongoose';
 import { revalidatePath, revalidateTag, TAGS } from '@/lib/cache';
 import { PageModel, type PageDocument } from '@/content/models/Page';
 
@@ -119,7 +119,7 @@ export async function updatePage(id: string, input: PageUpdateInput) {
 }
 
 export async function listPages(filters: ListPageFilters = {}) {
-  const query: FilterQuery<PageDocument> = {};
+  const query: QueryFilter<PageDocument> = {};
 
   const statuses = normalizeStatuses(filters.status);
   if (statuses && statuses.length > 0) {

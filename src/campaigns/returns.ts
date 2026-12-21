@@ -1,4 +1,5 @@
 import { ObjectId, type MongoClient } from "mongodb";
+import { randomUUID } from "node:crypto";
 import { InvoiceModel } from "@/orders/models/Invoice";
 import { adjustInventoryForInvoice } from "@/orders/services/invoiceService";
 import { syncServiceStock, type SyncStockProps } from "@/sync/service-stock";
@@ -51,6 +52,9 @@ async function receiveInvoiceLine(client: MongoClient, order: string, index: num
     await adjustInventoryForInvoice(copy, "restore", session, stock);
     line.receivedQty = target;
     await invoice.save({ session });
+    await InvoiceModel.updateOne({ _id: invoice._id }, {
+      $push: { telegramEvents: { id: randomUUID(), kind: "return_received", at: new Date() } },
+    }, { session });
     await client.db().collection(pool ? "campaign_returns" : "invoice_returns").insertOne({
       order, ...(pool ? { pool } : {}), index, sku: line.sku, giftRule: line.giftRule,
       previous, target, actor, created: new Date(),

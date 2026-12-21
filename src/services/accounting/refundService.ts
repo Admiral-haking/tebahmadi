@@ -135,7 +135,7 @@ export async function requestInvoiceRefund(input: {
   await refund.save();
   await InvoiceModel.updateOne(
     { _id: invoice._id },
-    { $set: { status: 'refunded', refundedAt: refund.completedAt } },
+    { $set: { status: 'refunded', refundedAt: refund.completedAt }, $push:{telegramEvents:{id:'refund:'+String(refund._id),kind:'refunded',at:refund.completedAt,amount}} },
   );
   return { refund, automated: true, requiresManualAction: false, idempotent: false };
 }
