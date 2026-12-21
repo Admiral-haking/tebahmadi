@@ -1,3 +1,4 @@
+import { catalogPrices, reducedPrice } from "@/campaigns/catalog";
 import { NextRequest, NextResponse } from 'next/server';
 import { Types } from 'mongoose';
 
@@ -209,6 +210,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     .limit(limit)
     .lean<LeanProduct[]>();
 
+  const prices = await catalogPrices();
   const products = rawProducts
     .map((product) => {
       const variant = pickPrimaryVariant(product.variants, now);
@@ -232,6 +234,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         slug: product.slug,
         title: product.title,
         finalPrice: variant.finalPrice,
+        campaignPrice: variant.active !== false && inventoryQty > 0 && variant.price.model === "fixed"
+          ? reducedPrice(variant.finalPrice, prices.get(variant.sku ?? ""))
+          : undefined,
         originalPrice: variant.originalPrice,
         discountPercent: variant.discountPercent,
         inStock,

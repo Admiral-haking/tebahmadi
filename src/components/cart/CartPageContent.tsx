@@ -74,7 +74,7 @@ export default function CartPageContent() {
   const [isUpsellLoading, setIsUpsellLoading] = React.useState(false);
   const carouselRef = React.useRef<HTMLDivElement | null>(null);
   const [, setCarouselControls] = React.useState({ canScrollPrev: false, canScrollNext: false });
-  const cartVariantIds = React.useMemo(() => lines.map((line) => line.variantId), [lines]);
+  const cartVariantIds = React.useMemo(() => [...lines, ...savedLines].map((line) => line.variantId), [lines, savedLines]);
   const { availability } = useCartAvailability(cartVariantIds);
   const recentlyAddedTimer = React.useRef<number | null>(null);
   const [recentlyAddedId, setRecentlyAddedId] = React.useState<string | null>(null);
@@ -552,14 +552,14 @@ export default function CartPageContent() {
                           actionLabel="مشاهده فروشگاه"
                           actionHref="/store"
                         />
-                        {savedLines.length > 0 ? <SavedCartLines /> : null}
+                        {savedLines.length > 0 ? <SavedCartLines availability={availability} /> : null}
                       </>
                     ) : (
                       <Stack spacing={1.5}>
                         {lines.map((line: CartLine) => (
                           <CartLineItem key={line.variantId} line={line} availability={availability.get(line.variantId)} />
                         ))}
-                        <SavedCartLines />
+                        <SavedCartLines availability={availability} />
                       </Stack>
                     )}
                   </Stack>

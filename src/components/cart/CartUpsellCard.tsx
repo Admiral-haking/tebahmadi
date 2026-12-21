@@ -15,6 +15,7 @@ export type CartUpsellProduct = {
   slug: string;
   title: string;
   finalPrice: number;
+  campaignPrice?: number;
   originalPrice?: number;
   discountPercent?: number;
   inStock: boolean;
@@ -140,6 +141,11 @@ export default function CartUpsellCard({
           >
             {formatPrice(product.finalPrice)}
           </Typography>
+          {product.campaignPrice !== undefined && (
+            <Typography variant="caption" color="success.dark">
+              قیمت جشنواره {formatPrice(product.campaignPrice)} · مشروط به تأیید سبد
+            </Typography>
+          )}
         </Stack>
         {typeof product.discountPercent === "number" && product.discountPercent > 0 ? (
           <Typography variant="caption" fontWeight={700} color={TEB_COLORS.error}>

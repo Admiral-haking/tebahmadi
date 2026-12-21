@@ -12,12 +12,12 @@ export function useCartAvailability(variantIds: string[]) {
   const key = useMemo(() => Array.from(new Set(variantIds)).sort().join(','), [variantIds]);
 
   const load = useCallback((ids: string[]) => {
+    const requestId = ++requestRef.current;
     if (ids.length === 0) {
       setRows([]);
+      setLoading(false);
       return;
     }
-    const requestId = requestRef.current + 1;
-    requestRef.current = requestId;
     setLoading(true);
     void loadCartAvailabilityAction(ids)
       .then((next) => {

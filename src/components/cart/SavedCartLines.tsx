@@ -7,7 +7,9 @@ import { TEB_COLORS, TEB_RADII } from '@/theme/tokens';
 import { useCart } from './useCart';
 import CartLineItem from './CartLineItem';
 
-export default function SavedCartLines() {
+import type { CartAvailabilityRow } from "./cart-availability";
+
+export default function SavedCartLines({availability}: {availability: ReadonlyMap<string, CartAvailabilityRow>}) {
   const { savedLines } = useCart();
   if (savedLines.length === 0) return null;
 
@@ -33,7 +35,7 @@ export default function SavedCartLines() {
       </Stack>
       <Stack spacing={1}>
         {savedLines.map((line) => (
-          <CartLineItem key={`saved-${line.variantId}`} line={line} mode="saved" />
+          <CartLineItem key={`saved-${line.variantId}`} line={line} availability={availability.get(line.variantId)} mode="saved" />
         ))}
       </Stack>
     </Stack>
