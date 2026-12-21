@@ -19,7 +19,7 @@ export function refundBreakdown(refunded:number, allocated:number, shipping:numb
   return {productRefund:allocated-shipping, shippingRefund:shipping, unallocatedRefund:refunded-allocated};
 }
 
-export type DayReport={_id:string; reserved:number; released:number; paid:number; payable:number; refunded:number; cost:number; restored:number} & ReturnType<typeof refundBreakdown>;
+export type DayReport={_id:string; reserved:number; released:number; paid:number; customers:number; payable:number; refunded:number; cost:number; restored:number} & ReturnType<typeof refundBreakdown>;
 export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof reportPeriod>){
   const count=(s:string)=>({$sum:{$cond:[{$eq:["$status",s]},1,0]}});
   const paidSum=(field:string)=>({$sum:{$cond:[{$eq:["$status","redeemed"]},field,0]}});
@@ -28,11 +28,13 @@ export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof rep
     {$group:{
       _id:{$dateToString:{date:"$created",format:"%Y-%m-%d",timezone:"Asia/Tehran"}},
       reserved:count("reserved"),released:count("released"),paid:count("redeemed"),
+      accounts:{$addToSet:{$cond:[{$eq:["$status","redeemed"]},"$account",null]}},
       payable:paidSum("$quote.payable"),cost:paidSum("$quote.cost"),
       allocated:{$sum:{$sum:{$map:{input:{$objectToArray:{$ifNull:["$allocated",{}]}},as:"part",in:"$$part.v"}}}},
       shipping:{$sum:"$allocated.shipping"},
       refunded:paidSum("$refunded"),restored:paidSum("$restored")
     }},
+    {$project:{_id:1,reserved:1,released:1,paid:1,payable:1,cost:1,refunded:1,restored:1,allocated:1,shipping:1,customers:{$size:{$setDifference:["$accounts",[null]]}}}},
     {$sort:{_id:-1}}
   ],{maxTimeMS:4000}).toArray();
   return days.map(({allocated,shipping,...day})=>({...day,...refundBreakdown(day.refunded,allocated,shipping)}));
@@ -64,7 +66,7 @@ export function fillReportDays(start:string,end:string,rows:DayReport[]) {
   for(let day=first;day<=last;day=day.plus({days:1})){
     const key=day.toISODate()!;
     result.push(byDate.get(key)??{
-      _id:key,reserved:0,released:0,paid:0,payable:0,refunded:0,cost:0,restored:0,
+      _id:key,reserved:0,released:0,paid:0,customers:0,payable:0,refunded:0,cost:0,restored:0,
       productRefund:0,shippingRefund:0,unallocatedRefund:0
     });
   }
