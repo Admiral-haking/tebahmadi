@@ -228,7 +228,17 @@ function buildComputeStages(prices:Map<string,number>,discountOnly=false,now=new
     },
     ...(discountOnly?[{$addFields:{activeVariants:{$map:{
       input:"$activeVariants",as:"variant",in:{$mergeObjects:["$$variant",{
-        campaignDiscounted:{$lt:["$$variant.campaignEffectivePrice",{$cond:[{$and:[{$gt:["$$variant.offer.amount",0]},{$lte:[{$ifNull:["$$variant.offer.startsAt",now]},now]},{$gt:[{$ifNull:["$$variant.offer.endsAt",now]},now]}]},{$max:[0,{$subtract:["$$variant.price.amount","$$variant.offer.amount"]}]},"$$variant.price.amount"]}]}
+        campaignDiscounted:{$and:[
+          {$gt:[{$ifNull:["$$variant.inventory.quantity",0]},0]},
+          {$or:[
+            {$lt:["$$variant.campaignEffectivePrice","$$variant.price.amount"]},
+            {$and:[
+              {$gt:["$$variant.offer.amount",0]},
+              {$lte:[{$ifNull:["$$variant.offer.startsAt",now]},now]},
+              {$gt:[{$ifNull:["$$variant.offer.endsAt",now]},now]}
+            ]}
+          ]}
+        ]}
       }]}
     }}}}]:[]),
     {
