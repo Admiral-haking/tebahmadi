@@ -449,6 +449,18 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       expect(await weightStock()).toBe(1625);
       await expect(receiveWeight(0.51)).rejects.toThrow("INVALID_RETURN");
       const receipt = randomUUID();
+      await expect(recordRefund(
+        client,giftPool._id,returned,receipt,1100,"admin",true,
+      )).rejects.toThrow("REVIEW");
+      for (let index=0;index<purchased.lines.length;index++) {
+        const line=purchased.lines[index];
+        await receiveLine(client,giftPool._id,returned,index,
+          line.priceModel==="fixed"?line.qty??0:line.requestedQty??0,"admin");
+      }
+      await expect(recordRefund(
+        client,giftPool._id,returned,receipt,1100,"admin",true,
+      )).rejects.toThrow("REVIEW");
+      await receiveWeight(0.5);
       for (let i = 0; i < 2; i++)
         await recordRefund(
           client,

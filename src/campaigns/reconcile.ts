@@ -196,7 +196,13 @@ export async function recordRefund(
         if (refunded > paid || !Number.isSafeInteger(refunded))
           throw Error("OVER_REFUND");
         if (returnAll) {
-          if (refunded !== paid || invoice.status !== "paid")
+          if (
+            refunded !== paid ||
+            invoice.status !== "paid" ||
+            !hasCompleteWarehouseReceipt(
+              invoice as { lines?: Parameters<typeof hasCompleteWarehouseReceipt>[0]["lines"] },
+            )
+          )
             throw Error("REVIEW");
           const { updateInvoiceStatus } =
             await import("@/orders/services/invoiceService");
@@ -248,6 +254,30 @@ export async function recordRefund(
       },
       { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } },
     ),
+  );
+}
+
+function hasCompleteWarehouseReceipt(invoice: {
+  lines?: Array<{
+    priceModel?: string;
+    qty?: number;
+    requestedQty?: number;
+    receivedQty?: number;
+  }>;
+}) {
+  return (
+    Array.isArray(invoice.lines) &&
+    invoice.lines.length > 0 &&
+    invoice.lines.every((line) => {
+      const ordered =
+        line.priceModel === "fixed" ? line.qty : line.requestedQty;
+      return (
+        typeof ordered === "number" &&
+        Number.isFinite(ordered) &&
+        ordered >= 0 &&
+        (line.receivedQty ?? 0) === ordered
+      );
+    })
   );
 }
 
