@@ -181,6 +181,7 @@ export const definition = z
     title,
     headline: title,
     appearance: appearanceSchema.optional(),
+    featuredSkus: z.array(z.string().trim().min(1).max(100)).max(12).optional(),
     homeBanner: z.boolean().optional(),
     bannerLabel: title.optional(),
     floatingButton: z.boolean().optional(),
@@ -224,6 +225,8 @@ export const definition = z
       fail("پایان باید پس از شروع باشد");
     if (d.homeBanner && !d.bannerLabel)
       fail("عنوان پیوند بنر را وارد کنید");
+    if (d.featuredSkus && new Set(d.featuredSkus).size !== d.featuredSkus.length)
+      fail("تنوع تکراری در مجموعه محصولات");
     if (
       new Set(d.prices.map((p) => p.sku)).size !== d.prices.length ||
       new Set(d.prices.map((p) => p.id)).size !== d.prices.length

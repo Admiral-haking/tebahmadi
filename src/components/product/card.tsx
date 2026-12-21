@@ -12,6 +12,7 @@ import { calculateDiscountPercent, formatFaNumber } from "@/lib/format";
 export type ProductCardProps = {
     id: string;
     slug: string;
+    href?: string;
     title: string;
     variantSubtitle?: string;
     finalPrice: number;
@@ -47,7 +48,7 @@ function ProductArtworkPlaceholder() {
 }
 
 export function ProductCard({
-    slug, title, variantSubtitle, campaignPrice, finalPrice, originalPrice, discountPercent,
+    slug, href: customHref, title, variantSubtitle, campaignPrice, finalPrice, originalPrice, discountPercent,
     inStock, stockCount, imageUrl, sizes = [], imageSizes, priorityImage = false,
 }: ProductCardProps) {
     const [failedImage, setFailedImage] = useState<string | undefined>();
@@ -58,7 +59,7 @@ export function ProductCard({
         ? `${formatFaNumber(sizes.length)} بسته‌بندی`
         : sizes[0]?.trim());
     const hasImage = Boolean(imageUrl?.trim() && imageUrl !== "/product-placeholder.svg" && failedImage !== imageUrl);
-    const href = `/product/${slug}`;
+    const href = customHref ?? `/product/${slug}`;
 
     return (
         <Card

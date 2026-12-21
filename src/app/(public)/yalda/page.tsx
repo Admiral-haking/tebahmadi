@@ -6,6 +6,7 @@ import { requirePermission, HttpError } from "@/lib/auth";
 import { readVersion } from "@/campaigns/store";
 import Divan from "./Divan";
 import { publicYaldaLanding } from "@/campaigns/yalda-publication";
+import FeaturedProducts from "./FeaturedProducts";
 export async function generateMetadata({ searchParams }: {
   searchParams: Promise<{ campaign?: string; version?: string }>;
 }) {
@@ -26,7 +27,7 @@ export default async function Yalda({
 }) {
   const { campaign, version } = await searchParams;
   const live = await publicYaldaLanding();
-  let data: Pick<typeof yalda, "slug" | "title" | "headline" | "copy" | "appearance"> = live ?? yalda;
+  let data: Pick<typeof yalda, "slug" | "title" | "headline" | "copy" | "appearance" | "featuredSkus"> = live ?? yalda;
   let preview = !live;
   if (campaign || version) {
     if (process.env.YALDA_PREVIEW !== "1") notFound();
@@ -63,5 +64,7 @@ export default async function Yalda({
     }
   }
   if (!data.copy) notFound();
-  return <Divan slug={data.slug} title={data.title} headline={data.headline} copy={data.copy} appearance={data.appearance} preview={preview} />;
+  return <Divan slug={data.slug} title={data.title} headline={data.headline} copy={data.copy} appearance={data.appearance} preview={preview}>
+    {data.featuredSkus?.length ? <FeaturedProducts skus={data.featuredSkus} /> : null}
+  </Divan>;
 }

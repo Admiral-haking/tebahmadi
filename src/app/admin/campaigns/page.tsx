@@ -357,6 +357,26 @@ export default function Studio() {
           </div>
           <AppearanceEditor value={d.appearance} onChange={value => update(c => { c.appearance = value; })} />
           <details>
+            <summary>محصولات برگزیده یلدا · {d.featuredSkus?.length ?? 0}</summary>
+            <p>تا ۱۲ تنوع را به ترتیب نمایش انتخاب کنید. کالاهای ناموجود نمایش داده نمی‌شوند.</p>
+            <VariantPicker add={(name, sku) => {
+              if (d.featuredSkus?.includes(sku) || (d.featuredSkus?.length ?? 0) >= 12) {
+                say("تنوع تکراری است یا سقف ۱۲ مورد پر شده است.");
+                return;
+              }
+              update(c => { c.featuredSkus = [...(c.featuredSkus ?? []), sku]; });
+              say(name + " به مجموعه اضافه شد.");
+            }} />
+            {(d.featuredSkus ?? []).map((sku, index) => <div key={sku}>
+              <span>{sku}</span>{" "}
+              <button disabled={index === 0} onClick={() => update(c => {
+                const list = c.featuredSkus!;
+                [list[index - 1], list[index]] = [list[index], list[index - 1]];
+              })}>جابه‌جایی به بالا</button>{" "}
+              <button onClick={() => update(c => { c.featuredSkus = c.featuredSkus?.filter(item => item !== sku); })}>حذف</button>
+            </div>)}
+          </details>
+          <details>
             <summary>متن‌های فال حافظ</summary>
             {d.copy ? (
               <>

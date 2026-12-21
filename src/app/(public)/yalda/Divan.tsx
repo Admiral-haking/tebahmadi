@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { useAuth } from "@/auth/auth-context";
 import { useLoginDialog } from "@/auth/login-dialog";
@@ -15,6 +15,7 @@ export default function Divan({
   copy,
   appearance = defaultAppearance,
   preview,
+  children,
 }: {
   slug: string;
   title: string;
@@ -22,6 +23,7 @@ export default function Divan({
   copy: NonNullable<import("@/campaigns/definition").Definition["copy"]>;
   appearance?: Appearance;
   preview: boolean;
+  children?: ReactNode;
 }) {
   const [poem, setPoem] = useState<ReturnType<typeof readFortune>>();
   const [busy, setBusy] = useState(false);
@@ -185,6 +187,7 @@ export default function Divan({
         </div>
       </section>}
       <div role="status">{message}</div>
+      {children}
     </section>
   );
 }
