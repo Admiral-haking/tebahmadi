@@ -15,18 +15,28 @@ export default function Divan({
   const [poem, setPoem] = useState<ReturnType<typeof readFortune>>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const skip=useRef<(()=>void)|null>(null);
   const result = useRef<HTMLHeadingElement>(null);
   async function read() {
+    const turning=poem || window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? Promise.resolve()
+      : new Promise<void>(resolve=>{
+          const timer=setTimeout(resolve,800);
+          skip.current=()=>{clearTimeout(timer);resolve()};
+        });
     setBusy(true);
     setMessage("");
     try {
       const r = await fetch("/api/campaigns/yalda/fortune", { method: "POST" });
       if (!r.ok) throw Error();
-      setPoem(await r.json());
+      const next=await r.json();
+      await turning;
+      setPoem(next);
       requestAnimationFrame(() => result.current?.focus());
     } catch {
       setMessage("دریافت فال ممکن نشد. دوباره تلاش کن.");
     } finally {
+      skip.current=null;
       setBusy(false);
     }
   }
@@ -75,7 +85,8 @@ export default function Divan({
       {!poem ? (
         <>
           <div className={s.table} aria-hidden="true">
-            <div className={s.book}>
+            <div className={s.book} data-opening={busy}>
+              {busy && [0,1,2].map(n=><i key={n} style={{animationDelay:n*130+"ms"}}/>)}
               <span>
                 ❧<br />
                 دیوان
@@ -85,6 +96,7 @@ export default function Divan({
               </span>
             </div>
           </div>
+          {busy && <button onClick={()=>skip.current?.()}>رد کردن پویانمایی</button>}
           <p>
             {copy.intro}
             <br />

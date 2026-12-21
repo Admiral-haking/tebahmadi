@@ -155,3 +155,18 @@
     }
   }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .book[data-opening="true"] { position:relative; transform-style:preserve-3d; }
+  .book i {
+    position:absolute;
+    inset:2% 2% 2% 7%;
+    background:linear-gradient(90deg,#bd985c,#fff4dd 10%,#fffcf5 75%,#e6be73);
+    box-shadow:0 6px 12px #100a0866;
+    transform-origin:left;
+    animation:turn 540ms ease-in-out both;
+  }
+  @keyframes turn {
+    from { transform:rotateY(0); }
+    to { transform:rotateY(-168deg); }
+  }
+}
