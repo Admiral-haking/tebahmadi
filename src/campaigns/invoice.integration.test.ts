@@ -492,6 +492,12 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       const giftLines=(invoiceSnapshot!.lines as Array<{giftRule?:string;unitCostSnapshot?:number;costSnapshotEstimated?:boolean;qty?:number}>).filter(line=>line.giftRule);
       const giftCostKnown=giftLines.every(line=>typeof line.unitCostSnapshot==="number"&&!line.costSnapshotEstimated);
       expect(financialDay.giftCost).toBe(giftCostKnown?giftLines.reduce((sum,line)=>sum+(line.unitCostSnapshot??0)*(line.qty??1),0):null);
+      const {productReport}=await import("./report");
+      const productRows=await productReport(db,[giftPool._id],period);
+      expect(productRows).toEqual(expect.arrayContaining([
+        expect.objectContaining({sku:"TEST",title:"آزمون",gift:false,units:1,lineAmount:1000}),
+        expect.objectContaining({sku:"TEST",title:"هدیه · آزمون",gift:true,units:1,lineAmount:0}),
+      ]));
       const {persistCampaignEvents}=await import("./events");
       await persistCampaignEvents(db,{slug:giftPool.data.slug,visitor:"visitor-token-a",events:[
         {event:"landing_view"},{event:"fortune_read"},{event:"campaign_view"},

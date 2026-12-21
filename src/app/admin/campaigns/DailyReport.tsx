@@ -2,12 +2,12 @@ import {useState} from "react";
 import {DateTime} from "luxon";
 import JalaliDateField from "@/components/jalali-date-field";
 import {csvRows} from "@/campaigns/csv";
-import {fillReportDays,type DayReport,type RewardReport} from "@/campaigns/report";
+import {fillReportDays,type DayReport,type ProductReport,type RewardReport} from "@/campaigns/report";
 
 export default function DailyReport({slug}:{slug:string}){
  const today=DateTime.now().setZone("Asia/Tehran");
  const [start,setStart]=useState(today.minus({days:29}).toISODate()!),[end,setEnd]=useState(today.toISODate()!);
- const [data,set]=useState<DayReport[]>(),[rewards,setRewards]=useState<RewardReport[]>([]),[message,say]=useState(""),[busy,wait]=useState(false);
+ const [data,set]=useState<DayReport[]>(),[rewards,setRewards]=useState<RewardReport[]>([]),[products,setProducts]=useState<ProductReport[]>([]),[message,say]=useState(""),[busy,wait]=useState(false);
  const labels=["روز ثبت","بازدیدکننده یکتا","بازدید صفحه","خواندن فال","نمایش کمپین","نمایش هدیه","انتخاب هدیه","حذف انتخاب","شروع پرداخت","رزرو","آزاد","تسویه","مشتری تسویه‌شده","پرداختی","فروش ناخالص کالا","فروش خالص کالا","تخفیف کمپین","یارانه ارسال","ارزش خرده‌فروشی هدیه","بهای واقعی هدیه","کل برگشتی","برگشتی کالا","برگشتی ارسال","برگشتی بدون تفکیک","خالص دریافتی","مصرف خالص بودجه","میانگین پرداختی"];
  const rows=data?.map(d=>[DateTime.fromISO(d._id).reconfigure({outputCalendar:"persian",locale:"fa-IR"}).toFormat("yyyy/MM/dd"),d.uniqueVisitors,d.landingViews,d.fortuneReadings,d.campaignViews,d.rewardImpressions,d.rewardSelections,d.rewardRemovals,d.checkoutStarts,d.reserved,d.released,d.paid,d.customers,d.payable,d.grossMerchandise,d.netMerchandise,d.campaignDiscount,d.shippingSubsidy,d.giftRetail,d.giftCost===null?"نامشخص":d.giftCost,d.refunded,d.productRefund,d.shippingRefund,d.unallocatedRefund,d.payable-d.refunded,d.cost-d.restored,d.paid?Math.round(d.averageOrderValue):"—"]);
  return <section dir="rtl">
@@ -17,13 +17,13 @@ export default function DailyReport({slug}:{slug:string}){
  e.preventDefault();
  const q=new URLSearchParams({slug});
  new FormData(e.currentTarget).forEach((value,k)=>q.set(k,String(value)));
- wait(true);say("");set(undefined);
+ wait(true);say("");set(undefined);setProducts([]);
  try{
  const res=await fetch("/api/admin/campaigns/checkout?"+q,{cache:"no-store"});
  if(!res.ok)throw Error();
  const result=await res.json();
  const days=fillReportDays(String(q.get("start")),String(q.get("end")),result.days);
- set(days);setRewards(result.rewards??[]);if(!result.days.length)say("در این بازه سفارشی ثبت نشده است.");
+ set(days);setRewards(result.rewards??[]);setProducts(result.products??[]);if(!result.days.length)say("در این بازه سفارشی ثبت نشده است.");
  }catch{say("گزارش دریافت نشد. بازهٔ یک تا ۹۳ روزه را بررسی کنید.")}finally{wait(false)}
  }}>
  <label>از تاریخ شمسی<JalaliDateField value={start} onChange={setStart} required/></label>
@@ -45,6 +45,15 @@ export default function DailyReport({slug}:{slug:string}){
    </div>
  })}
  </figure>
+ <h4>عملکرد کالا و هدیه</h4>
+ <p>مبنای گزارش، خطوط snapshot فاکتورهای تسویه‌شده است؛ فاکتورهای بازپرداخت‌شده نیز در ترکیب فروش ثبت‌شده باقی می‌مانند و مبلغ برگشت در جدول روزانه می‌آید. مبلغ خطوط، مبلغ ذخیره‌شده در فاکتور است و سود یا فروش افزایشی را نشان نمی‌دهد.</p>
+ <div style={{overflowX:"auto"}}><table><thead><tr>{["شناسه کالا","عنوان","نوع","تعداد/مقدار ثبت‌شده","مبلغ خطوط فاکتور (تومان)"].map(t=><th key={t}>{t}</th>)}</tr></thead>
+ <tbody>{products.map(row=><tr key={row._id}><td>{row.sku}</td><td>{row.title}</td><td>{row.gift?`هدیه · ${row.giftRule??""}`:"کالای فروشی"}</td><td>{row.units.toLocaleString("fa-IR")}</td><td>{row.lineAmount.toLocaleString("fa-IR")}</td></tr>)}</tbody></table></div>
+ <button onClick={()=>{
+ const values=[ ["شناسه کالا","عنوان","نوع","تعداد/مقدار ثبت‌شده","مبلغ خطوط فاکتور (تومان)"],...products.map(p=>[p.sku,p.title,p.gift?`هدیه ${p.giftRule??""}`:"کالای فروشی",p.units,p.lineAmount]) ];
+ const url=URL.createObjectURL(new Blob(["\uFEFF"+csvRows(values)],{type:"text/csv;charset=utf-8"}));
+ const a=document.createElement("a");a.href=url;a.download=slug+"-products.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }}>خروجی CSV کالا و هدیه</button>
  <div style={{overflowX:"auto"}}><table><thead><tr>{labels.map(t=><th key={t}>{t}</th>)}</tr></thead>
  <tbody>{rows.map(row=><tr key={row[0]}>{row.map((v,i)=><td key={i}>{v.toLocaleString("fa-IR")}</td>)}</tr>)}</tbody></table></div>
  <button onClick={()=>{

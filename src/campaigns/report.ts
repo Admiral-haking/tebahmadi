@@ -110,6 +110,31 @@ export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof rep
 }
 
 export type RewardReport={_id:string;title:string;action:string;assigned:number;redeemed:number;released:number;value:number};
+export type ProductReport={_id:string;productSlug:string;sku:string;title:string;giftRule:string|null;gift:boolean;units:number;lineAmount:number;lineCount:number};
+export async function productReport(db:Db,pools:string[],period:z.infer<typeof reportPeriod>) {
+  if(!pools.length)return [] as ProductReport[];
+  return db.collection("campaign_ledger").aggregate<ProductReport>([
+    {$match:{pool:{$in:pools},status:"redeemed",created:{$gte:period.from,$lt:period.until}}},
+    {$set:{invoiceId:{$convert:{input:"$order",to:"objectId",onError:null,onNull:null}}}},
+    {$lookup:{from:"invoices",localField:"invoiceId",foreignField:"_id",pipeline:[{$project:{status:1,lines:1}}],as:"invoice"}},
+    {$unwind:"$invoice"},
+    {$match:{"invoice.status":{$in:["paid","refunded"]}}},
+    {$unwind:"$invoice.lines"},
+    {$group:{
+      _id:{$concat:[{$ifNull:["$invoice.lines.productSlug","unknown"]},"|",{$ifNull:["$invoice.lines.sku","unknown"]},"|",{$ifNull:["$invoice.lines.giftRule",""]}]},
+      productSlug:{$first:{$ifNull:["$invoice.lines.productSlug","unknown"]}},
+      sku:{$first:{$ifNull:["$invoice.lines.sku","unknown"]}},
+      title:{$first:"$invoice.lines.title"},
+      giftRule:{$first:{$ifNull:["$invoice.lines.giftRule",null]}},
+      gift:{$first:{$ne:[{$ifNull:["$invoice.lines.giftRule",null]},null]}},
+      units:{$sum:{$ifNull:["$invoice.lines.requestedQty",{$ifNull:["$invoice.lines.qty",1]}]}},
+      lineAmount:{$sum:{$ifNull:["$invoice.lines.lineTotal",0]}},
+      lineCount:{$sum:1},
+    }},
+    {$sort:{gift:1,lineAmount:-1,title:1}},
+    {$limit:200},
+  ],{maxTimeMS:4000,allowDiskUse:true}).toArray();
+}
 export async function rewardReport(db:Db,pools:string[],period:z.infer<typeof reportPeriod>) {
   return db.collection("campaign_ledger").aggregate<RewardReport>([
     {$match:{pool:{$in:pools},created:{$gte:period.from,$lt:period.until}}},
