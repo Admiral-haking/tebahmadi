@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import type { readFortune } from "@/campaigns/fortune";
 import s from "./night.module.css";
 
@@ -8,20 +9,28 @@ export default function Divan({
   title,
   headline,
   copy,
+  preview,
 }: {
   slug: string;
   title: string;
   headline: string;
   copy: NonNullable<import("@/campaigns/definition").Definition["copy"]>;
+  preview: boolean;
 }) {
   const [poem, setPoem] = useState<ReturnType<typeof readFortune>>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [giftOpen, setGiftOpen] = useState(false);
   const skip=useRef<(()=>void)|null>(null);
   const result = useRef<HTMLHeadingElement>(null);
+  const giftHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (giftOpen) giftHeading.current?.focus();
+  }, [giftOpen]);
   useEffect(()=>{
+    if (preview) return;
     void fetch(`/api/campaigns/${slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:"landing_view"})}).catch(()=>{});
-  },[slug]);
+  },[slug, preview]);
   async function read() {
     const turning=poem || window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? Promise.resolve()
@@ -32,12 +41,17 @@ export default function Divan({
     setBusy(true);
     setMessage("");
     try {
-      const r = await fetch("/api/campaigns/yalda/fortune", { method: "POST" });
+      const r = await fetch("/api/campaigns/yalda/fortune" + (preview ? "?preview=1" : ""), { method: "POST" });
+      if (r.status === 429) {
+        setMessage("تعداد درخواست‌های فال به سقف مجاز رسیده است.");
+        return;
+      }
       if (!r.ok) throw Error();
       const next=await r.json();
       await turning;
       setPoem(next);
-      void fetch(`/api/campaigns/${slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:"fortune_read"})}).catch(()=>{});
+      setGiftOpen(false);
+      if (!preview) void fetch(`/api/campaigns/${slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:"fortune_read"})}).catch(()=>{});
       requestAnimationFrame(() => result.current?.focus());
     } catch {
       setMessage("دریافت فال ممکن نشد. دوباره تلاش کن.");
@@ -85,7 +99,7 @@ export default function Divan({
   }
   return (
     <section className={s.night} dir="rtl">
-      <small>پیش‌نمایش • بدون هدیهٔ خرید</small>
+      {preview && <small>پیش‌نمایش مدیریت</small>}
       <h1>{title}</h1>
       <p>{headline}</p>
       {!poem ? (
@@ -132,6 +146,19 @@ export default function Divan({
       <button disabled={busy} onClick={read}>
         {busy ? "در حال گشودن دیوان…" : poem ? copy.again : copy.read}
       </button>
+      {poem && copy.gift && <section className={s.giftSection}>
+        <p>{copy.gift.intro}</p>
+        <div className={s.giftBox} data-open={giftOpen} aria-hidden="true">
+          <span className={s.giftBody} /><span className={s.giftLid} />
+        </div>
+        {!giftOpen && <button aria-expanded={false} aria-controls="yalda-gift-result"
+          onClick={() => setGiftOpen(true)}>{copy.gift.open}</button>}
+        <div id="yalda-gift-result" hidden={!giftOpen} className={s.giftResult}>
+          <h2 tabIndex={-1} ref={giftHeading}>{copy.gift.title}</h2>
+          <p>{preview ? "در پیش‌نمایش هدیه واقعی صادر نمی‌شود." : "هدایای قابل استفاده و شرایط آن‌ها پس از بررسی سبد مشخص می‌شوند."}</p>
+          {!preview && <Link className={s.giftLink} href="/cart">{copy.gift.continue}</Link>}
+        </div>
+      </section>}
       <div role="status">{message}</div>
     </section>
   );

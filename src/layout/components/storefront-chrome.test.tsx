@@ -24,6 +24,11 @@ describe("storefront chrome", () => {
     expect(criticalLayoutCss).toContain(".teb-announcement__close");
   });
 
+  it("does not advertise a seasonal campaign by default", () => {
+    const markup = renderToStaticMarkup(<LiveAnnouncementBar />);
+    expect(markup).not.toContain("یلدا");
+  });
+
   it("provides the four primary mobile destinations", () => {
     const markup = renderToStaticMarkup(<MobileBottomNav />);
 

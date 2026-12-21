@@ -12,6 +12,7 @@ import ConfigurableBanner from "./components/configurable-banner";
 import TrustBar from "./components/trust-bar";
 import SocialFollowBanner from "./components/social-follow-banner";
 import HomeBlogSection from "./components/blog";
+import { YaldaHomeBanner } from "@/components/yalda/YaldaEntries";
 
 function HeroBannerFallback() {
   return (
@@ -129,6 +130,7 @@ export default async function HomeView() {
 
   return (
     <>
+      <Suspense fallback={null}><YaldaHomeBanner /></Suspense>
       <Suspense fallback={<HeroBannerFallback />}>
         <InstagramBanner />
       </Suspense>

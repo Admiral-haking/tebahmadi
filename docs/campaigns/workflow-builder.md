@@ -1,4 +1,16 @@
-# Ordered workflow editor
-The studio renders linked group summaries and structured controls over one definition. Move a group or rule upward to change order. Duplicate a rule to assign a fresh identifier. References remain explicit. Remove or repair invalid relationships before saving. Undo and redo retain up to 30 local edits. Loading a saved revision replaces the editor state, so save changes before switching.
+# Campaign workflow editor
 
-The lazy graphical view supports zoom, ordered group drag and drop and rule relationships using the same form state. It has no arbitrary graph execution, delay jobs, external notifications or approval nodes.
+The form and the lazy-loaded map edit the same definition. The map supports
+group and rule reordering, relationship editing, zoom, mouse panning, and
+copying a rule into a group without its old relationships. Dependencies and
+replacements must point to an earlier group. The form provides keyboard
+controls for ordering and editing. Undo and redo retain 30 local changes.
+Simulation uses the same validated evaluator as checkout.
+
+Administrators also get a debounced server-side editor draft. These drafts
+are private to the administrator, expire after 30 days, and never publish a
+campaign or change a budget. Open the recovery section to restore or delete a
+draft. Concurrent updates use a revision check. If another tab changes the
+same draft, refresh before continuing. Saving a normal revision removes the
+current autosave. Incomplete drafts can be recovered, while normal saving and
+publication still require the full definition to validate.

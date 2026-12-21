@@ -1,0 +1,20 @@
+import Link from 'next/link';
+import { publicYaldaLanding } from '@/campaigns/yalda-publication';
+import FloatingYalda from './FloatingYalda';
+import styles from './yalda-entry.module.css';
+
+export async function YaldaHomeBanner() {
+  const data = await publicYaldaLanding();
+  if (!data?.homeBanner || !data.bannerLabel) return null;
+  return <section className={styles.banner} dir="rtl" aria-label={data.title}>
+    <div className={styles.bannerText}>
+      <h2>{data.title}</h2><p>{data.headline}</p>
+      <Link href="/yalda">{data.bannerLabel}</Link>
+    </div>
+    <div className={styles.art} aria-hidden="true" />
+  </section>;
+}
+export async function YaldaFloatingEntry() {
+  const data = await publicYaldaLanding();
+  return data?.floatingButton ? <FloatingYalda title={data.title} /> : null;
+}

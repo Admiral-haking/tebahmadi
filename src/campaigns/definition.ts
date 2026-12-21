@@ -179,6 +179,10 @@ export const definition = z
     slug: id,
     title,
     headline: title,
+    homeBanner: z.boolean().optional(),
+    bannerLabel: title.optional(),
+    floatingButton: z.boolean().optional(),
+    maxReadings: z.int().min(1).max(1000).optional(),
     copy: z
       .strictObject({
         intro: title,
@@ -187,6 +191,12 @@ export const definition = z
         again: title,
         reflection: title,
         closing: title,
+        gift: z.strictObject({
+          intro: title,
+          open: title,
+          title: title,
+          continue: title,
+        }).optional(),
       })
       .optional(),
     freight: money.nullable().default(null),
@@ -210,6 +220,8 @@ export const definition = z
     const fail = (message: string) => ctx.addIssue({ code: "custom", message });
     if (d.start && d.end && Date.parse(d.end) <= Date.parse(d.start))
       fail("پایان باید پس از شروع باشد");
+    if (d.homeBanner && !d.bannerLabel)
+      fail("عنوان پیوند بنر را وارد کنید");
     if (
       new Set(d.prices.map((p) => p.sku)).size !== d.prices.length ||
       new Set(d.prices.map((p) => p.id)).size !== d.prices.length
@@ -251,3 +263,30 @@ export type Definition = z.infer<typeof definition>;
 export type Rule = z.infer<typeof rule>;
 export type Group = z.infer<typeof group>;
 export type Scenario = z.infer<typeof scenario>;
+
+// Editor drafts may be incomplete. Publishing and checkout still use definition.
+const draftText = z.string().max(180);
+const draftRule = z.strictObject({
+  ...rule.shape,
+  title: draftText,
+  branches: z.array(z.strictObject({ ...branch.shape, title: draftText })).max(8),
+  conditions: z.array(z.strictObject(condition.shape)).max(16),
+});
+export const editorDefinition = z.strictObject({
+  ...definition.shape,
+  slug: z.string().max(48),
+  title: draftText,
+  headline: draftText,
+  bannerLabel: draftText.optional(),
+  copy: z.strictObject({
+    intro: draftText, wish: draftText, read: draftText, again: draftText,
+    reflection: draftText, closing: draftText,
+    gift: z.strictObject({ intro: draftText, open: draftText, title: draftText, continue: draftText }).optional(),
+  }).optional(),
+  prices: z.array(z.strictObject({
+    id, sku: z.string().max(100), name: draftText, price: money.nullable(),
+  })).max(500),
+  groups: z.array(z.strictObject({
+    ...group.shape, title: draftText, rules: z.array(draftRule).max(64),
+  })).max(24),
+});

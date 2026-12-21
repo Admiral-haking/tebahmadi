@@ -1,8 +1,10 @@
 "use client";
 import Poems from "./Poems";
+import PoetryClearance from "./PoetryClearance";
 import dynamic from "next/dynamic";
 import VariantPicker from "./VariantPicker";
 import Operations from "./Operations";
+import { useEditorDrafts, type Draft } from "./useEditorDrafts";
 import { useEffect, useState } from "react";
 import { DateTime } from "luxon";
 import {
@@ -43,6 +45,7 @@ const copyLabels = {
   reflection: "عنوان تعبیر",
   closing: "پیام پایانی",
 };
+const giftLabels = { intro: "پیام پیش از بازکردن هدیه", open: "دکمه بازکردن", title: "عنوان هدیه", continue: "دکمه بررسی سبد" };
 function optionalAmount(
   label: string,
   value: number | null,
@@ -167,6 +170,7 @@ export default function Studio() {
     [page, paginate] = useState(0);
   const [past, undo] = useState<Definition[]>([]),
     [future, redo] = useState<Definition[]>([]);
+  const drafts = useEditorDrafts(admin, dirty, d, version);
   async function run(fn: () => Promise<void>) {
     wait(true);
     say("");
@@ -197,7 +201,9 @@ export default function Studio() {
     set(copy);
     result([]);
   }
-  function reset(data: Definition, v = 0) {
+  function reset(data: Definition, v = 0, restoring = false) {
+    if (!restoring && dirty && !confirm("تغییرات ذخیره‌نشده کنار گذاشته شود؟")) return false;
+    if (!restoring) void drafts.clear();
     mark(false);
     set(data);
     rev(v);
@@ -207,13 +213,19 @@ export default function Studio() {
     scenario(emptyScenario());
     log([]);
     say("");
+    return true;
   }
   async function open(slug: string, v: number, head = v) {
     const item = await request<Revision>("?slug=" + slug + "&version=" + v);
     if (!item.result) throw Error("نسخه پیدا نشد");
     const rows = await request<Revision[]>("?slug=" + slug);
-    reset(item.result.data, head);
-    log(rows.result);
+    if (reset(item.result.data, head)) log(rows.result);
+  }
+  async function restoreDraft(draft: Draft) {
+    if (dirty && !confirm("تغییرات فعلی با پیش‌نویس بازیابی‌شده جایگزین شود؟")) return;
+    await drafts.restore(draft);
+    reset(draft.data, draft.base, true);
+    mark(true);
   }
   async function write(operation: "save" | "publish" | "pause") {
     if (
@@ -231,6 +243,7 @@ export default function Studio() {
       expected: version,
     });
     mark(false);
+    await drafts.clear();
     rev(r.version);
     set(r.data);
     await refresh(0);
@@ -247,11 +260,25 @@ export default function Studio() {
     <main className={css.studio} dir="rtl">
       <h1>مرکز مدیریت جشنواره‌ها</h1>
       <Poems />
+      <PoetryClearance />
       <p>
         مبلغ‌ها به تومان و زمان‌ها به وقت تهران هستند. فعال‌سازی مالی مستقل از
         ذخیره و انتشار اطلاعیه است.
       </p>
       <div role="status">{message}</div>
+      {admin && <section>
+        <p role="status">{drafts.status}</p>
+        {drafts.available.length > 0 && <details>
+          <summary>پیش‌نویس‌های خودکار قابل بازیابی</summary>
+          {drafts.available.map(draft => <div key={draft.id}>
+            <span>{draft.data.title || "بدون نام"} · {new Date(draft.updated).toLocaleString("fa-IR", { timeZone: zone })}</span>
+            <button onClick={() => run(() => restoreDraft(draft))}>بازیابی</button>
+            <button onClick={() => run(async () => {
+              if (confirm("این پیش‌نویس خودکار حذف شود؟")) await drafts.remove(draft);
+            })}>حذف</button>
+          </div>)}
+        </details>}
+      </section>}
       <fieldset disabled={busy}>
         <nav>
           <button onClick={() => reset(blank)}>جشنواره جدید</button>
@@ -300,6 +327,31 @@ export default function Studio() {
             </label>
             {date("آغاز", d.start, (v) => update((c) => (c.start = v)))}
             {date("پایان", d.end, (v) => update((c) => (c.end = v)))}
+            <label>
+              <input type="checkbox" checked={d.homeBanner === true}
+                onChange={event => update(c => {
+                  c.homeBanner = event.target.checked;
+                  if (c.homeBanner && !c.bannerLabel) c.bannerLabel = yalda.bannerLabel;
+                })} />
+              نمایش بنر یلدا در صفحه اصلی
+            </label>
+            {d.homeBanner && <label>عنوان پیوند بنر
+              <input value={d.bannerLabel ?? ""} onChange={event =>
+                update(c => { c.bannerLabel = event.target.value; })} />
+            </label>}
+            <label>
+              <input type="checkbox" checked={d.floatingButton === true}
+                onChange={event => update(c => { c.floatingButton = event.target.checked; })} />
+              نمایش دکمه شناور یلدا
+            </label>
+            <label>
+              سقف فال برای هر بازدیدکننده
+              <input type="number" min={1} max={1000} step={1} value={d.maxReadings ?? ''}
+                placeholder="بدون محدودیت" onChange={event => update(c => {
+                  if (event.target.value === '') delete c.maxReadings;
+                  else c.maxReadings = Number(event.target.value);
+                })} />
+            </label>
           </div>
           <details>
             <summary>متن‌های فال حافظ</summary>
@@ -320,6 +372,20 @@ export default function Studio() {
                     ),
                   )}
                 </div>
+                <label>
+                  <input type="checkbox" checked={Boolean(d.copy.gift)}
+                    onChange={event => update(c => {
+                      if (event.target.checked) c.copy!.gift = structuredClone(yalda.copy!.gift!);
+                      else delete c.copy!.gift;
+                    })} />
+                  نمایش گردش بازکردن هدیه
+                </label>
+                {d.copy.gift && (Object.keys(giftLabels) as (keyof typeof giftLabels)[]).map(key => (
+                  <label key={key}>{giftLabels[key]}
+                    <input value={d.copy!.gift![key]} onChange={event =>
+                      update(c => { c.copy!.gift![key] = event.target.value; })} />
+                  </label>
+                ))}
                 <button onClick={() => update((c) => delete c.copy)}>
                   حذف متن‌های فال
                 </button>

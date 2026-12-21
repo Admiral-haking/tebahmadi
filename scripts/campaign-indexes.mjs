@@ -14,6 +14,10 @@ try {
   await events.createIndex({pool:1,created:1},{name:"campaign_event_period"});
   await events.createIndex({expiresAt:1},{expireAfterSeconds:0,name:"campaign_event_expiry"});
   await client.db().collection("campaign_draws").createIndex({expires:1},{expireAfterSeconds:0});
+  await client.db().collection("hafez_read_counts").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+  const drafts = client.db().collection("campaign_editor_drafts");
+  await drafts.createIndex({ owner: 1, updated: -1 }, { name: "campaign_editor_draft_owner" });
+  await drafts.createIndex({ expires: 1 }, { expireAfterSeconds: 0, name: "campaign_editor_draft_expiry" });
   await client.db().collection("refunds").createIndex(
     { gateway: 1, status: 1, "meta.zibal.checkLeaseUntil": 1, requestedAt: 1 },
     { name: "zibal_refund_sweep" },

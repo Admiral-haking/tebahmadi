@@ -58,3 +58,24 @@ Verified means observed locally under the conditions in [testing](testing.md). N
 New storefront payments use Zibal exclusively. Other providers and a wallet are outside the current scope. Historical modules remain in the repository. The public refund contract was inspected, but no merchant sandbox or live refund was verified. The server checks callback identity before handling paid retries. Browser redirect status does not authorize cancellation. Uncertain outcomes require independent reconciliation. Campaign activation remains off unless an administrator deliberately publishes an enabled campaign and the deployment feature flag is set; no production activation was performed.
 
 Random and weighted policies now use a persisted per-account ticket for each version. The TTL index in scripts/campaign-indexes.mjs expires these tickets after the campaign ends. The evaluator reads paid invoice count, sum of invoice totals and redeemed uses when requested by rules. Locked groups reuse prior reserved and redeemed choices for the same customer and version. The new daily accounting view covers the latest 20 versions, with a 93-day maximum range and CSV. This does not cover visitor analytics or line-level return allocation.
+
+## Current implementation boundaries
+
+The [weighted refund suggestion](warehouse-fa.md) uses cumulative warehouse
+receipts, paid merchandise and historical allocations. It is an optional
+administrator-reviewed calculation. The Zibal request still validates its
+amount and line caps independently. Official provider sandbox verification
+remains dependent on merchant access.
+
+The workflow editor now has server-side private autosaves and recovery.
+[Yalda publication](yalda.md) has configurable homepage and floating entries,
+an interactive gift reveal leading to the real cart, and a corpus fingerprint
+clearance gate. The reveal does not assign a reward. Preview requires an
+administrator. Commercial poetry rights and live MongoDB topology still need
+verification before activation.
+
+Campaign comparison supports two to five slugs, up to 20 versions each and
+93 days. It shows visitor-days, not distinct people over the entire period.
+Cross-pool stacking, arbitrary executable workflow graphs, complete customer
+cohorts, scheduled report delivery and production origin telemetry remain
+outside the verified implementation. No campaign was activated by deployment.

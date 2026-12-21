@@ -1,6 +1,12 @@
 # Verification
 Run npm run lint, node_modules/.bin/tsc --noEmit, npm run build and npm test. The complete local run used MONGO_URI=mongodb://127.0.0.1:27861/campaign_test and CAMPAIGN_TEST_REPLICA=1 with a separate single-member campaignDev replica set at 127.0.0.1:27862. Use isolated disposable instances only. Without those switches the database suites skip. The expanded run passed 217 tests in 80 files.
 
+The later integration run also covers weighted refund suggestions, private
+editor draft concurrency, poetry clearance, reading limits and report
+aggregation against isolated MongoDB fixtures. Local Chrome checked the Yalda
+preview at eight widths, the gift reveal and focus, and draft recovery.
+Official Zibal sandbox verification was not performed without merchant access.
+
 Ten concurrent draft inserts produced one winner. Six duplicate reservations returned one draw. Six distinct accounts competing for one unit produced one winner. Repeated settlement and release changed balances once. These tests exercise a dedicated pool, not gateway callbacks. Rule tests cover configuration changes, nested predicates, exclusions, locks, replacement, shared stock, pricing and time boundaries.
 
 The original three failures were reproduced on archived 5b2c7aa1b. Carousel tests now check the rendered Persian labels. Footer checks follow the extracted eNAMAD component and still verify that the footer includes it.

@@ -1,0 +1,41 @@
+.banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  overflow: hidden;
+  max-width: 1200px;
+  margin: 12px auto;
+  border: 1px solid #e6be73;
+  border-radius: 20px;
+  color: #fff4dd;
+  background: linear-gradient(110deg, #10182b, #481329 65%, #75162c);
+}
+.bannerText { padding: clamp(18px, 4vw, 48px); }
+.bannerText h2 { color: #e6be73; font-size: clamp(1.3rem, 3vw, 2.5rem); line-height: 1.5; margin: 0; }
+.bannerText p { line-height: 1.9; margin: 8px 0 16px; }
+.bannerText a {
+  display: inline-block; padding: 9px 18px; border-radius: 24px;
+  background: #e6be73; color: #341524; font-weight: 700; text-decoration: none;
+}
+.art { min-height: 170px; aspect-ratio: 760 / 340; background: center / contain no-repeat url(/images/yalda-table.svg); }
+.floating { position: fixed; inset-inline-end: 18px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 30; }
+.floating a {
+  display: grid; place-items: center; width: 58px; height: 58px; padding: 6px;
+  border-radius: 50%; background: #fff4dd; border: 1px solid #b98d49;
+  box-shadow: 0 5px 16px #28111d55;
+}
+.floating svg { width: 40px; height: 44px; }
+.floating button {
+  position: absolute; top: -9px; inset-inline-end: -9px; border: 1px solid #e6be73;
+  border-radius: 50%; background: #10182b; color: #fff4dd; width: 24px; height: 24px;
+  font-size: 19px; line-height: 1; cursor: pointer;
+}
+.banner a:focus-visible, .floating a:focus-visible, .floating button:focus-visible {
+  outline: 3px solid #d7263d; outline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .banner { grid-template-columns: 1fr; margin: 8px 12px; }
+  .bannerText { padding: 18px 20px 4px; }
+  .art { min-height: 0; }
+  .floating { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}

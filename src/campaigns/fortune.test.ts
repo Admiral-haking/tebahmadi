@@ -51,3 +51,14 @@ it("rate limits repeated public fortune requests per client",async()=>{
  expect((await POST(req)).status).toBe(429);
  vi.unstubAllEnvs();
 });
+
+it("keeps the production preview private without an administrator", async () => {
+  try {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("YALDA_PREVIEW", "1");
+    vi.stubEnv("CAMPAIGN_CHECKOUT", "0");
+    expect((await POST(request("198.51.100.88"))).status).toBe(404);
+    const preview = new NextRequest("http://localhost/api/campaigns/yalda/fortune?preview=1", { method: "POST" });
+    expect((await POST(preview)).status).toBe(404);
+  } finally { vi.unstubAllEnvs(); }
+});

@@ -140,6 +140,10 @@
     font-size: 5cqw;
   }
 }
+@media (min-width: 768px) {
+  .night { padding-block: 32px; }
+  .table { width: min(580px, 100%); }
+}
 @media (prefers-reduced-motion: no-preference) {
   .table::after {
     animation: light 2.4s ease-in-out infinite alternate;
@@ -168,5 +172,73 @@
   @keyframes turn {
     from { transform:rotateY(0); }
     to { transform:rotateY(-168deg); }
+  }
+}
+
+.giftSection {
+  max-width: 640px;
+  margin: 32px auto 0;
+  padding: clamp(18px, 4vw, 32px);
+  border-block: 1px solid #e6be7370;
+  background: linear-gradient(180deg, #104e3b55, #10182b22);
+}
+.giftBox {
+  position: relative;
+  width: 150px;
+  height: 128px;
+  margin: 44px auto 18px;
+  perspective: 700px;
+  filter: drop-shadow(0 16px 12px #10081788);
+}
+.giftBody, .giftLid {
+  position: absolute;
+  display: block;
+  background:
+    linear-gradient(90deg, transparent 40%, #e6be73 40% 58%, transparent 58%),
+    repeating-linear-gradient(45deg, #ffffff0b 0 2px, transparent 2px 8px),
+    linear-gradient(110deg, #a71939, #651028 65%, #380c20);
+  border: 1px solid #d5a65f;
+}
+.giftBody {
+  inset: 36px 8px 0;
+  border-radius: 2px 2px 8px 8px;
+  box-shadow: inset 0 -7px 12px #2c091d88, inset 4px 0 8px #f8c57533;
+}
+.giftLid {
+  inset: 19px 2px auto;
+  height: 28px;
+  border-radius: 5px;
+  box-shadow: 0 3px 4px #18091288, inset 0 2px 2px #f6c78366;
+  transform-origin: 12% 100%;
+}
+.giftLid::before, .giftLid::after {
+  content: "";
+  position: absolute;
+  bottom: 100%;
+  width: 30px;
+  height: 14px;
+  border: 3px solid #e6be73;
+  border-radius: 70% 70% 15% 70%;
+}
+.giftLid::before { right: 50%; transform: rotate(18deg); }
+.giftLid::after { left: 50%; transform: scaleX(-1) rotate(18deg); }
+.giftBox[data-open="true"] .giftLid { transform: translate(-16px, -24px) rotate(-17deg); }
+.giftResult h2 { color: #e6be73; margin: 0; }
+.giftLink {
+  display: inline-block;
+  padding: 8px 20px;
+  border-radius: 24px;
+  color: #fff4dd;
+  background: #104e3b;
+  text-decoration: none;
+  border: 1px solid #e6be73;
+}
+.giftLink:focus-visible { outline: 3px solid #e6be73; outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .giftLid { transition: transform 650ms cubic-bezier(.2,.8,.2,1); }
+  .giftResult:not([hidden]) { animation: giftAppear 420ms ease-out; }
+  @keyframes giftAppear {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 }

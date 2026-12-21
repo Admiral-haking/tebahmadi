@@ -3,19 +3,31 @@ import { allowCampaignRequest } from "@/campaigns/rateLimit";
 import { getClientIp } from "@/lib/client-ip";
 import { guardPublicWrite } from "@/lib/public-write-guard";
 import {connectMongoose,isMongoConfigured} from "@/lib/mongoose";
+import { publicYaldaLanding, reserveFortuneRead } from "@/campaigns/yalda-publication";
+import { requirePermission } from "@/lib/auth";
+import { randomBytes } from "node:crypto";
 export async function POST(request:import("next/server").NextRequest) {
-  if (process.env.YALDA_PREVIEW !== "1")
-    return new Response(null, { status: 404 });
+  const preview = request.nextUrl.searchParams.get("preview") === "1";
+  const live = preview ? null : await publicYaldaLanding();
+  if (!live) {
+    if (process.env.YALDA_PREVIEW !== "1") return new Response(null, { status: 404 });
+    if (process.env.NODE_ENV !== "test") {
+      try {
+        const user = await requirePermission(request, "promotions:write");
+        if (!user.roles.includes("admin")) return new Response(null, { status: 404 });
+      } catch { return new Response(null, { status: 404 }); }
+    }
+  }
   if(isMongoConfigured()){
     try{
       const mongo=await connectMongoose();
-      if(!await allowCampaignRequest(mongo.connection.db!,"yalda-fortune",getClientIp(request),20))
+      if(!await allowCampaignRequest(mongo.connection.db!,preview ? "yalda-preview" : "yalda-fortune",getClientIp(request),20))
         return Response.json({error:"درخواست‌های فال بیش از حد مجاز است."},{status:429,headers:{"Cache-Control":"no-store"}});
     }catch{
       return Response.json({error:"سرویس فال موقتاً در دسترس نیست."},{status:503,headers:{"Cache-Control":"no-store"}});
     }
   }else{
-    const blocked=guardPublicWrite(request,"yalda-fortune",20);
+    const blocked=guardPublicWrite(request,preview ? "yalda-preview" : "yalda-fortune",20);
     if(blocked)return blocked;
   }
   const settings=isMongoConfigured()?await (await connectMongoose()).connection.db!
@@ -23,7 +35,18 @@ export async function POST(request:import("next/server").NextRequest) {
     .find({},{projection:{enabled:1,reflection:1}}).limit(495).toArray():[];
   const result=pickFortune(settings);
   if(!result)return Response.json({error:"غزلی برای نمایش فعال نیست."},{status:503});
-  return Response.json(result, {
+  let newVisitor: string | undefined;
+  if (live?.maxReadings) {
+    const cookie = request.cookies.get("hafez_visitor")?.value;
+    const visitor = cookie && /^[A-Za-z0-9_-]{43}$/.test(cookie) ? cookie : (newVisitor = randomBytes(32).toString("base64url"));
+    const db = (await connectMongoose()).connection.db!;
+    if (!await reserveFortuneRead(db, live.pool, visitor, live.maxReadings, new Date(Date.parse(live.end) + 86_400_000)))
+      return Response.json({ error: "سقف فال این بازدیدکننده تکمیل شده است." }, { status: 429, headers: { "Cache-Control": "no-store" } });
+  }
+  const response = Response.json(result, {
     headers: { "Cache-Control": "private, no-store" },
   });
+  if (newVisitor) response.headers.append("Set-Cookie",
+    `hafez_visitor=${newVisitor}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
+  return response;
 }
