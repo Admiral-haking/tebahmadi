@@ -364,62 +364,54 @@ interface SummaryCardProps {
   title: string;
   value: string;
   helper?: string;
+  index: number;
 }
 
-function SummaryCard({ icon, color, title, value, helper }: SummaryCardProps) {
+function SummaryCard({ icon, color, title, value, helper, index }: SummaryCardProps) {
   return (
-    <Paper
-      elevation={0}
+    <Box
       sx={{
-        position: 'relative',
-        p: 2.5,
-        borderRadius: 3,
-        border: `1px solid rgba(var(--mui-palette-${color}-mainChannel) / 0.12)`,
-        background: `linear-gradient(160deg, rgba(var(--mui-palette-${color}-mainChannel) / 0.08) 0%, rgba(var(--mui-palette-background-paperChannel) / 0.96) 100%)`,
-        overflow: 'hidden',
+        display: 'flex',
+        alignItems: 'center',
+        gap: { xs: 1.25, sm: 1.75 },
+        minWidth: 0,
+        height: '100%',
+        p: { xs: 1.5, sm: 2.25 },
+        borderInlineStart: {
+          xs: index % 2 === 1 ? '1px solid var(--mui-palette-divider)' : 'none',
+          lg: index > 0 ? '1px solid var(--mui-palette-divider)' : 'none',
+        },
+        borderBlockEnd: { xs: index < 2 ? '1px solid var(--mui-palette-divider)' : 'none', lg: 'none' },
       }}
     >
       <Box
         sx={{
-          position: 'absolute',
-          inset: 'auto -40% 20% auto',
-          width: 160,
-          height: 160,
-          borderRadius: '50%',
-          background: `radial-gradient(circle at center, rgba(var(--mui-palette-${color}-mainChannel) / 0.18) 0%, transparent 70%)`,
+          width: { xs: 40, sm: 44 },
+          height: { xs: 40, sm: 44 },
+          borderRadius: 2,
+          display: 'grid',
+          placeItems: 'center',
+          backgroundColor: `rgba(var(--mui-palette-${color}-mainChannel) / 0.1)`,
+          color: `var(--mui-palette-${color}-main)`,
+          flexShrink: 0,
         }}
-      />
-      <Stack direction="row" spacing={2} alignItems="center">
-        <Box
-          sx={{
-            width: 48,
-            height: 48,
-            borderRadius: 2,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: `rgba(var(--mui-palette-${color}-mainChannel) / 0.12)`,
-            color: `var(--mui-palette-${color}-main)`,
-            flexShrink: 0,
-          }}
-        >
-          {icon}
-        </Box>
-        <Stack spacing={0.5}>
-          <Typography variant="subtitle2" color="text.secondary">
-            {title}
+      >
+        {icon}
+      </Box>
+      <Box sx={{ minWidth: 0 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+          {title}
+        </Typography>
+        <Typography variant="subtitle1" fontWeight={800} sx={{ lineHeight: 1.5, overflowWrap: 'anywhere' }}>
+          {value}
+        </Typography>
+        {helper ? (
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.5 }}>
+            {helper}
           </Typography>
-          <Typography variant="h5" fontWeight={700}>
-            {value}
-          </Typography>
-          {helper ? (
-            <Typography variant="caption" color="text.secondary">
-              {helper}
-            </Typography>
-          ) : null}
-        </Stack>
-      </Stack>
-    </Paper>
+        ) : null}
+      </Box>
+    </Box>
   );
 }
 
@@ -822,7 +814,7 @@ export default function OrdersView() {
   }
 
   return (
-    <Box sx={{ py: { xs: 6, md: 10 } }}>
+    <Box sx={{ py: { xs: 3, md: 5 } }}>
       <Box sx={{ position: 'fixed', inset: 0, pointerEvents: 'none', opacity: 0, zIndex: -1 }}>
         <Box ref={printRef} dir="rtl">
           <PrintableInvoice order={invoiceToPrint} siteInfo={siteInfo} />
@@ -832,61 +824,32 @@ export default function OrdersView() {
         <Paper
           elevation={0}
           sx={{
-            position: 'relative',
-            overflow: 'hidden',
-            borderRadius: 4,
-            px: { xs: 3, md: 6 },
-            py: { xs: 4, md: 6 },
-            mb: { xs: 4, md: 6 },
-            border: '1px solid rgba(var(--mui-palette-primary-mainChannel) / 0.16)',
-            background: 'linear-gradient(135deg, rgba(var(--mui-palette-primary-mainChannel) / 0.12) 0%, rgba(var(--mui-palette-background-paperChannel) / 0.92) 100%)',
-            color: 'var(--mui-palette-text-primary)',
+            borderRadius: 3,
+            px: { xs: 2.5, sm: 3, md: 4 },
+            py: { xs: 3, md: 3.5 },
+            mb: { xs: 2.5, md: 3.5 },
+            bgcolor: 'var(--mui-palette-primary-main)',
+            color: 'var(--mui-palette-primary-contrastText)',
           }}
         >
-          <Box
-            sx={{
-              position: 'absolute',
-              inset: '-10% auto auto -15%',
-              width: 280,
-              height: 280,
-              borderRadius: '50%',
-              background: 'radial-gradient(circle at center, rgba(var(--mui-palette-primary-mainChannel) / 0.2) 0%, transparent 70%)',
-            }}
-          />
-          <Box
-            sx={{
-              position: 'absolute',
-              inset: 'auto -20% -40% auto',
-              width: 320,
-              height: 320,
-              borderRadius: '50%',
-              background: 'radial-gradient(circle at center, rgba(var(--mui-palette-primary-mainChannel) / 0.12) 0%, transparent 70%)',
-            }}
-          />
-          <Stack spacing={2} sx={{ position: 'relative' }}>
-            <Chip
-              label="تاریخچه خرید"
-              size="small"
-              sx={{
-                alignSelf: 'flex-start',
-                bgcolor: 'rgba(var(--mui-palette-background-paperChannel) / 0.16)',
-                color: 'var(--mui-palette-primary-contrastText)',
-                backdropFilter: 'blur(8px)',
-              }}
-            />
-            <Typography variant="h3" fontWeight={800}>
+          <Stack spacing={1.5}>
+            <Typography variant="h4" fontWeight={800}>
               خوش آمدی، {friendlyName}!
             </Typography>
-            <Typography variant="body1" color="text.secondary" sx={{ maxWidth: 560 }}>
-              در اینجا می‌توانید وضعیت سفارش‌های خود را دنبال کنید، رسید پرداخت را بررسی کنید و روند آماده‌سازی و ارسال
-              را ببینید. هر زمان که نیاز داشتید، از همین صفحه به پشتیبانی دسترسی خواهید داشت.
+            <Typography variant="body2" sx={{ maxWidth: '68ch', color: 'inherit', opacity: 0.9, lineHeight: 1.9 }}>
+              وضعیت سفارش‌ها، پرداخت و ارسال را همین‌جا ببینید. اگر برای سفارش‌تان راهنمایی لازم داشتید، پشتیبانی در دسترس شماست.
             </Typography>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems="flex-start">
-              <Button component={Link} href="/store" variant="contained" color="primary">
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} alignItems={{ xs: 'stretch', sm: 'center' }} sx={{ pt: 0.5 }}>
+              <Button
+                component={Link}
+                href="/store"
+                variant="contained"
+                sx={{ bgcolor: 'var(--mui-palette-background-paper)', color: 'var(--mui-palette-primary-main)', minHeight: 44, '&:hover': { bgcolor: 'var(--mui-palette-background-default)' } }}
+              >
                 ادامه خرید
               </Button>
               {
-                !!itemsCount && <Button component={Link} href="/cart" variant="outlined" color="primary">
+                !!itemsCount && <Button component={Link} href="/cart" variant="outlined" sx={{ minHeight: 44, color: 'inherit', borderColor: 'rgba(255,255,255,0.42)', '&:hover': { borderColor: 'rgba(255,255,255,0.8)', bgcolor: 'rgba(255,255,255,0.08)' } }}>
                   تکمیل سفارش قبلی
                 </Button>
               }
@@ -894,44 +857,55 @@ export default function OrdersView() {
           </Stack>
         </Paper>
 
-        <Grid container spacing={2} sx={{ mb: { xs: 4, md: 6 } }}>
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+        <Paper
+          component="section"
+          aria-label="خلاصه حساب کاربری"
+          elevation={0}
+          sx={{ mb: { xs: 3, md: 4 }, overflow: 'hidden', border: '1px solid var(--mui-palette-divider)', borderRadius: 3, bgcolor: 'var(--mui-palette-background-paper)' }}
+        >
+          <Grid container spacing={0}>
+            <Grid size={{ xs: 6, lg: 3 }}>
             <SummaryCard
               icon={<ShoppingBagRoundedIcon fontSize="medium" />}
               color="primary"
               title="تمام سفارش‌ها"
               value={`${summary.all} سفارش`}
               helper="تاریخچه کامل خرید شما"
+              index={0}
             />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+            </Grid>
+            <Grid size={{ xs: 6, lg: 3 }}>
             <SummaryCard
               icon={<CreditScoreRoundedIcon fontSize="medium" />}
               color="success"
               title="پرداخت شده"
               value={`${summary.paid} سفارش`}
               helper={`مجموع خرید: ${formatPrice(summary.spent)}`}
+              index={1}
             />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+            </Grid>
+            <Grid size={{ xs: 6, lg: 3 }}>
             <SummaryCard
               icon={<PendingActionsRoundedIcon fontSize="medium" />}
               color="warning"
               title="در انتظار اقدام"
               value={`${summary.pending} سفارش`}
               helper="تکمیل پرداخت یا تایید نهایی"
+              index={2}
             />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
+            </Grid>
+            <Grid size={{ xs: 6, lg: 3 }}>
             <SummaryCard
               icon={<SavingsRoundedIcon fontSize="medium" />}
               color="info"
               title="میزان صرفه‌جویی"
               value={formatPrice(summary.saved)}
               helper="تخفیف‌های دریافت‌شده"
+              index={3}
             />
+            </Grid>
           </Grid>
-        </Grid>
+        </Paper>
 
         {error ? (
           <Alert severity="error" sx={{ borderRadius: 3, mb: 4 }}>
@@ -944,7 +918,7 @@ export default function OrdersView() {
         ) : sortedOrders.length === 0 ? (
           <EmptyState />
         ) : (
-          <Stack spacing={3.5}>
+          <Stack spacing={{ xs: 2, md: 2.5 }}>
             {sortedOrders.map((order) => {
               const meta = statusMeta[order.status] ?? statusMeta.pending;
               const createdAt = formatDateTime(order.createdAt);
@@ -960,31 +934,20 @@ export default function OrdersView() {
                 : null;
               const latestProgress = progressIndex >= 0 ? progressSteps[progressIndex] : null;
               const fallbackProgress = getProgressFallback(order);
+              const hasProgressTimeline = order.status === 'paid' && progressIndex >= 0;
 
               return (
                 <Paper
                   key={order._id || order.number}
                   elevation={0}
                   sx={{
-                    position: 'relative',
-                    p: { xs: 3, md: 4 },
-                    borderRadius: 4,
-                    border: `1px solid rgba(var(--mui-palette-${meta.palette}-mainChannel) / 0.2)`,
-                    background: `linear-gradient(155deg, rgba(var(--mui-palette-${meta.palette}-mainChannel) / 0.08) 0%, rgba(var(--mui-palette-background-paperChannel) / 0.96) 100%)`,
-                    overflow: 'hidden',
+                    p: { xs: 2, sm: 2.5, md: 3 },
+                    borderRadius: 3,
+                    border: '1px solid var(--mui-palette-divider)',
+                    bgcolor: 'var(--mui-palette-background-paper)',
                   }}
                 >
-                  <Box
-                    sx={{
-                      position: 'absolute',
-                      inset: 'auto -10% 15% auto',
-                      width: 200,
-                      height: 200,
-                      borderRadius: '50%',
-                      background: `radial-gradient(circle at center, rgba(var(--mui-palette-${meta.palette}-mainChannel) / 0.18) 0%, transparent 70%)`,
-                    }}
-                  />
-                  <Stack spacing={2.5} sx={{ position: 'relative' }}>
+                  <Stack spacing={{ xs: 2, md: 2.25 }}>
                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="space-between">
                       <Stack spacing={0.5}>
                         <Typography variant="subtitle2" color="text.secondary">
@@ -1015,16 +978,12 @@ export default function OrdersView() {
                       </Stack>
                     </Stack>
 
-                    <Paper
-                      elevation={0}
-                      sx={{
-                        p: { xs: 2, md: 2.5 },
-                        borderRadius: 3,
-                        border: `1px solid rgba(var(--mui-palette-${meta.palette}-mainChannel) / 0.16)`,
-                        background: `linear-gradient(135deg, rgba(var(--mui-palette-${meta.palette}-mainChannel) / 0.06), rgba(var(--mui-palette-background-paperChannel) / 0.72))`,
-                      }}
+                    <Box
+                      component="section"
+                      aria-label="وضعیت سفارش و ارسال"
+                      sx={{ py: { xs: 1.5, md: 2 }, borderBlock: '1px solid var(--mui-palette-divider)' }}
                     >
-                      <Stack spacing={2}>
+                      <Stack spacing={1.5}>
                         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={1.5}>
                           <Stack direction="row" spacing={1.25} alignItems="center">
                             <Box
@@ -1061,29 +1020,22 @@ export default function OrdersView() {
                             >
                               کپی کد رهگیری
                             </Button>
-                          ) : (
+                          ) : order.status === 'paid' ? (
                             <Chip
                               label="کد رهگیری هنوز ثبت نشده"
                               size="small"
-                              color={order.status === 'paid' ? 'warning' : 'default'}
+                              color="warning"
                               variant="outlined"
                               sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
                             />
-                          )}
+                          ) : null}
                         </Stack>
 
                         {order.tapinShipment && tapinStatus ? (
-                          <Box
-                            sx={{
-                              p: { xs: 1.5, sm: 2 },
-                              borderRadius: 2.5,
-                              border: '1px solid rgba(var(--mui-palette-dividerChannel) / 0.8)',
-                              bgcolor: 'rgba(var(--mui-palette-background-paperChannel) / 0.72)',
-                            }}
-                          >
+                          <Box sx={{ pt: 0.5 }}>
                             <Alert
                               severity={tapinStatus.tone === 'neutral' ? 'info' : tapinStatus.tone}
-                              sx={{ mb: trackingCode ? 1.5 : 0, borderRadius: 2 }}
+                              sx={{ borderRadius: 2 }}
                             >
                               <Typography variant="body2" fontWeight={750}>
                                 اقدام بعدی: {tapinStatus.nextStep}
@@ -1100,6 +1052,7 @@ export default function OrdersView() {
                                 spacing={0.75}
                                 alignItems={{ xs: 'stretch', sm: 'center' }}
                                 justifyContent="space-between"
+                                sx={{ pt: 1.25 }}
                               >
                                 <Typography variant="caption" color="text.secondary">
                                   بارکد پستی مرسوله
@@ -1145,76 +1098,68 @@ export default function OrdersView() {
                           </Box>
                         ) : null}
 
-                        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25}>
-                          {progressSteps.map((step, stepIndex) => {
-                            const StepIcon = step.icon;
-                            const active = progressIndex >= 0 && stepIndex <= progressIndex && order.status !== 'pending' && order.status !== 'draft';
-                            return (
-                              <Box
-                                key={step.key}
-                                sx={{
-                                  flex: 1,
-                                  p: 1.5,
-                                  borderRadius: 2.5,
-                                  border: active
-                                    ? '1px solid rgba(var(--mui-palette-success-mainChannel) / 0.34)'
-                                    : '1px solid rgba(var(--mui-palette-dividerChannel) / 0.9)',
-                                  bgcolor: active
-                                    ? 'rgba(var(--mui-palette-success-mainChannel) / 0.08)'
-                                    : 'rgba(var(--mui-palette-text-primaryChannel) / 0.025)',
-                                }}
-                              >
-                                <Stack direction="row" spacing={1} alignItems="center">
-                                  <Box
-                                    sx={{
-                                      width: 32,
-                                      height: 32,
-                                      borderRadius: '50%',
-                                      display: 'grid',
-                                      placeItems: 'center',
-                                      color: active ? 'var(--mui-palette-success-main)' : 'var(--mui-palette-text-disabled)',
-                                      bgcolor: active
-                                        ? 'rgba(var(--mui-palette-success-mainChannel) / 0.12)'
-                                        : 'rgba(var(--mui-palette-text-primaryChannel) / 0.05)',
-                                    }}
+                        {hasProgressTimeline ? (
+                          <Box sx={{ pt: 0.75 }}>
+                            <LinearProgress
+                              aria-label="پیشرفت آماده‌سازی و ارسال"
+                              variant="determinate"
+                              value={((progressIndex + 1) / progressSteps.length) * 100}
+                              sx={{
+                                height: 5,
+                                borderRadius: 999,
+                                backgroundColor: 'rgba(var(--mui-palette-success-mainChannel) / 0.12)',
+                                '& .MuiLinearProgress-bar': {
+                                  borderRadius: 999,
+                                  backgroundColor: 'var(--mui-palette-success-main)',
+                                },
+                              }}
+                            />
+                            <Stack
+                              component="ol"
+                              aria-label="مراحل آماده‌سازی و ارسال"
+                              direction="row"
+                              spacing={1}
+                              justifyContent="space-between"
+                              sx={{ listStyle: 'none', m: 0, p: 0, pt: 1.25 }}
+                            >
+                              {progressSteps.map((step, stepIndex) => {
+                                const StepIcon = step.icon;
+                                const complete = stepIndex < progressIndex;
+                                const active = stepIndex <= progressIndex;
+                                return (
+                                  <Stack
+                                    component="li"
+                                    key={step.key}
+                                    spacing={0.5}
+                                    alignItems="center"
+                                    textAlign="center"
+                                    sx={{ minWidth: 0, flex: 1, color: active ? 'var(--mui-palette-success-main)' : 'text.secondary' }}
                                   >
-                                    <StepIcon fontSize="small" />
-                                  </Box>
-                                  <Stack spacing={0.1}>
-                                    <Typography variant="body2" fontWeight={700}>
+                                    <Box
+                                      sx={{
+                                        width: 30,
+                                        height: 30,
+                                        borderRadius: '50%',
+                                        display: 'grid',
+                                        placeItems: 'center',
+                                        bgcolor: active
+                                          ? 'rgba(var(--mui-palette-success-mainChannel) / 0.1)'
+                                          : 'rgba(var(--mui-palette-text-primaryChannel) / 0.05)',
+                                      }}
+                                    >
+                                      {complete ? <CheckRoundedIcon fontSize="small" /> : <StepIcon fontSize="small" />}
+                                    </Box>
+                                    <Typography variant="caption" fontWeight={active ? 750 : 500} sx={{ lineHeight: 1.5 }}>
                                       {step.label}
                                     </Typography>
-                                    <Typography variant="caption" color="text.secondary">
-                                      {step.key === 'packaged-posted' && trackingCode
-                                        ? `کد رهگیری: ${trackingCode}`
-                                        : step.helper}
-                                    </Typography>
                                   </Stack>
-                                </Stack>
-                              </Box>
-                            );
-                          })}
-                        </Stack>
-
-                        <LinearProgress
-                          variant="determinate"
-                          value={
-                            progressIndex >= 0 && order.status !== 'pending' && order.status !== 'draft'
-                              ? ((progressIndex + 1) / progressSteps.length) * 100
-                              : meta.progress
-                          }
-                          sx={{
-                            height: 8,
-                            borderRadius: 999,
-                            backgroundColor: `rgba(var(--mui-palette-${meta.palette}-mainChannel) / 0.12)`,
-                            '& .MuiLinearProgress-bar': {
-                              borderRadius: 999,
-                              backgroundColor: `var(--mui-palette-${meta.palette}-main)`,
-                            },
-                          }}
-                        />
+                                );
+                              })}
+                            </Stack>
+                          </Box>
+                        ) : null}
                       </Stack>
-                    </Paper>
+                    </Box>
 
                     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="space-between">
                       <Typography variant="body2" color="text.secondary">
@@ -1233,44 +1178,28 @@ export default function OrdersView() {
                       ) : null}
                     </Stack>
 
-                    <Grid container spacing={1.25}>
-                      <Grid size={{ xs: 12, sm: 6 }}>
-                        <Paper
-                          elevation={0}
-                          sx={{
-                            p: 1.5,
-                            borderRadius: 2.5,
-                            border: '1px solid rgba(var(--mui-palette-success-mainChannel) / 0.18)',
-                            bgcolor: 'rgba(var(--mui-palette-success-mainChannel) / 0.06)',
-                          }}
-                        >
-                          <Typography variant="caption" color="text.secondary">
-                            درگاه پرداخت
-                          </Typography>
-                          <Typography variant="subtitle2" fontWeight={900}>
-                            {getPaymentGatewayLabel(order.paymentMethod)}
-                          </Typography>
-                        </Paper>
-                      </Grid>
-                      <Grid size={{ xs: 12, sm: 6 }}>
-                        <Paper
-                          elevation={0}
-                          sx={{
-                            p: 1.5,
-                            borderRadius: 2.5,
-                            border: '1px solid rgba(var(--mui-palette-info-mainChannel) / 0.18)',
-                            bgcolor: 'rgba(var(--mui-palette-info-mainChannel) / 0.06)',
-                          }}
-                        >
-                          <Typography variant="caption" color="text.secondary">
-                            نوع پرداخت
-                          </Typography>
-                          <Typography variant="subtitle2" fontWeight={900}>
-                            {getShippingPaymentLabel(order.shippingPaymentMethod)}
-                          </Typography>
-                        </Paper>
-                      </Grid>
-                    </Grid>
+                    <Stack
+                      direction={{ xs: 'column', sm: 'row' }}
+                      spacing={{ xs: 1, sm: 3 }}
+                      sx={{ py: 1.25, borderBlock: '1px solid var(--mui-palette-divider)' }}
+                    >
+                      <Box sx={{ minWidth: 0, flex: 1 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                          درگاه پرداخت
+                        </Typography>
+                        <Typography variant="body2" fontWeight={750}>
+                          {getPaymentGatewayLabel(order.paymentMethod)}
+                        </Typography>
+                      </Box>
+                      <Box sx={{ minWidth: 0, flex: 1 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                          نوع پرداخت هزینهٔ ارسال
+                        </Typography>
+                        <Typography variant="body2" fontWeight={750}>
+                          {getShippingPaymentLabel(order.shippingPaymentMethod)}
+                        </Typography>
+                      </Box>
+                    </Stack>
 
                     <Stack
                       spacing={1.5}
@@ -1279,25 +1208,26 @@ export default function OrdersView() {
                       {order.lines.map((line, index) => (
                         <Stack
                           key={`${stringifyId(line.productId)}-${stringifyId(line.variantId)}-${index}`}
-                          direction={{ xs: 'column', sm: 'row' }}
-                          spacing={2}
+                          direction="row"
+                          spacing={{ xs: 1, sm: 1.5 }}
                           justifyContent="space-between"
-                          alignItems={{ xs: 'flex-start', sm: 'center' }}
+                          alignItems="center"
                         >
-                          <Stack direction="row" spacing={1.5} alignItems="center">
+                          <Stack direction="row" spacing={{ xs: 1, sm: 1.5 }} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
                             <Avatar
                               src={getLineImageSrc(line)}
                               variant="rounded"
                               sx={{
-                                width: 68,
-                                height: 68,
-                                borderRadius: 2.5,
+                                width: { xs: 52, sm: 60 },
+                                height: { xs: 52, sm: 60 },
+                                borderRadius: 2,
                                 border: '1px solid rgba(var(--mui-palette-dividerChannel) / 0.8)',
                                 bgcolor: 'rgba(var(--mui-palette-primary-mainChannel) / 0.06)',
+                                flexShrink: 0,
                               }}
                             />
-                            <Stack spacing={0.5}>
-                              <Typography variant="subtitle1" fontWeight={700}>
+                            <Stack spacing={0.5} sx={{ minWidth: 0 }}>
+                              <Typography variant="body2" fontWeight={750} sx={{ overflowWrap: 'anywhere' }}>
                                 {line.title}
                               </Typography>
                               {line.variantSummary ? (
@@ -1329,32 +1259,49 @@ export default function OrdersView() {
                               </Typography>
                             </Stack>
                           </Stack>
-                          <Typography variant="subtitle1" fontWeight={700}>
+                          <Typography variant="body2" fontWeight={800} textAlign="end" sx={{ flexShrink: 0 }}>
                             {formatPrice(line.lineTotal)}
                           </Typography>
                         </Stack>
                       ))}
                     </Stack>
 
-                    <Stack
-                      direction={{ xs: 'column', md: 'row' }}
-                      spacing={2}
-                      justifyContent="space-between"
-                      alignItems={{ xs: 'flex-start', md: 'center' }}
+                    <Box
+                      component="section"
+                      aria-label="جمع سفارش"
+                      sx={{
+                        display: 'grid',
+                        gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, minmax(0, 1fr))' },
+                        columnGap: 2,
+                        rowGap: 1.25,
+                        alignItems: 'center',
+                        pt: 1.5,
+                        borderTop: '1px solid var(--mui-palette-divider)',
+                      }}
                     >
-                      <Typography variant="body2" color="text.secondary">
-                        جمع محصول: {formatPrice(order.subtotal)} • تخفیف: {formatPrice(order.discountTotal)} • هزینه ارسال:{' '}
-                        {formatPrice(order.shippingTotal)}
-                      </Typography>
-                      <Stack direction="row" spacing={1} alignItems="baseline">
-                        <Typography variant="body2" color="text.secondary">
-                          مبلغ پرداختی:
+                      {[
+                        { label: 'جمع کالاها', value: formatPrice(order.subtotal) },
+                        { label: 'تخفیف', value: formatPrice(order.discountTotal) },
+                        { label: 'هزینه ارسال', value: formatPrice(order.shippingTotal) },
+                      ].map((item) => (
+                        <Box key={item.label} sx={{ minWidth: 0 }}>
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                            {item.label}
+                          </Typography>
+                          <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>
+                            {item.value}
+                          </Typography>
+                        </Box>
+                      ))}
+                      <Box sx={{ minWidth: 0, gridColumn: { xs: '1 / -1', md: 'auto' }, borderBlockStart: { xs: '1px solid var(--mui-palette-divider)', md: 'none' }, pt: { xs: 1.25, md: 0 } }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                          مبلغ نهایی
                         </Typography>
-                        <Typography variant="h5" fontWeight={800}>
+                        <Typography variant="h6" fontWeight={850} color="primary.main" sx={{ overflowWrap: 'anywhere' }}>
                           {formatPrice(order.grandTotal)}
                         </Typography>
-                      </Stack>
-                    </Stack>
+                      </Box>
+                    </Box>
 
                     <Stack
                       direction={{ xs: 'column', sm: 'row' }}
