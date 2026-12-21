@@ -1,4 +1,5 @@
 import {timed} from "@/observability/store-timing";
+import { PaymentTransactionModel } from '@/models/Payment';
 import {checkoutQuote, type CampaignSummary} from "@/campaigns/checkout";
 import mongoose, { Types, type ClientSession } from 'mongoose';
 import { revalidateTag, TAGS } from '@/lib/cache';
@@ -1501,6 +1502,7 @@ async function updateInvoiceStatusInternal(
   id: string,
   nextStatus: InvoiceStatus,
   session?: ClientSession,
+  gatewayRefundId?: string,
 ): Promise<InvoiceStatusUpdateResult> {
   try {
     const query = InvoiceModel.findById(id);
@@ -1512,7 +1514,7 @@ async function updateInvoiceStatusInternal(
       return { ok: false as const, reason: 'not_found' };
     }
 
-    const result = await applyInvoiceStatusTransition(invoice, nextStatus, session);
+    const result = await applyInvoiceStatusTransition(invoice, nextStatus, session, gatewayRefundId);
     return result.ok
       ? { ok: true as const, invoice: result.invoice! }
       : { ok: false as const, reason: result.reason! };
@@ -1528,9 +1530,10 @@ export async function updateInvoiceStatus(
   id: string,
   nextStatus: InvoiceStatus,
   session?: ClientSession,
+  gatewayRefundId?: string,
 ): Promise<InvoiceStatusUpdateResult> {
   if (!Types.ObjectId.isValid(id)) return { ok: false, reason: 'invalid_id' };
-  const result = await updateInvoiceStatusImpl(id, nextStatus, session);
+  const result = await updateInvoiceStatusImpl(id, nextStatus, session, gatewayRefundId);
   // Push the invoice into the Holoo accounting service once it is paid. Runs
   // fire-and-forget after commit; no-op unless Holoo auto-sync is configured.
   if (result.ok && nextStatus === 'paid') {
@@ -1547,9 +1550,10 @@ async function updateInvoiceStatusImpl(
   id: string,
   nextStatus: InvoiceStatus,
   session?: ClientSession,
+  gatewayRefundId?: string,
 ): Promise<InvoiceStatusUpdateResult> {
   if (session) {
-    return updateInvoiceStatusInternal(id, nextStatus, session);
+    return updateInvoiceStatusInternal(id, nextStatus, session, gatewayRefundId);
   }
 
   if (supportsMongoTransactions()) {
@@ -1557,7 +1561,7 @@ async function updateInvoiceStatusImpl(
     try {
       let result: InvoiceStatusUpdateResult | undefined;
       await managedSession.withTransaction(async () => {
-        result = await updateInvoiceStatusInternal(id, nextStatus, managedSession);
+        result = await updateInvoiceStatusInternal(id, nextStatus, managedSession, gatewayRefundId);
       });
       return result ?? { ok: false as const, reason: 'unknown_error' };
     } catch (error) {
@@ -1570,7 +1574,7 @@ async function updateInvoiceStatusImpl(
     }
   }
 
-  return updateInvoiceStatusInternal(id, nextStatus);
+  return updateInvoiceStatusInternal(id, nextStatus, undefined, gatewayRefundId);
 }
 
 type UpdateInvoiceProgressOptions = {
@@ -1647,8 +1651,19 @@ async function applyInvoiceStatusTransition(
   invoice: InvoiceDocument,
   nextStatus: InvoiceStatus,
   session?: ClientSession,
+  gatewayRefundId?: string,
 ): Promise<{ ok: true; invoice: InvoiceDocument } | { ok: false; reason: string }> {
   const currentStatus = invoice.status;
+
+  if ((invoice.zibalRefundLock || gatewayRefundId) && invoice.zibalRefundLock !== gatewayRefundId) {
+    return { ok: false as const, reason: 'refund_pending' };
+  }
+  if (currentStatus === 'paid' && (nextStatus === 'refunded' || nextStatus === 'canceled') && !gatewayRefundId) {
+    const zibalPayment = await PaymentTransactionModel.exists({
+      invoiceId: invoice._id, gateway: 'zibal', status: { $in: ['paid', 'verified'] },
+    }).session(session ?? null);
+    if (zibalPayment) return { ok: false as const, reason: 'use_zibal_refund' };
+  }
 
   if (currentStatus === nextStatus) {
     return { ok: true as const, invoice };

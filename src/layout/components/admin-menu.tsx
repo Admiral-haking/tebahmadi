@@ -378,6 +378,7 @@ const allMenu: MenuItem[] = [
     ),
   },
   {title:"مرکز مدیریت جشنواره‌ها",href:"/admin/campaigns",icon:<Category />},
+  {title:"بازپرداخت زیبال",href:"/admin/zibal-refunds",icon:<Category />},
   {
     title: "پیشنهادها و تخفیف‌ها",
     href: "/admin/offers",
@@ -614,7 +615,7 @@ export const menu = allMenu.filter(
 export default function AdminMenu() {
   const pathname = usePathname();
   const groups = [
-    { title: "فروش", paths: ["/admin", "/admin/orders", "/admin/tracking", "/admin/offers", "/admin/campaigns", "/admin/accounting"] },
+    { title: "فروش", paths: ["/admin", "/admin/orders", "/admin/tracking", "/admin/offers", "/admin/campaigns", "/admin/accounting", "/admin/zibal-refunds"] },
     { title: "کالا و موجودی", paths: ["/admin/catalog", "/admin/inventory-comparison", "/admin/media"] },
     { title: "ارسال و بازارها", paths: ["/admin/tapin", "/admin/transport", "/admin/digikala", "/admin/snapp", "/admin/basalaam", "/admin/holoo", "/admin/marketplace-health"] },
     { title: "محتوا", paths: ["/admin/blog", "/admin/pages", "/admin/slide", "/admin/seo", "/admin/reviews"] },

@@ -143,6 +143,10 @@ const invoiceSchema = new Schema(
   {
     number: { type: String, required: true, trim: true },
     campaignSnapshot:{type:Schema.Types.Mixed,immutable:true},
+    zibalRefundLock: { type: String },
+    zibalRefundRevision: { type: Number, default: 0 },
+    refundReservedAmount: { type: Number, min: 0, default: 0 },
+    refundStockManagedSeparately: { type: Boolean },
     checkoutAttemptKey: { type: String, trim: true, maxlength: 128 },
     attribution: {
       campaign: { type: String, trim: true, maxlength: 160 },

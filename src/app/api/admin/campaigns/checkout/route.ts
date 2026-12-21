@@ -109,7 +109,8 @@ async function handle(req: NextRequest, write: boolean) {
         .toArray();
       const invoices=await db.collection("invoices").find({
         _id:{$in:recent.filter(r=>r.status==="redeemed" && ObjectId.isValid(r.order)).map(r=>new ObjectId(r.order))},
-        status:"paid","campaignSnapshot.pool":{$in:rows.map(r=>r._id)}
+        $or:[{status:"paid"},{status:"refunded",refundStockManagedSeparately:true}],
+        "campaignSnapshot.pool":{$in:rows.map(r=>r._id)}
       },{projection:{"lines.title":1,"lines.sku":1,"lines.requestedQty":1,"lines.requestedUnit":1,"lines.unitOfMeasure":1,"lines.qty":1,"lines.receivedQty":1,"lines.giftRule":1,"lines.priceModel":1}}).toArray();
       return reply({
         items:Object.fromEntries(invoices.map(i=>[String(i._id),i.lines])),

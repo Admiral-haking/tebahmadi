@@ -880,6 +880,8 @@ export async function loadProductRevenue(
 
 export type InvoiceListRow = {
   id: string;
+  campaignSlug?: string;
+  canReceive: boolean;
   number: string;
   status: string;
   createdAt: string;
@@ -904,6 +906,10 @@ export type InvoiceListRow = {
     sku: string;
     variantSummary?: string;
     qty: number;
+    priceModel: string;
+    orderedQty: number;
+    receivedQty: number;
+    unit?: string;
     unitPrice: number;
     lineTotal: number;
   }[];
@@ -984,13 +990,21 @@ export async function loadInvoiceLedger(
 
   const rows: InvoiceListRow[] = rawDocs.map((doc) => {
     const payment = paymentByInvoice.get(String(doc._id));
-    const invoiceRefunds = refundsByInvoice.get(String(doc._id)) ?? [];
+    const invoiceRefunds = (refundsByInvoice.get(String(doc._id)) ?? [])
+      .filter(refund => ['recorded', 'requested', 'completed'].includes(refund.status))
+      .sort((a, b) => new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime());
     const refundAmount = invoiceRefunds.reduce((sum, refund) => sum + (refund.amount ?? 0), 0);
     const completedAmount = invoiceRefunds
       .filter((refund) => refund.status === 'completed')
       .reduce((sum, refund) => sum + (refund.amount ?? 0), 0);
     return {
       id: String(doc._id),
+      campaignSlug: typeof doc.campaignSnapshot?.slug === 'string' ? doc.campaignSnapshot.slug : undefined,
+      canReceive: !doc.campaignSnapshot && payment?.status === 'paid' && (
+        doc.status === 'paid' || (doc.status === 'refunded' && doc.refundStockManagedSeparately === true &&
+          invoiceRefunds.filter(r => r.gateway === 'zibal' && r.status === 'completed' && r.meta?.zibal?.phase === 'completed')
+            .reduce((sum, r) => sum + (r.amount ?? 0), 0) === doc.grandTotal)
+      ),
       number: doc.number ?? '',
       status: doc.status ?? 'unknown',
       createdAt:
@@ -1031,6 +1045,10 @@ export async function loadInvoiceLedger(
         sku: line.sku ?? '',
         variantSummary: line.variantSummary ?? undefined,
         qty: line.qty ?? 0,
+        priceModel: line.priceModel ?? 'fixed',
+        orderedQty: line.priceModel === 'fixed' ? (line.qty ?? 0) : (line.requestedQty ?? 0),
+        receivedQty: line.receivedQty ?? 0,
+        unit: line.requestedUnit ?? line.unitOfMeasure ?? undefined,
         unitPrice: line.unitPriceEffective ?? 0,
         lineTotal: line.lineTotal ?? 0,
       })),

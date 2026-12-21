@@ -85,6 +85,63 @@ describe('Zibal adapter', () => {
     });
   });
 
+  it('submits a partial refund to the documented platform API with bearer auth', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({
+      status: true,
+      result: 1,
+      data: { reversed: false, remaining: 90000, split: [{ amount: 10000, refundId: 'ref-1' }] },
+    }));
+    const client = createZibalClient({
+      merchant: 'merchant-123',
+      refundApiBaseUrl: 'https://api.zibal.test',
+      refundAccountId: 'account-1',
+      refundAccessToken: 'secret-token',
+    }, fetchImpl);
+
+    await expect(client.refundPayment({
+      trackId: '15966442233311',
+      amountRial: 10000,
+      description: 'استرداد سفارش ۱۰۰۱',
+    })).resolves.toMatchObject({ accepted: true, reversed: false, remainingRial: 90000, refundIds: ['ref-1'] });
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'https://api.zibal.test/v1/account/refund',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer secret-token' }),
+      }),
+    );
+    const [, init] = fetchImpl.mock.calls[0];
+    expect(JSON.parse(String(init?.body))).toEqual({
+      trackId: 15966442233311,
+      accountId: 'account-1',
+      amount: 10000,
+      tryReverse: false,
+      description: 'استرداد سفارش ۱۰۰۱',
+    });
+  });
+
+  it('only returns inquiry rows belonging to the requested payment', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse({ result: 1, data: [
+      { refundId: '123', amount: 10000, status: 2, description: 'teb-refund-1', transactionDetail: { trackId: 55 } },
+      { refundId: '124', amount: 10000, status: 2, description: 'other', transactionDetail: { trackId: 56 } },
+    ] }));
+    const client = createZibalClient({ merchant: 'fixture', refundAccessToken: 'token' }, fetchImpl);
+    await expect(client.inquireRefunds('55')).resolves.toEqual([
+      { refundId: '123', trackId: '55', amountRial: 10000, status: 2, description: 'teb-refund-1' },
+    ]);
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('https://api.zibal.ir/v1/account/refund/inquiry');
+    expect(JSON.parse(String(init.body))).toEqual({ transactionTrackId: 55 });
+  });
+
+  it('refuses to send a refund without corporate banking credentials', async () => {
+    const fetchImpl = vi.fn();
+    const client = createZibalClient({ merchant: 'fixture' }, fetchImpl);
+    await expect(client.refundPayment({ trackId: '55', amountRial: 1000 })).rejects.toMatchObject({ code: 'zibal_refund_not_configured' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('does not accept a successful result with an unpaid status', async () => {
     const fetchImpl = vi.fn().mockResolvedValue(
       jsonResponse({ trackId: 15966442233311, result: 100, status: 2, amount: 1000 }),

@@ -223,6 +223,8 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
         consumed: 250,
       });
       expect((await updateInvoiceStatus(order, "paid")).ok).toBe(true);
+      expect(await updateInvoiceStatus(order, "refunded")).toMatchObject({ ok: false, reason: "use_zibal_refund" });
+      expect(await updateInvoiceStatus(order, "canceled")).toMatchObject({ ok: false, reason: "use_zibal_refund" });
       for (let i = 0; i < 2; i++)
         expect(await reconcileOrder(client, pool._id, order)).toBe("redeemed");
       const second = await createInvoice({
@@ -559,6 +561,38 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       expect(
         (await Product.findById(productId))?.variants[0].inventory.quantity,
       ).toBe(3);
+      // Regular invoices also accept cumulative weighted warehouse receipts.
+      const regularId = id();
+      const source = await db.collection("invoices").findOne({ _id: purchased._id });
+      const { campaignSnapshot: _campaign, checkoutAttemptKey: _attempt, ...regular } = source!;
+      await db.collection("invoices").insertOne({
+        ...regular, _id: regularId, number: "regular-" + regularId, status: "paid",
+        lines: [{
+          productId: weightedProduct, variantId: weightedVariant, sku: "WEIGHT",
+          title: "وزنی", productSlug: "weighted", priceModel: "per_unit",
+          requestedQty: 0.5, requestedUnit: "kg", unitOfMeasure: "kg",
+          unitPriceBase: 1000, unitPriceEffective: 1000, lineTotal: 500,
+        }],
+      });
+      await db.collection("payment_transactions").insertOne({
+        invoiceId: regularId, userId: user, status: "paid", gateway: "zibal", amount: 1100,
+      });
+      const { receiveRegularLine } = await import("./returns");
+      const receiveRegular = (qty: number) => receiveRegularLine(client, String(regularId), 0, qty, String(user));
+      await Promise.all([receiveRegular(0.125), receiveRegular(0.125)]);
+      expect(await weightStock()).toBe(2125);
+      await expect(receiveRegular(0.51)).rejects.toThrow("INVALID_RETURN");
+      await expect(receiveRegular(0.1)).rejects.toThrow("INVALID_RETURN");
+      await db.collection("invoices").updateOne({ _id: regularId }, { $set: { status: "refunded" } });
+      await expect(receiveRegular(0.5)).rejects.toThrow("REVIEW");
+      await db.collection("invoices").updateOne({ _id: regularId }, { $set: { refundStockManagedSeparately: true } });
+      await db.collection("refunds").insertOne({
+        invoiceId: regularId, gateway: "zibal", status: "completed", amount: regular.grandTotal,
+        meta: { zibal: { phase: "completed" } },
+      });
+      await receiveRegular(0.5);
+      expect(await weightStock()).toBe(2500);
+      expect(await db.collection("invoice_returns").countDocuments({ order: String(regularId) })).toBe(2);
     } finally {
       await mongoose.disconnect();
       vi.unstubAllEnvs();

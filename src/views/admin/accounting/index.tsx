@@ -584,6 +584,7 @@ function AccountingInvoices({ model }: { model: LoadedAccountingModel }) {
                     model.setOpenInvoice((current) => (current === invoice.id ? null : invoice.id))
                   }
                   onRefund={() => void model.requestRefund(invoice)}
+                  onReceived={() => void model.load()}
                 />
               ))}
             </TableBody>

@@ -1,5 +1,7 @@
 "use client";
 import DailyReport from "./DailyReport";
+import ZibalCampaignRefund from "./ZibalCampaignRefund";
+import Link from "next/link";
 import { useState } from "react";
 type Report = {
   items:Record<string,{title:string;sku:string;qty:number;requestedQty?:number;requestedUnit?:string;unitOfMeasure?:string;receivedQty?:number;giftRule?:string;priceModel:string}[]>;
@@ -75,6 +77,7 @@ export default function Operations({
         تنظیمات مالی فقط روی نسخهٔ ذخیره‌شده اعمال می‌شوند. توقف اطلاعیه، بودجه
         را متوقف نمی‌کند.
       </p>
+      <p><Link href="/admin/zibal-refunds">تنظیمات و استعلام بازپرداخت زیبال</Link></p>
       <button disabled={busy} onClick={() => run()}>
         بررسی آمادگی و گزارش
       </button>
@@ -297,6 +300,13 @@ export default function Operations({
                   <button disabled={busy}>ثبت تحویل انبار</button></>}
                 </form>
               })}
+              {r.status === "redeemed" &&
+                !r.cancellationPending &&
+                (r.refunded ?? 0) < r.quote.payable && (
+                  <ZibalCampaignRefund order={r.order} pool={r.pool}
+                    remaining={r.quote.payable - (r.refunded ?? 0)} lines={report.items?.[r.order] ?? []}
+                    onChange={() => { void run(); }} />
+                )}
               {r.status === "redeemed" &&
                 !r.cancellationPending &&
                 (r.refunded ?? 0) < r.quote.payable && (

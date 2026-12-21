@@ -130,6 +130,7 @@ export async function recordRefund(
   actor: string,
   returnAll = false,
   parts?: RefundPart[],
+  gatewayRefundId?: string,
 ) {
   if (
     !ObjectId.isValid(order) ||
@@ -190,6 +191,14 @@ export async function recordRefund(
           !row.receipt
         )
           throw Error("REVIEW");
+        const lock = invoice.zibalRefundLock;
+        if ((lock && lock !== gatewayRefundId) || (gatewayRefundId && lock !== gatewayRefundId))
+          throw Error("REFUND_PENDING");
+        const touched = await db.collection("invoices").updateOne(
+          { _id: invoice._id, ...(gatewayRefundId ? { zibalRefundLock: gatewayRefundId } : { zibalRefundLock: { $exists: false } }) },
+          { $inc: { zibalRefundRevision: 1 } }, options,
+        );
+        if (!touched.matchedCount) throw Error("REFUND_PENDING");
         const allocated=parts?allocateRefund(parts,amount,invoice.lines,invoice.shippingTotal,row.allocated):undefined;
         const paid = row.quote.payable;
         const refunded = (row.refunded ?? 0) + amount;
@@ -206,7 +215,7 @@ export async function recordRefund(
             throw Error("REVIEW");
           const { updateInvoiceStatus } =
             await import("@/orders/services/invoiceService");
-          const result = await updateInvoiceStatus(order, "refunded", s);
+          const result = await updateInvoiceStatus(order, "refunded", s, gatewayRefundId);
           if (!result.ok) throw Error("REVIEW");
         }
         const pools =
@@ -257,7 +266,7 @@ export async function recordRefund(
   );
 }
 
-function hasCompleteWarehouseReceipt(invoice: {
+export function hasCompleteWarehouseReceipt(invoice: {
   lines?: Array<{
     priceModel?: string;
     qty?: number;

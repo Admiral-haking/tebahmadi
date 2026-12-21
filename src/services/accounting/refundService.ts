@@ -28,11 +28,13 @@ export async function requestInvoiceRefund(input: {
   if (!invoice || !['paid', 'refunded', 'canceled'].includes(invoice.status)) {
     throw new Error('invoice_not_refundable');
   }
+  if (invoice.campaignSnapshot) throw new Error('use_campaign_refund_workflow');
   const payment = await PaymentTransactionModel.findOne({
     invoiceId: invoice._id,
     status: 'paid',
   }).sort({ paidAt: -1, createdAt: -1 });
   if (!payment) throw new Error('paid_transaction_not_found');
+  if (payment.gateway === 'zibal') throw new Error('use_zibal_refund_workflow');
   const amount = input.amount ?? invoice.grandTotal;
   const operation =
     input.operation?.trim() || (amount === invoice.grandTotal ? 'full' : `partial:${amount}`);
@@ -90,6 +92,7 @@ export async function requestInvoiceRefund(input: {
   const reserved = await InvoiceModel.findOneAndUpdate(
     {
       _id: invoice._id,
+      zibalRefundLock: { $exists: false },
       $expr: {
         $lte: [
           { $add: [{ $ifNull: ['$refundReservedAmount', 0] }, amount] },

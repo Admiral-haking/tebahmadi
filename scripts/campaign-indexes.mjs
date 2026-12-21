@@ -14,6 +14,11 @@ try {
   await events.createIndex({pool:1,created:1},{name:"campaign_event_period"});
   await events.createIndex({expiresAt:1},{expireAfterSeconds:0,name:"campaign_event_expiry"});
   await client.db().collection("campaign_draws").createIndex({expires:1},{expireAfterSeconds:0});
+  await client.db().collection("refunds").createIndex(
+    { gateway: 1, status: 1, "meta.zibal.checkLeaseUntil": 1, requestedAt: 1 },
+    { name: "zibal_refund_sweep" },
+  );
+  await client.db().collection("invoice_returns").createIndex({ order: 1, index: 1, created: -1 }, { name: "invoice_return_history" });
   const entries = client.db().collection("campaign_ledger");
   await entries.createIndex({ pool: 1, account: 1, status: 1 });
   await entries.createIndex({ pool: 1, created: -1 });

@@ -17,8 +17,10 @@ import {
 } from '@mui/material';
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import { Fragment } from 'react';
+import Link from 'next/link';
 
 import type { InvoiceRow } from '../accounting-types';
+import InvoiceWarehouseReceipt from './InvoiceWarehouseReceipt';
 
 const money = (value: number) => new Intl.NumberFormat('fa-IR').format(Math.round(value || 0));
 const count = (value: number) => new Intl.NumberFormat('fa-IR').format(value || 0);
@@ -28,9 +30,10 @@ type Props = {
   open: boolean;
   onToggle: () => void;
   onRefund: () => void;
+  onReceived: () => void;
 };
 
-export default function AccountingInvoiceRows({ invoice, open, onToggle, onRefund }: Props) {
+export default function AccountingInvoiceRows({ invoice, open, onToggle, onRefund, onReceived }: Props) {
   return (
     <Fragment>
       <TableRow hover>
@@ -104,7 +107,7 @@ export default function AccountingInvoiceRows({ invoice, open, onToggle, onRefun
                           ) : null}
                         </TableCell>
                         <TableCell>{line.sku}</TableCell>
-                        <TableCell>{count(line.qty)}</TableCell>
+                        <TableCell>{count(line.orderedQty)} {line.unit}</TableCell>
                         <TableCell>{money(line.unitPrice)}</TableCell>
                         <TableCell>{money(line.lineTotal)}</TableCell>
                       </TableRow>
@@ -128,12 +131,18 @@ export default function AccountingInvoiceRows({ invoice, open, onToggle, onRefun
                     بازپرداخت: {money(invoice.refund.amount)} ({invoice.refund.status})
                   </span>
                 ) : null}
-                {invoice.status === 'paid' && !invoice.refund ? (
+                {invoice.status === 'paid' && invoice.payment?.gateway === 'zibal' && (
+                  <Button size="small" component={Link} href={invoice.campaignSlug ? '/admin/campaigns' : `/admin/zibal-refunds?invoiceId=${invoice.id}`}>
+                    {invoice.campaignSlug ? 'مدیریت بازپرداخت جشنواره' : 'بازپرداخت زیبال'}
+                  </Button>
+                )}
+                {invoice.status === 'paid' && !invoice.refund && invoice.payment?.gateway !== 'zibal' ? (
                   <Button size="small" color="warning" onClick={onRefund}>
                     بازپرداخت کامل
                   </Button>
                 ) : null}
               </Stack>
+              {invoice.canReceive && <InvoiceWarehouseReceipt invoice={invoice} onChange={onReceived} />}
             </Box>
           </Collapse>
         </TableCell>

@@ -65,6 +65,8 @@ export type ProductRow = {
 
 export type InvoiceRow = {
   id: string;
+  campaignSlug?: string;
+  canReceive: boolean;
   number: string;
   status: string;
   createdAt: string;
@@ -89,6 +91,10 @@ export type InvoiceRow = {
     sku: string;
     variantSummary?: string;
     qty: number;
+    priceModel: string;
+    orderedQty: number;
+    receivedQty: number;
+    unit?: string;
     unitPrice: number;
     lineTotal: number;
   }>;

@@ -81,7 +81,11 @@ describe.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       ]);
       const range=reportPeriod.parse({start:"2026-12-21",end:"2026-12-21"});
       expect(await dailyReport(db,[pool],range)).toEqual([
-        {_id:"2026-12-21",paid:1,released:1,reserved:1,payable:100,cost:30,refunded:20,restored:6}
+        {_id:"2026-12-21",paid:1,released:1,reserved:1,payable:100,cost:30,refunded:20,restored:6,
+          averageOrderValue:100,campaignDiscount:0,campaignViews:0,checkoutStarts:0,customers:0,
+          fortuneReadings:0,giftCost:0,giftRetail:0,grossMerchandise:0,landingViews:0,netMerchandise:0,
+          productRefund:0,rewardImpressions:0,rewardRemovals:0,rewardSelections:0,
+          shippingRefund:0,shippingSubsidy:0,unallocatedRefund:20,uniqueVisitors:0}
       ]);
     });
     it("keeps a stable draw and isolates customer facts",async()=>{

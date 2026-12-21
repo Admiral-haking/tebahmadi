@@ -17,6 +17,7 @@ describe("fortune preview", () => {
   });
   it("fails closed and returns only a guest reading when enabled", async () => {
     try {
+      vi.stubEnv("MONGO_URI", "");
       vi.stubEnv("YALDA_PREVIEW", "0");
       expect((await POST(request("198.51.100.1"))).status).toBe(404);
       vi.stubEnv("YALDA_PREVIEW", "1");
