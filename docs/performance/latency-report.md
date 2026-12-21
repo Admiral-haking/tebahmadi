@@ -28,3 +28,15 @@ Two production-mode builds from this integration pass, before and after the cart
 | /yalda |57 → 54|172 → 300|<0.001 → <0.001|626674 → 626728|2723|0|67|52|
 
 One run cannot demonstrate a CLS fix or a speed regression. Investigate intermittent homepage shifts and script execution on populated pages. These transfers exceed 200 KB over the observation window. No Lighthouse, real-device or origin performance claim.
+
+## 2026-12-21 · public edge sample
+
+Five interleaved GET requests per path from one client, fresh curl process per request, one second idle between requests. All values in ms. The resolver and TCP measurements reflect this client network and may include a proxy. TLS is appconnect minus connect. Post-TLS wait includes network, CDN and application work. Transfer is total minus TTFB.
+
+|Path|HTTP|DNS median|TCP median|TLS median|Post-TLS median|TTFB min / median / max|Transfer median|
+|---|---|---:|---:|---:|---:|---:|---:|
+| / | 200 | 0.018|0.089|580.842|572.843 | 1082 / 1154 / 1494 | 826.98 |
+| /cart | 200 | 0.02|0.085|527.293|580.447 | 1063 / 1098 / 1329 | 335.13 |
+| /yalda | 404 | 0.016|0.087|539.378|477.939 | 909 / 1036 / 1536 | 271.939 |
+
+The ArvanCloud domain was active and assigned name servers matched current delegation. No DNS or cache settings were changed. Yalda returned a 404 for every request and is excluded from successful storefront comparisons. Both successful paths missed the 500 ms median target. The previous 6.54 s delay was not reproduced. Five observations cannot establish tail latency, origin timing, cache hit rates or browser rendering performance.

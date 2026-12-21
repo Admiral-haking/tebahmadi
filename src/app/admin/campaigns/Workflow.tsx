@@ -29,6 +29,8 @@ export default function Workflow({
     [source, pick] = useState(""),
     [edge, mode] = useState<Edge>("requires"),
     [warning, warn] = useState("");
+  const [clipboard,copyRule]=useState<Rule>();
+  const pan=useRef<{x:number;y:number;left:number;top:number}|null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const nodes = data.groups.flatMap((g, i) =>
     g.rules.map((r, j) => ({
@@ -132,9 +134,43 @@ export default function Workflow({
           بازنشانی نما
         </button>
       </nav>
+      <div>
+        <button disabled={!source} onClick={()=>{
+          const node=nodes.find(n=>n.r.id===source);
+          if(node)copyRule(structuredClone(node.r));
+          pick("");
+        }}>کپی قانون انتخاب‌شده</button>
+        {clipboard && <label>درج «{clipboard.title}» بدون روابط قبلی
+          <select value="" onChange={event=>{
+            if(!event.target.value)return;
+            const index=Number(event.target.value);
+            const rule=structuredClone(clipboard);
+            rule.id="r"+crypto.randomUUID().slice(0,8);
+            rule.requires=[];rule.excludes=[];rule.replaces=[];
+            edit(draft=>draft.groups[index].rules.push(rule));
+            pick("");
+          }}>
+            <option value="">انتخاب گروه مقصد</option>
+            {data.groups.map((group,i)=><option key={group.id} value={i} disabled={group.rules.length>=64}>{group.title}</option>)}
+          </select>
+        </label>}
+      </div>
       <p role="alert">{warning}</p>
       <div
         ref={viewport}
+        onPointerDown={event=>{
+          if(event.pointerType!=="mouse" || event.button!==0 ||
+            (event.target as Element).closest("button,[draggable=true],a,input,select"))return;
+          const el=event.currentTarget;
+          el.setPointerCapture(event.pointerId);
+          pan.current={x:event.clientX,y:event.clientY,left:el.scrollLeft,top:el.scrollTop};
+        }}
+        onPointerMove={event=>{
+          const origin=pan.current;
+          if(!origin || !event.currentTarget.hasPointerCapture(event.pointerId))return;
+          event.currentTarget.scrollTo(origin.left+origin.x-event.clientX,origin.top+origin.y-event.clientY);
+        }}
+        onLostPointerCapture={()=>{pan.current=null}}
         tabIndex={0}
         aria-label="نقشه گردش کار"
         style={{

@@ -320,13 +320,21 @@ export default function CartSummary({
       <Stack spacing={1.5}>
         {promotion&&<Box dir="rtl" sx={{border:"1px solid",borderColor:"divider",borderRadius:3,p:2}}>
           <Typography fontWeight={700}>{promotion.summary.title}</Typography>
-          {promotion.options.map(option=><Box key={option.id} sx={{my:1}}>
+          {promotion.options.map(option=><Box key={option.id} sx={{my:1,p:1.5,borderRadius:2,border:"1px solid",borderColor:option.confirmed||campaignSelected.includes(option.id)?"success.main":"divider"}}>
+          <Typography variant="caption">{option.groupTitle} · حداکثر {option.limit.toLocaleString("fa-IR")} انتخاب</Typography>
+          {option.locked&&<Typography variant="body2">انتخاب این گروه با رزرو یا خرید قبلی قفل شده است.</Typography>}
+          {option.requirements.length>0&&<Typography variant="body2">نیازمند {option.requirements.join("، ")}</Typography>}
+          <br/>
           <label><input type="checkbox" disabled={option.locked||(!campaignSelected.includes(option.id)&&option.reason==="موجودی کافی نیست")} checked={option.confirmed||campaignSelected.includes(option.id)} onChange={event=>{
            const checked=event.target.checked
-           const conflicts=promotion.options.filter(o=>campaignSelected.includes(o.id)&&(option.excludes.includes(o.id)||o.excludes.includes(option.id)||(o.group===option.group&&option.limit===1)))
+           const conflicts=promotion.options.filter(o=>(o.confirmed||campaignSelected.includes(o.id))&&(option.replaces.includes(o.id)||option.excludes.includes(o.id)||o.excludes.includes(option.id)||(o.group===option.group&&option.limit===1)))
+           if(checked&&conflicts.some(o=>o.locked)){window.alert("این انتخاب با هدیهٔ قفل‌شده سازگار نیست.");return}
+           if(checked&&promotion.options.filter(o=>o.group===option.group && campaignSelected.includes(o.id) && !conflicts.includes(o)).length>=option.limit){
+             window.alert("برای انتخاب هدیهٔ جدید ابتدا یکی از انتخاب‌های این گروه را بردارید.");return
+           }
            if(checked&&conflicts.length&&!window.confirm('با این انتخاب، این موارد حذف می‌شوند: '+conflicts.map(o=>o.title).join('، ')))return
            selectCampaign(prev=>checked?[...prev.filter(id=>!conflicts.some(o=>o.id===id)),option.id]:prev.filter(id=>id!==option.id))
-          }}/>{option.title}</label><Typography variant="body2">{[option.gift && "یک واحد "+option.gift,option.description,option.confirmed?"انتخاب ثبت‌شده · "+option.reason:option.reason].filter(Boolean).join(" · ")}</Typography></Box>)}
+          }}/>{option.title}</label><Typography variant="body2">{[option.gift && "یک واحد "+option.gift,option.giftSku,option.description,option.confirmed?"انتخاب ثبت‌شده · "+option.reason:option.reason].filter(Boolean).join(" · ")}</Typography></Box>)}
           {promotion.summary.gifts.map(g=><Line key={g.rule} label={"هدیه · "+g.title+" · "+g.sku} value="رایگان"/>)}
           {promotion.summary.effects.filter(e=>e.action!=="gift").map(e=><Line key={e.id} label={e.title} value={e.amount?formatToman(e.amount):'✓'}/>)}
           {!!promotion.summary.productSavings&&<Line label="صرفه‌جویی کالا" value={formatToman(promotion.summary.productSavings)}/>}
