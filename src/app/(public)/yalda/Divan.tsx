@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useAuth } from "@/auth/auth-context";
+import { useLoginDialog } from "@/auth/login-dialog";
 import type { readFortune } from "@/campaigns/fortune";
 import s from "./night.module.css";
 
@@ -21,6 +23,8 @@ export default function Divan({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [giftOpen, setGiftOpen] = useState(false);
+  const { user, status } = useAuth();
+  const { openLogin } = useLoginDialog();
   const skip=useRef<(()=>void)|null>(null);
   const result = useRef<HTMLHeadingElement>(null);
   const giftHeading = useRef<HTMLHeadingElement>(null);
@@ -156,7 +160,12 @@ export default function Divan({
         <div id="yalda-gift-result" hidden={!giftOpen} className={s.giftResult}>
           <h2 tabIndex={-1} ref={giftHeading}>{copy.gift.title}</h2>
           <p>{preview ? "در پیش‌نمایش هدیه واقعی صادر نمی‌شود." : "هدایای قابل استفاده و شرایط آن‌ها پس از بررسی سبد مشخص می‌شوند."}</p>
-          {!preview && <Link className={s.giftLink} href="/cart">{copy.gift.continue}</Link>}
+          {!preview && (user
+            ? <Link className={s.giftLink} href={"/cart?campaign=" + encodeURIComponent(slug)}>{copy.gift.continue}</Link>
+            : <button disabled={status === "idle" || status === "loading"}
+                onClick={() => openLogin(() => giftHeading.current?.focus())}>
+                ورود برای بررسی هدایا
+              </button>)}
         </div>
       </section>}
       <div role="status">{message}</div>

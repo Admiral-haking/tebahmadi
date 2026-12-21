@@ -4,6 +4,7 @@ import PoetryClearance from "./PoetryClearance";
 import dynamic from "next/dynamic";
 import VariantPicker from "./VariantPicker";
 import Operations from "./Operations";
+import RevisionReview from "./RevisionReview";
 import { useEditorDrafts, type Draft } from "./useEditorDrafts";
 import { useEffect, useState } from "react";
 import { DateTime } from "luxon";
@@ -531,6 +532,17 @@ export default function Studio() {
           </nav>
           <details>
             <summary>تاریخچه تغییرات · ۲۰ نسخه اخیر</summary>
+            {!!history.length && <RevisionReview key={d.slug} draft={d}
+              versions={history.map(row => row.version)}
+              restore={data => {
+                if (data.slug !== d.slug) return;
+                undo([...past.slice(-29), d]);
+                redo([]);
+                set(structuredClone(data));
+                mark(true);
+                result([]);
+                say("نسخه به پیش‌نویس بازگردانده شد. برای ثبت، ذخیره کنید.");
+              }} />}
             {history.map((row) => (
               <button
                 key={row.version}

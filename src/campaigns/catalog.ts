@@ -16,12 +16,13 @@ type DisplayPool = Pick<Pool, "remaining" | "checkout"> & {
 };
 export function displayPrices(rows: DisplayPool[], now: Date) {
   const prices = new Map<string, number>();
-  // Never promote a lower priority version over a potentially applicable higher one.
+  // Rows are in checkout priority order. A hidden campaign can still win
+  // checkout, so publishing a lower-priority price could understate the charge.
   const first = rows.find(
     (p) =>
       p.data.start &&
       p.data.end &&
-      p.checkout?.catalog === true &&
+      p.checkout &&
       Date.parse(p.data.start) <= +now &&
       +now < Date.parse(p.data.end),
   );

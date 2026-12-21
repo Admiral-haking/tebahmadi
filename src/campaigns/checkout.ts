@@ -125,6 +125,9 @@ export function calculate(
       g.rules.map((r) => ({
         id: r.id,
         title: r.title,
+        action: r.action,
+        amount: r.amount,
+        cap: r.cap,
         description: r.description,
         gift: r.action === "gift" ? inventory.get(r.sku)?.title : undefined,
         locked:g.lock && g.rules.some(rule=>confirmed.includes(rule.id)),
@@ -132,6 +135,7 @@ export function calculate(
         group: g.id,
         groupTitle:g.title,
         replaces:r.replaces,
+        requires:r.requires,
         requirements:r.requires.map(id=>data.groups.flatMap(group=>group.rules).find(rule=>rule.id===id)?.title).filter(Boolean),
         giftSku:r.action==="gift"?r.sku:undefined,
         limit: g.limit,

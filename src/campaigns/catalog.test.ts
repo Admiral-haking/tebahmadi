@@ -30,7 +30,8 @@ it("hides suppressed, exhausted and expired promotions", () => {
   expect(displayPrices([row], new Date(row.data.end)).size).toBe(0);
 });
 
-it("skips higher-priority campaigns that do not publish catalog prices",()=>{
+it("does not advertise a lower-priority price when a hidden campaign may win",()=>{
   const hidden={...row,checkout:{...row.checkout,catalog:false,priority:2}};
-  expect(displayPrices([hidden,row],now).get("a")).toBe(30);
+  expect(displayPrices([hidden,row],now).has("a")).toBe(false);
+  expect(displayPrices([{...hidden,data:{...hidden.data,end:now.toISOString()}},row],now).get("a")).toBe(30);
 });

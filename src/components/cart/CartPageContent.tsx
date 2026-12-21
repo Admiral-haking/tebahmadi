@@ -67,7 +67,7 @@ const collectVariantIdentityKeys = (variant: Record<string, unknown>): string[] 
   return Array.from(keys);
 };
 
-export default function CartPageContent() {
+export default function CartPageContent({ campaignFocus }: { campaignFocus?: string } = {}) {
   usePaymentCleanup();
   const { state, lines, savedLines, clear, addFixedLine, addPerUnitLine, syncLineConstraints } = useCart();
   const [upsellProducts, setUpsellProducts] = React.useState<UpsellProduct[]>([]);
@@ -646,6 +646,7 @@ export default function CartPageContent() {
                   </Stack>
                 )}
                 <CartSummary
+                  campaignFocus={campaignFocus}
                   show={activeStep === 1}
                   action={activeStep === 0 ? renderStepper : undefined}
                   beforeCheckout={activeStep === 1 ? validateCheckoutDetails : undefined}

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import CartPageContent from "@/components/cart/CartPageContent";
 import BuyLinkHandler from "@/components/cart/BuyLinkHandler";
 import { generatePageMetadata } from "@/seo/services/metadataGenerator";
+import { campaignFocus } from "@/components/cart/reward-focus";
 
 export const dynamic = 'force-dynamic';
 
@@ -11,9 +12,12 @@ export async function generateMetadata(): Promise<Metadata> {
     return metadata;
 }
 
-export default async function Page() {
+export default async function Page({ searchParams }: {
+    searchParams: Promise<{ campaign?: string | string[] }>;
+}) {
+    const focus = campaignFocus((await searchParams).campaign);
     return <>
         <BuyLinkHandler />
-        <CartPageContent />
+        <CartPageContent campaignFocus={focus} />
     </>
 }
