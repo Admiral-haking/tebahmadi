@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import WeightedRefundSuggestion from '@/components/admin/WeightedRefundSuggestion';
 import { Alert, Box, Button, Checkbox, FormControlLabel, Stack, TextField, Typography } from '@mui/material';
 
 type Config = { enabled: boolean; accountId: string; tokenConfigured: boolean; keyReady: boolean };
@@ -92,6 +93,7 @@ export default function ZibalRefunds({ invoiceId }: { invoiceId: string }) {
         <Button type="button" onClick={() => void inspectInvoice(selectedInvoice)}>بررسی فاکتور</Button>
         {preview && <>
           <Typography>مانده قابل بازپرداخت {preview.remaining.toLocaleString('fa-IR')} تومان</Typography>
+          {preview.allocationAvailable && <WeightedRefundSuggestion key={selectedInvoice} invoiceId={selectedInvoice} disabled={busy || !preview.remaining} />}
           {!preview.allocationAvailable && <Alert severity="warning">بازپرداخت قبلی تفکیک نشده است. فقط بازپرداخت کل مانده مجاز است.</Alert>}
           {preview.allocationAvailable && preview.lines.map((line, index) => <TextField key={index}
             name={'line' + index} label={line.title + ' · ' + line.sku} type="number"

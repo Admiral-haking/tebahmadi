@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import type { RefundPart } from '@/campaigns/refundAllocation';
+import WeightedRefundSuggestion from '@/components/admin/WeightedRefundSuggestion';
 
 type Line = { title: string; sku: string };
 export default function ZibalCampaignRefund({ order, pool, remaining, lines, onChange }: {
@@ -39,6 +40,7 @@ export default function ZibalCampaignRefund({ order, pool, remaining, lines, onC
       } catch (error) { setMessage(error instanceof Error ? error.message : 'درخواست ناموفق بود.'); }
       finally { setBusy(false); }
     }}>
+      <WeightedRefundSuggestion invoiceId={order} pool={pool} disabled={busy || remaining <= 0} />
       <label>مبلغ به تومان<input name="amount" type="number" min="1" max={remaining} step="1" required /></label>
       {lines.map((line, index) => <label key={index}>{line.title} · {line.sku}<input name={'line' + index} type="number" min="0" step="1" /></label>)}
       <label>سهم ارسال<input name="shipping" type="number" min="0" step="1" /></label>
