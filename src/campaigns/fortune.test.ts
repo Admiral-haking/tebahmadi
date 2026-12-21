@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import poems from "./hafez.json";
+import { NextRequest } from "next/server";
 import { POST } from "@/app/api/campaigns/yalda/fortune/route";
 
+const request=(ip:string)=>new NextRequest("http://localhost/api/campaigns/yalda/fortune",{method:"POST",headers:{"x-forwarded-for":ip}});
 describe("fortune preview", () => {
   it("has a complete sequence of nonempty couplets", () => {
     expect(poems).toHaveLength(495);
@@ -16,9 +18,9 @@ describe("fortune preview", () => {
   it("fails closed and returns only a guest reading when enabled", async () => {
     try {
       vi.stubEnv("YALDA_PREVIEW", "0");
-      expect((await POST()).status).toBe(404);
+      expect((await POST(request("198.51.100.1"))).status).toBe(404);
       vi.stubEnv("YALDA_PREVIEW", "1");
-      const res = await POST();
+      const res = await POST(request("198.51.100.2"));
       expect(res.headers.get("cache-control")).toContain("no-store");
       const body = await res.json();
       expect(body).toEqual({
@@ -38,4 +40,12 @@ it("respects the editor's enabled set and interpretation",async()=>{
  expect(pickFortune(settings)).toBeNull();
  settings[3].enabled=true;
  expect(pickFortune(settings)).toMatchObject({number:4,lines:poems[3],reflection:"تعبیر منتخب"});
+});
+
+it("rate limits repeated public fortune requests per client",async()=>{
+ vi.stubEnv("YALDA_PREVIEW","0");
+ const req=request("198.51.100.77");
+ for(let i=0;i<20;i++)expect((await POST(req)).status).toBe(404);
+ expect((await POST(req)).status).toBe(429);
+ vi.unstubAllEnvs();
 });
