@@ -35,6 +35,20 @@ test.beforeEach(async ({ context }) => {
   });
 });
 
+test('cart typography is styled before client JavaScript loads', async ({ page }) => {
+  await page.route(/\/_next\/static\/.*\.js(?:\?|$)/, route => route.abort());
+  await page.goto('/cart');
+  const heading = page.getByRole('heading', { name: 'سبد خرید', exact: true });
+  await expect(heading).toHaveCSS('font-size', '20px');
+  await expect(heading).toHaveCSS('margin-top', '0px');
+  await expect(page.locator('.teb-announcement__content')).toHaveCSS('direction', 'rtl');
+  await expect(page.getByRole('contentinfo')).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) < 900) {
+    await expect(page.locator('.teb-mobile-header__row')).toHaveCSS('padding-left', '8px');
+    await expect(page.locator('.teb-cart-container')).toHaveCSS('padding-left', '16px');
+  }
+});
+
 test('guest browses a product and adds it to the cart', async ({ page, context }) => {
   expect((await context.request.get('/api/admin/refund-policy')).status()).toBe(401);
   await page.goto('/yalda');
@@ -55,8 +69,8 @@ test('cart and store keep their mobile gutters after hydration', async ({ page }
   ]) {
     await page.goto(path);
     const containers = page.locator(selector);
-    await expect(containers.first()).toBeVisible();
-    // The store has separate category and product containers.
+    // Each of these routes has one container after streamed markup is settled.
+    await expect(containers).toHaveCount(1);
     for (const container of await containers.all()) {
       await expect(container).toBeVisible();
       await expect(container).toHaveCSS('padding-left', '16px');

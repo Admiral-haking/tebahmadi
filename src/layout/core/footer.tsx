@@ -1,5 +1,3 @@
-"use server";
-
 import React from "react";
 import { Box, Container, Divider, Stack, Typography } from "@mui/material";
 import Grid from "@mui/material/Grid";
@@ -7,7 +5,7 @@ import Link from "next/link";
 
 import Logo from "@/components/logo";
 import { BRAND } from "@/config/brand";
-import { loadSiteInfo } from "@/lib/cache";
+import type { loadSiteInfo } from "@/lib/cache";
 import Socials from "../components/socials";
 import ZibalTrustBadge from "./zibal-trust-badge";
 import EnamadTrustBadge from "./enamad-trust-badge";
@@ -27,8 +25,7 @@ const contentLinks = [
   { href: "/page/privacy", label: "حریم خصوصی" },
 ];
 
-export default async function Footer() {
-  const siteInfo = await loadSiteInfo();
+export default function Footer({ siteInfo }: { siteInfo: Awaited<ReturnType<typeof loadSiteInfo>> }) {
   const appName = normalizePersianText(siteInfo?.appName ?? BRAND.name).trim();
   const phones = siteInfo?.phones?.filter((phone) => phone.number?.trim()) ?? [];
   const addresses = siteInfo?.addresses ?? [];

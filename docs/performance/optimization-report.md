@@ -56,3 +56,30 @@ went from 95 to 98, with LCP 1480 to 1185 ms. Final accessibility was 100 in
 both runs. Mobile performance and LCP targets remain unmet. Store and cart
 layout shifts still exceed .1 in short local sampling. Field INP,
 production latency, memory, CPU and cache effectiveness remain unverified.
+
+## Server-rendered RTL styles, 2026-12-22
+
+The RTL theme now streams its Emotion styles through the MUI Next.js
+provider. The initial HTML also retains the header and mobile gutter rules
+through hydration. The footer reuses the site information already loaded by
+the layout.
+
+In a local production build with isolated MongoDB fixtures, Chrome 159,
+reduced motion and external requests blocked, a 1.6-second trace measured
+the sum of layout shifts without recent input. The control was one run.
+The updated values below were consistent across three runs except desktop
+cart, which ranged from 0.0498 to 0.0647 before the footer change. The final
+footer change measured 0.0498 in one further trace.
+
+| Route | 390px control → updated | 1440px control → updated |
+|---|---:|---:|
+| / | 0.0121 → 0.0057 | 0.0027 → 0.0003 |
+| /store | 0.1595 → 0.0057 | 0.0520 → 0.0003 |
+| /product/e2e-herbal | 0.0121 → 0.0057 | 0.0028 → 0.0003 |
+| /cart | 0.3899 → 0.0057 | 0.5370 → 0.0498 |
+
+The separate three-run mobile sampler measured 0.0057 CLS on the four store
+routes. The local Yalda preview still measured 0.2594 CLS. This is a short
+lab observation, and the control sample is too small to establish field
+performance. The preview is not a published campaign. Mobile Lighthouse,
+field INP and production timings were not remeasured for this change.

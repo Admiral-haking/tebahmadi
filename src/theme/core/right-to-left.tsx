@@ -1,21 +1,19 @@
 "use client";
 
-import createCache from '@emotion/cache';
 import rtlPlugin from 'stylis-plugin-rtl';
-import { CacheProvider } from '@emotion/react';
-
+import { AppRouterCacheProvider } from '@mui/material-nextjs/v15-appRouter';
 
 type RTLProps = {
     children: React.ReactNode;
 };
 
-const cacheRtl = createCache({
+const rtlOptions = {
     key: 'rtl',
     prepend: true,
     stylisPlugins: [rtlPlugin],
-});
+};
 
 export function RTL({ children }: RTLProps) {
-
-    return <CacheProvider value={cacheRtl}>{children}</CacheProvider>
+    // Stream the RTL styles with the markup and hydrate the same cache in the browser.
+    return <AppRouterCacheProvider options={rtlOptions}>{children}</AppRouterCacheProvider>;
 }

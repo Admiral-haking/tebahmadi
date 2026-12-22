@@ -51,11 +51,12 @@ export function AnnouncementBar({
                 >
                     <Stack
                         className="teb-announcement__content"
+                        dir="rtl"
                         direction="row"
                         alignItems="center"
                         justifyContent="flex-start"
                         gap={{ xs: 1, sm: 1.5 }}
-                        sx={{ flex: 1, minWidth: 0, direction: "rtl" }}
+                        sx={{ flex: 1, minWidth: 0 }}
                     >
                         <StoreOrnament />
                         <Box className="teb-announcement__copy">
