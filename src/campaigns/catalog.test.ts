@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { displayPrices, reducedPrice } from "./catalog";
+import { displayPrices, publicDisplayPrices, reducedPrice } from "./catalog";
 const now = new Date("2026-01-01T00:00:00Z");
 const row = {
   remaining: 100,
@@ -46,4 +46,15 @@ it("combines only explicitly stackable public prices in priority order", () => {
   const third = { ...second, data: { ...second.data, slug: "third", prices: [{ id: "p", name: "test", sku: "a", price: 10 }] } };
   expect(displayPrices([first, { ...second, checkout: { ...second.checkout, stacking: "exclusive" } }, third], now).get("a")).toBe(10);
   expect(displayPrices([first, { ...second, data: { ...second.data, slug: "first" } }], now).get("a")).toBe(30);
+});
+
+it("publishes only guest-eligible, non-personalized prices to public feeds and schema", () => {
+  const publicRow = { ...row, checkout: { ...row.checkout, guestPricing: true },
+    data: { ...row.data, groups: [], freight: null } };
+  expect(publicDisplayPrices([publicRow], now).get('a')).toBe(30);
+  expect(publicDisplayPrices([{ ...publicRow, checkout: { ...publicRow.checkout, guestPricing: false } }], now).size).toBe(0);
+  expect(publicDisplayPrices([{ ...publicRow, checkout: { ...publicRow.checkout, limit: 1 } }], now).size).toBe(0);
+  expect(publicDisplayPrices([{ ...publicRow, checkout: { ...publicRow.checkout, dailyBudget: 100 } }], now).size).toBe(0);
+  expect(publicDisplayPrices([{ ...publicRow, data: { ...publicRow.data, groups: [{}] } }], now).size).toBe(0);
+  expect(publicDisplayPrices([{ ...publicRow, data: { ...publicRow.data, freight: 0 } }], now).size).toBe(0);
 });

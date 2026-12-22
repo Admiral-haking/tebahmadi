@@ -2,6 +2,7 @@ import { cache } from "react";
 import { connectMongoose } from "@/lib/mongoose";
 import { supportsMongoTransactions } from "@/lib/mongo";
 import type { Pool } from "./checkout";
+import { guestPriceEligible } from "./guest-pricing";
 
 export function activeFilter(now: Date) {
   return {
@@ -13,6 +14,9 @@ export function activeFilter(now: Date) {
 }
 type DisplayPool = Pick<Pool, "remaining" | "checkout"> & {
   data: Pick<Pool["data"], "prices" | "start" | "end"> & { slug?: string };
+};
+type PublicDisplayPool = Omit<DisplayPool, 'data'> & {
+  data: DisplayPool['data'] & { groups: unknown[]; freight: number | null };
 };
 export function displayPrices(rows: DisplayPool[], now: Date) {
   const prices = new Map<string, number>();
@@ -45,22 +49,34 @@ export function reducedPrice(base: number, configured?: number) {
     ? configured
     : undefined;
 }
-// Request-scoped only. No account, coupon or eligibility data in public output.
-export const catalogPrices = cache(async () => {
-  const empty = new Map<string, number>();
-  if (process.env.CAMPAIGN_CHECKOUT !== "1") return empty;
+// Public feeds and structured data cannot express a customer's eligibility.
+// A daily cap also needs ledger state, so omit these offers from public claims.
+export function publicDisplayPrices(rows: PublicDisplayPool[], now: Date) {
+  const eligible = rows.filter(guestPriceEligible);
+  if (eligible.some(row => row.checkout?.dailyBudget !== undefined)) return new Map<string, number>();
+  return displayPrices(eligible, now);
+}
+
+// Request-scoped only. No account or coupon data is queried here.
+const catalogPools = cache(async (): Promise<PublicDisplayPool[]> => {
+  if (process.env.CAMPAIGN_CHECKOUT !== "1") return [];
   try {
     const mongo = await connectMongoose();
-    if (!supportsMongoTransactions()) return empty;
+    if (!supportsMongoTransactions()) return [];
     const now = new Date();
     const rows = await mongo.connection
       .db!.collection("campaign_pools")
-      .find<DisplayPool>(activeFilter(now), {
+      .find<PublicDisplayPool>(activeFilter(now), {
         projection: {
           "data.prices": 1,
           "data.start": 1,
           "data.end": 1,
+          "data.groups": { $slice: 1 },
+          "data.freight": 1,
           "checkout.catalog": 1,
+          "checkout.guestPricing": 1,
+          "checkout.limit": 1,
+          "checkout.dailyBudget": 1,
           "checkout.stacking": 1,
           "data.slug": 1,
           remaining: 1,
@@ -69,9 +85,12 @@ export const catalogPrices = cache(async () => {
       .sort({ "checkout.priority": -1, _id: 1 })
       .limit(32)
       .toArray();
-    return displayPrices(rows, now);
+    return rows;
   } catch {
     console.warn("Campaign catalog unavailable");
-    return empty;
+    return [];
   }
 });
+
+export const catalogPrices = cache(async () => displayPrices(await catalogPools(), new Date()));
+export const publicCatalogPrices = cache(async () => publicDisplayPrices(await catalogPools(), new Date()));

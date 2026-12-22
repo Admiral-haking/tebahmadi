@@ -218,7 +218,7 @@ async function getProductsByUrls(pageUrls: string[], baseUrl?: URL, now?: Date) 
     };
   }
 
-  const campaignPrices = await (await import("@/campaigns/catalog")).catalogPrices();
+  const campaignPrices = await (await import("@/campaigns/catalog")).publicCatalogPrices();
   const products = await ProductModel.find({ slug: { $in: slugs } })
     .lean()
     .exec();
@@ -359,7 +359,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ error: 'Invalid sort parameter' }, { status: 400 });
     }
 
-    const result = await getProductsByPage(page, sort, baseUrl, now, await (await import("@/campaigns/catalog")).catalogPrices());
+    const result = await getProductsByPage(page, sort, baseUrl, now, await (await import("@/campaigns/catalog")).publicCatalogPrices());
     return NextResponse.json(result);
   }
 

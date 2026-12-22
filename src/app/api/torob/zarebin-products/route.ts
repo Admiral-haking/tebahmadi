@@ -5,7 +5,7 @@ import CategoryModel from '@/catalog/models/Category';
 import MediaModel from '@/media/models/Media';
 import { effectiveUnitPrice } from '@/catalog/services/productService';
 import { connectMongoose } from '@/lib/mongoose';
-import { catalogPrices, reducedPrice } from '@/campaigns/catalog';
+import { publicCatalogPrices, reducedPrice } from '@/campaigns/catalog';
 import { resolveSiteBaseUrl, toAbsoluteUrl } from '@/seo/utils/url';
 import { Types } from 'mongoose';
 
@@ -105,7 +105,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
   const baseUrl = resolveSiteBaseUrl();
   const now = new Date();
-  const campaignPrices = await catalogPrices();
+  const campaignPrices = await publicCatalogPrices();
 
   // ساخت کور محصولات فعال
   const baseQuery: Record<string, unknown> = { status: 'active' };

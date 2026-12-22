@@ -110,3 +110,8 @@ Account cart addresses are kept in the checkout session and excluded from
 shared cart storage. A paid invoice records the cart revision used at checkout.
 If that revision has changed, the newer cart is preserved. The existing invoice
 maintenance worker retries pending paid-cart cleanup after failures.
+
+The public catalog projection was also checked against an isolated replica set.
+The subsequent full run passed 365 tests, ESLint, TypeScript, the production
+build and all 14 browser cases. Public feeds and product structured data omit
+personalized, shipping-dependent and daily-capped campaign prices.

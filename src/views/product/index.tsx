@@ -6,7 +6,7 @@ import ProductDetailView from "./components/view";
 import SimilarProducts from "./components/similar";
 import type { ProductDetailData } from "./data";
 import { getProductDetail } from "./cached-data";
-import { catalogPrices, reducedPrice } from "@/campaigns/catalog";
+import { publicCatalogPrices, reducedPrice } from "@/campaigns/catalog";
 import { resolveSiteBaseUrl, toAbsoluteUrl } from "@/seo/utils/url";
 
 const PRICE_CURRENCY = "IRR";
@@ -151,7 +151,7 @@ export default async function ProductView({
     const baseUrl = resolveSiteBaseUrl();
     const productUrl = toAbsoluteUrl(`/product/${product.slug}`, baseUrl);
     const imageUrls = collectProductImageUrls(product, baseUrl ?? undefined);
-    const offerEntries = buildOfferEntries(product, productUrl, await catalogPrices());
+    const offerEntries = buildOfferEntries(product, productUrl, await publicCatalogPrices());
     const offersSchema = createOffersSchema(offerEntries);
     const categories = (product.categories ?? [])
         .map((category) => category?.name?.trim())
