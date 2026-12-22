@@ -14,6 +14,7 @@ import { reconcileOrder } from "@/campaigns/reconcile";
 import { reportPoolIds } from "@/campaigns/report-pools";
 import { hasTargeting } from "@/campaigns/targeting";
 import { validateTargetReferences } from "@/campaigns/target-references";
+import { hasFortuneGateIndexes } from "@/campaigns/fortune-gate";
 const key = z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/);
 const input = z.discriminatedUnion("operation", [
   z.strictObject({
@@ -175,6 +176,10 @@ async function handle(req: NextRequest, write: boolean) {
     if (!revision || revision.version !== version)
       return reply({ error: "نسخه تغییر کرده است" }, 409);
     const data = revision.data;
+    if (data.requireFortune && (command.catalog || command.guestPricing))
+      return reply({ error: "قیمت وابسته به فال را نمی‌توان عمومی نمایش داد." }, 422);
+    if (data.requireFortune && !await hasFortuneGateIndexes(db))
+      return reply({ error: "ابتدا ایندکس‌های اتصال فال را آماده کنید." }, 409);
     if (hasTargeting(data.targeting) && (command.catalog || command.guestPricing))
       return reply({ error: "جشنواره دارای شرط مشتری یا سبد را نمی‌توان به عنوان قیمت عمومی نمایش داد." }, 422);
     if (!(await validateTargetReferences(db, data.targeting)))

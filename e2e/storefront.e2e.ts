@@ -1,8 +1,10 @@
 import { test, expect, type BrowserContext } from '@playwright/test';
 import jwt from 'jsonwebtoken';
 import { MongoClient, ObjectId } from 'mongodb';
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import fixture from './fixtures.json';
+import yalda from '../src/campaigns/yalda-template.json';
 
 async function authenticate(context: BrowserContext, role: 'admin' | 'customer', baseURL: string) {
   let id = fixture.admin;
@@ -337,4 +339,54 @@ test('login dialog loads on demand and can be closed and reopened', async ({ pag
   await expect(dialog).toBeHidden();
   await entry.click();
   await expect(dialog.getByLabel('شماره همراه')).toBeVisible();
+});
+
+test('guest fortune survives login and unlocks only the authenticated account', async ({ page, context }) => {
+  const client = await MongoClient.connect(process.env.E2E_MONGO_URI!);
+  const db = client.db();
+  const pool = 'yalda_' + randomInt(1_000_000_000);
+  const phone = '+98912' + String(randomInt(0, 10_000_000)).padStart(7, '0');
+  const account = new ObjectId();
+  const now = Date.now();
+  try {
+    const readings = db.collection('campaign_fortune_readings');
+    await readings.createIndex({ pool: 1, claimedBy: 1 }, { name: 'fortune_account_once', unique: true,
+      partialFilterExpression: { claimedBy: { $type: 'string' } } });
+    await readings.createIndex({ expiresAt: 1 }, { name: 'fortune_reading_expiry', expireAfterSeconds: 0 });
+    const poems = JSON.parse(readFileSync('src/campaigns/hafez.json', 'utf8'));
+    const fingerprint = createHash('sha256').update(JSON.stringify(poems)).digest('hex');
+    await db.collection('campaign_publication_settings').updateOne({ _id: 'hafez' as never },
+      { $setOnInsert: { approved: true, fingerprint, edition: 'isolated test', reference: 'test fixture', version: 1 } },
+      { upsert: true });
+    await db.collection('campaign_pools').insertOne({ _id: pool as never, version: 1, enabled: true,
+      remaining: 1000, held: 0, consumed: 0, stock: {}, timeoutMs: 60000,
+      checkout: { catalog: false, priority: 1, coupons: 'after', limit: null, actor: 'test', updated: new Date() },
+      data: { schema: 1, ...yalda, requireFortune: true, start: new Date(now - 60000).toISOString(),
+        end: new Date(now + 3600000).toISOString(), prices: [], freight: null, groups: [], scenarios: [] } });
+    await db.collection('users').insertOne({ _id: account, phone, roles: ['customer'], fname: 'آزمایشی' });
+    await db.collection('logincodes').insertOne({ phone, code: '4826', attempts: 0, expiresAt: new Date(now + 300000) });
+    // The SMS delivery is isolated. Verification uses the real application endpoint.
+    await context.route('**/api/auth/request-code', route => route.fulfill({ json: { ok: true } }));
+    expect((await page.goto('/yalda'))?.status()).toBe(200);
+    await page.getByRole('button', { name: 'نیت کردم، فالم را بگیر' }).click();
+    await expect(page.getByRole('heading', { name: /غزل شماره/ })).toBeVisible();
+    expect((await context.request.post('/api/campaigns/yalda/claim')).status()).toBe(401);
+    await page.getByRole('button', { name: 'هدیه‌ام را باز کن' }).click();
+    await page.getByRole('button', { name: 'ورود برای بررسی هدایا' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('شماره همراه').fill(phone);
+    await dialog.getByRole('button', { name: 'ارسال کد پیامکی' }).click();
+    for (const [i, digit] of [...'4826'].entries())
+      await dialog.getByLabel('رقم ' + (i + 1)).fill(digit);
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('heading', { name: /غزل شماره/ })).toBeVisible();
+    await page.getByRole('button', { name: 'بررسی هدایا در سبد خرید' }).click();
+    await expect(page).toHaveURL(/\/cart\?campaign=yalda/);
+    expect(await readings.countDocuments({ pool, claimedBy: String(account) })).toBe(1);
+    expect((await context.request.post('/api/campaigns/yalda/claim')).status()).toBe(200);
+    expect(await readings.countDocuments({ pool, claimedBy: String(account) })).toBe(1);
+  } finally {
+    await db.collection('campaign_pools').updateOne({ _id: pool as never }, { $set: { enabled: false } });
+    await client.close();
+  }
 });

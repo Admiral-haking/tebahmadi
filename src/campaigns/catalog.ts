@@ -16,7 +16,7 @@ export function activeFilter(now: Date) {
 }
 type DisplayPool = Pick<Pool, "remaining" | "checkout"> & {
   _id?: string;
-  data: Pick<Pool["data"], "prices" | "start" | "end" | "targeting"> & { slug?: string };
+  data: Pick<Pool["data"], "prices" | "start" | "end" | "targeting" | "requireFortune"> & { slug?: string };
 };
 type PublicDisplayPool = Omit<DisplayPool, 'data'> & {
   data: DisplayPool['data'] & { groups: unknown[]; freight: number | null };
@@ -117,6 +117,7 @@ const catalogPools = cache(async () => {
           "data.groups": { $slice: 1 },
           "data.freight": 1,
           "data.targeting": 1,
+          "data.requireFortune": 1,
           "checkout.catalog": 1,
           "checkout.guestPricing": 1,
           "checkout.limit": 1,

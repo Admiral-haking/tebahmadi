@@ -6,6 +6,7 @@ import type { ClientSession, Db } from "mongodb";
 import { activeFilter } from "./catalog";
 import { campaignLinePrice } from "./line-pricing";
 import { guestPriceEligible } from "./guest-pricing";
+import { fortuneClaims } from "./fortune-gate";
 import { evaluate } from "./evaluate";
 import { poolSchema, type Entry } from "./ledger";
 import { emptyScenario } from "./templates";
@@ -41,6 +42,7 @@ export type CartFacts = {
 export function checkScope(data: Definition) {
   if (!data.start || !data.end || data.prices.some((l) => l.price === null))
     throw Error("INCOMPLETE");
+  if (data.requireFortune && !data.copy?.gift) throw Error("INCOMPLETE");
 
   for (const g of data.groups) {
 
@@ -221,7 +223,10 @@ export async function checkoutQuote(
     .sort({ "checkout.priority": -1, _id: 1 })
     .limit(32)
     .toArray();
-  const candidates = cart.guest ? rows.filter(guestPriceEligible) : rows;
+  const eligible = cart.guest ? rows.filter(guestPriceEligible) : rows;
+  const gated = eligible.filter(row => row.data.requireFortune).map(row => row._id);
+  const unlocked = cart.guest ? new Set<string>() : await fortuneClaims(db, gated, cart.account, now, session);
+  const candidates = eligible.filter(row => !row.data.requireFortune || unlocked.has(row._id));
 
   const limits=await allocationLimits(db,candidates,cart.account,now,session);
   const history=cart.guest ? {orders:0,spent:0,uses:new Map<string,number>()} :

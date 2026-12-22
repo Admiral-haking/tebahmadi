@@ -6,6 +6,7 @@ import {connectMongoose,isMongoConfigured} from "@/lib/mongoose";
 import { publicYaldaLanding, reserveFortuneRead } from "@/campaigns/yalda-publication";
 import { requirePermission } from "@/lib/auth";
 import { randomBytes } from "node:crypto";
+import { issueFortuneReading } from "@/campaigns/fortune-gate";
 export async function POST(request:import("next/server").NextRequest) {
   if (!isAllowedPublicOrigin(request)) return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });
   const preview = request.nextUrl.searchParams.get("preview") === "1";
@@ -49,5 +50,18 @@ export async function POST(request:import("next/server").NextRequest) {
   });
   if (newVisitor) response.headers.append("Set-Cookie",
     `hafez_visitor=${newVisitor}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
+  if (live?.requireFortune) {
+    try {
+      const db = (await connectMongoose()).connection.db!;
+      const expires = new Date(live.end);
+      const token = await issueFortuneReading(db, live.pool, result.number, expires);
+      const age = Math.max(0, Math.floor((+expires - Date.now()) / 1000));
+      response.headers.append("Set-Cookie",
+        `hafez_reward_reading=${token}; Path=/api/campaigns/yalda; Max-Age=${age}; HttpOnly; SameSite=Lax${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
+    } catch {
+      return Response.json({ error: "ثبت فال ممکن نشد. دوباره تلاش کنید." },
+        { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
+  }
   return response;
 }

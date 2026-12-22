@@ -8,6 +8,7 @@ import {
   type Scenario,
 } from "./definition";
 import { evaluate } from "./evaluate";
+import { provisionFortuneGateIndexes } from "./fortune-gate";
 
 // Internal boundary. No HTTP body may be forwarded here. A pool pins its own
 // immutable definition and receives only stock allocated to that campaign.
@@ -74,6 +75,7 @@ const reservation = z.strictObject({
 type Request = z.infer<typeof reservation>;
 type Facts = Pick<Scenario, "values" | "selected" | "confirmed">;
 export async function provisionIndexes(db: Db) {
+  await provisionFortuneGateIndexes(db);
   const events=db.collection("campaign_events");
   await events.createIndex({pool:1,created:1},{name:"campaign_event_period"});
   await events.createIndex({expiresAt:1},{expireAfterSeconds:0,name:"campaign_event_expiry"});

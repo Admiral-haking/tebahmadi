@@ -10,5 +10,6 @@ describe('guest catalog pricing eligibility', () => {
     expect(guestPriceEligible({ ...pool, checkout: { ...pool.checkout, limit: 1 } })).toBe(false);
     expect(guestPriceEligible({ ...pool, data: { ...pool.data, groups: [{}] } })).toBe(false);
     expect(guestPriceEligible({ ...pool, data: { ...pool.data, freight: 0 } })).toBe(false);
+    expect(guestPriceEligible({ ...pool, data: { ...pool.data, requireFortune: true } })).toBe(false);
   });
 });

@@ -7,7 +7,16 @@ The admin campaign editor can configure the gift reveal copy, homepage banner,
 banner link label, floating button and optional reading limit per browser visitor. The limit is
 stored as a hashed random visitor token and scoped to the campaign version.
 Reading a poem never grants a reward. The reveal opens the existing cart, where
-the server evaluates actual eligibility and selection.
+the server evaluates actual eligibility and selection. When the administrator
+enables «دسترسی به مزایای جشنواره پس از دریافت فال و ورود», an authenticated
+customer must first bind a server-issued reading to their account. The reading
+is scoped to the immutable campaign version and expires at campaign end.
+Only a hashed random token is stored; the browser receives an HttpOnly cookie.
+The same account can retry safely, and public catalog pricing is disallowed for
+this configuration. Provision the `fortune_account_once` and
+`fortune_reading_expiry` indexes with `scripts/campaign-indexes.mjs` before
+enabling the option. Checkout remains the authority for all benefits. Preview
+never creates a reading token or account binding.
 
 Public Yalda requires an enabled, in-period, funded yalda campaign with gift
 copy, the existing checkout feature flag and a supported MongoDB topology.

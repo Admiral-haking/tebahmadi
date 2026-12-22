@@ -198,6 +198,7 @@ export const definition = z
     homeBanner: z.boolean().optional(),
     bannerLabel: title.optional(),
     floatingButton: z.boolean().optional(),
+    requireFortune: z.boolean().optional(),
     maxReadings: z.int().min(1).max(1000).optional(),
     copy: z
       .strictObject({
@@ -234,6 +235,8 @@ export const definition = z
   })
   .superRefine((d, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: "custom", message });
+    if (d.requireFortune && d.slug !== "yalda")
+      fail("اتصال فال فقط برای جشنواره یلدا در دسترس است.");
     if (d.start && d.end && Date.parse(d.end) <= Date.parse(d.start))
       fail("پایان باید پس از شروع باشد");
     if (d.homeBanner && !d.bannerLabel)

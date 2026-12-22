@@ -349,6 +349,12 @@ export default function Studio() {
                 onChange={event => update(c => { c.floatingButton = event.target.checked; })} />
               نمایش دکمه شناور یلدا
             </label>
+            {d.slug === "yalda" && <label>
+              <input type="checkbox" checked={d.requireFortune === true}
+                onChange={event => update(c => { c.requireFortune = event.target.checked; })} />
+              دسترسی به مزایای جشنواره پس از دریافت فال و ورود
+              <small>قیمت و هدایا همچنان از قوانین جشنواره و سبد محاسبه می‌شوند. قیمت عمومی مجاز نیست.</small>
+            </label>}
             <label>
               سقف فال برای هر بازدیدکننده
               <input type="number" min={1} max={1000} step={1} value={d.maxReadings ?? ''}

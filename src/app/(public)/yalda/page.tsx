@@ -64,7 +64,7 @@ export default async function Yalda({
     }
   }
   if (!data.copy) notFound();
-  return <Divan slug={data.slug} title={data.title} headline={data.headline} copy={data.copy} appearance={data.appearance} information={data.information} preview={preview}>
+  return <Divan slug={data.slug} title={data.title} headline={data.headline} copy={data.copy} appearance={data.appearance} information={data.information} preview={preview} requireFortune={!preview && live?.requireFortune === true}>
     {data.featuredSkus?.length ? <FeaturedProducts skus={data.featuredSkus} /> : null}
   </Divan>;
 }

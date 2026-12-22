@@ -34,6 +34,7 @@ export function selectYaldaLanding(pools: YaldaPool[], now: Date) {
   const appearance = parsed.success && appearanceReadable(parsed.data) ? parsed.data : undefined;
   const information = landingInformationSchema.safeParse(match?.data.information);
   return match ? { pool: match._id, end: match.data.end!, maxReadings: match.data.maxReadings,
+    requireFortune: match.data.requireFortune === true,
     slug: match.data.slug, title: match.data.title, headline: match.data.headline,
     copy: match.data.copy!, appearance, information: information.success ? information.data : undefined,
     featuredSkus: match.data.featuredSkus, homeBanner: match.data.homeBanner === true, bannerLabel: match.data.bannerLabel,
@@ -92,7 +93,7 @@ export const publicYaldaLanding = cache(async function publicYaldaLanding() {
       .find({ ...activeFilter(now), 'data.slug': 'yalda' }, {
         projection: { enabled: 1, remaining: 1, 'checkout.priority': 1, 'data.slug': 1,
           'data.title': 1, 'data.headline': 1, 'data.copy': 1, 'data.appearance': 1, 'data.information': 1, 'data.featuredSkus': 1, 'data.start': 1, 'data.end': 1,
-          'data.homeBanner': 1, 'data.bannerLabel': 1, 'data.floatingButton': 1, 'data.maxReadings': 1 },
+          'data.homeBanner': 1, 'data.bannerLabel': 1, 'data.floatingButton': 1, 'data.maxReadings': 1, 'data.requireFortune': 1 },
       })
       .sort({ 'checkout.priority': -1, _id: 1 }).limit(32).toArray();
     return selectYaldaLanding(pools, now);

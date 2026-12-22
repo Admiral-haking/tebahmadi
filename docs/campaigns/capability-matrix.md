@@ -1,4 +1,16 @@
 # Pre-integration audit
+
+## Verification update, 2026-12-22
+
+The isolated suite passed 411 tests, TypeScript, ESLint, the production build
+and 32 mobile/desktop browser cases. The optional Yalda fortune gate binds a
+server-issued reading to an authenticated account and is checked during checkout.
+Its concurrent claims and login continuity were tested against local MongoDB.
+Public catalog pricing is prohibited for gated campaigns. The security review
+and runtime instrumentation are documented in [security audit](security-audit.md)
+and [performance report](../performance/optimization-report.md).
+Official Zibal sandbox access, production topology and commercial poetry rights
+remain unverified. No production campaign was activated.
 Inspection of the working tree before checkout changes, 2026-12-21.
 
 | Capability | Initial status | Evidence |
