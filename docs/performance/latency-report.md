@@ -76,3 +76,24 @@ matching the assigned pair. Apex and `www` A records remain proxied with a
 120-second TTL. Live `dig` results resolved to ArvanCloud addresses. No DNS,
 firewall, cache or routing settings were changed. Origin and CDN telemetry are
 still required to diagnose the intermittent tail.
+
+## 2026-12-22 · short follow-up edge sample
+
+Three sequential fresh curl requests per route from the development host,
+12-second timeout, no cache-busting parameters. The sample is too small for
+percentiles; values below are min / median / max in milliseconds. TTFB includes
+network, CDN and origin work. Sizes are downloaded response bytes without
+content encoding requested by curl.
+
+| Route | HTTP | TTFB min / median / max | Median DNS / TCP / TLS / total | Response bytes |
+|---|---:|---:|---:|---:|
+| `/` | 200 | 422 / 507 / 929 | 34 / 71 / 127 / 1193 | 354447 |
+| `/store` | 200 | 289 / 1020 / 1075 | 25 / 59 / 103 / 1162 | 198111 |
+| `/cart` | 200 | 286 / 365 / 388 | 26 / 55 / 102 / 479 | 202199 |
+| `/search?q=عسل` | 200 | 270 / 306 / 323 | 26 / 70 / 117 / 448 | 196231 |
+
+This low-impact sample did not reproduce a 6.54-second delay. It observed a
+1.075-second maximum TTFB on `/store` and 0.929 seconds on `/`. It neither
+establishes a tail distribution nor identifies server, database, CDN or
+network responsibility. Production origin spans, cache observations, and
+host CPU/memory/event-loop telemetry are still unavailable from this client.
