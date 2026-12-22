@@ -9,7 +9,7 @@ export async function CampaignHomeBanner() {
   return <section className={styles.banner} dir="rtl" aria-label={banner.title}>
     <div className={styles.bannerText}>
       <h2>{banner.title}</h2><p>{banner.headline}</p>
-      <Link href={'/cart?campaign=' + encodeURIComponent(banner.slug)}>{banner.bannerLabel}</Link>
+      <Link href={'/events/' + encodeURIComponent(banner.slug)}>{banner.bannerLabel}</Link>
     </div>
   </section>;
 }

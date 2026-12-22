@@ -31,7 +31,8 @@ export function selectPublicCampaignEntries(rows: EntryRow[]) {
 }
 
 export const publicCampaignEntries = cache(async function publicCampaignEntries() {
-  if (process.env.CAMPAIGN_CHECKOUT !== "1" || !isMongoConfigured() || !supportsMongoTransactions())
+  if (process.env.CAMPAIGN_EVENTS !== "1" || process.env.CAMPAIGN_CHECKOUT !== "1" ||
+      !isMongoConfigured() || !supportsMongoTransactions())
     return { banner: null, floating: null };
   try {
     const now = new Date();

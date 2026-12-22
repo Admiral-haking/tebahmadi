@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import { liveVersion } from "@/campaigns/store";
 import { evaluate } from "@/campaigns/evaluate";
 import { emptyScenario } from "@/campaigns/templates";
+import { supportsMongoTransactions } from "@/lib/mongo";
 export const dynamic = "force-dynamic";
 export default async function EventPage({
   params,
@@ -21,13 +23,28 @@ export default async function EventPage({
   return (
     <article
       dir="rtl"
-      style={{ maxWidth: 760, margin: "4rem auto", padding: 24, lineHeight: 2 }}
+      aria-labelledby="campaign-title"
+      style={{ maxWidth: 860, margin: "clamp(1rem, 5vw, 4rem) auto", padding: "clamp(1rem, 4vw, 2rem)", lineHeight: 2 }}
     >
-      <h1>{data.title}</h1>
-      <p>{data.headline}</p>
-      {result.effects.map((effect) => (
-        <p key={effect.id}>{effect.title}</p>
-      ))}
+      <header style={{ borderRadius: 20, padding: "clamp(1.25rem, 5vw, 3rem)", background: "linear-gradient(135deg, #f3f8f4, #fff)", border: "1px solid #dfe9e1" }}>
+        <h1 id="campaign-title" style={{ marginTop: 0 }}>{data.title}</h1>
+        <p style={{ fontSize: "1.1rem" }}>{data.headline}</p>
+        <p>هدایا و مزایای قابل‌استفاده با توجه به کالاهای سبد، شرایط جشنواره و موجودی هنگام خرید بررسی می‌شوند.</p>
+        {process.env.CAMPAIGN_CHECKOUT === "1" && supportsMongoTransactions() ?
+          <Link href={`/cart?campaign=${encodeURIComponent(slug)}`} style={{ display: "inline-block", padding: "0.7rem 1.2rem", borderRadius: 24, background: "#176b50", color: "white", fontWeight: 700, textDecoration: "none" }}>
+            رفتن به سبد و بررسی هدایا
+          </Link> : <p role="status">هدایا و مزایای خرید در حال حاضر برای این رویداد فعال نیستند.</p>}
+      </header>
+      {data.information?.terms?.length ? <section aria-labelledby="campaign-terms">
+        <h2 id="campaign-terms">شرایط رویداد</h2>
+        <ul>{data.information.terms.map((term, index) => <li key={`${index}-${term}`}>{term}</li>)}</ul>
+      </section> : null}
+      {data.information?.faq?.length ? <section aria-labelledby="campaign-faq">
+        <h2 id="campaign-faq">پرسش‌های متداول</h2>
+        {data.information.faq.map((item, index) => <details key={`${index}-${item.question}`}>
+          <summary>{item.question}</summary><p>{item.answer}</p>
+        </details>)}
+      </section> : null}
     </article>
   );
 }

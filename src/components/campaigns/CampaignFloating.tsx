@@ -15,7 +15,7 @@ export default function CampaignFloating({ slug, title }: { slug: string; title:
   const excluded = ['/cart', '/checkout', '/payments', '/auth', '/orders'];
   if (!visible || excluded.some(path => pathname === path || pathname.startsWith(path + '/'))) return null;
   return <aside className={styles.floating} aria-label={'هدیهٔ جشنواره ' + title} dir="rtl">
-    <Link href={'/cart?campaign=' + encodeURIComponent(slug)} aria-label={'مشاهده هدایا و مزایای ' + title}>
+    <Link href={'/events/' + encodeURIComponent(slug)} aria-label={'مشاهده هدایا و مزایای ' + title}>
       <CardGiftcardIcon aria-hidden="true" />
     </Link>
     <button type="button" aria-label="بستن دکمهٔ هدیه" onClick={() => {
