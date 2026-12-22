@@ -366,7 +366,7 @@ test('administrator sees paid product amounts and refunds in campaign reports', 
     const db = client.db(), order = new ObjectId(), customer = new ObjectId(), created = new Date();
     await db.collection<{ _id: string; [key: string]: unknown }>('campaign_pools').insertOne({ _id: pool, version: 1, enabled: false,
       remaining: 0, held: 0, consumed: 0, checkout: {}, data: { slug } });
-    await db.collection('invoices').insertOne({ _id: order, userId: customer, status: 'paid',
+    await db.collection('invoices').insertOne({ _id: order, userId: customer, status: 'paid', paidAt: created,
       subtotal: 200, grandTotal: 140, shippingTotal: 20, discountTotal: 80,
       lines: [{ sku: 'REPORT-A', title: 'کالای اول', lineTotal: 100 }, { sku: 'REPORT-B', title: 'کالای دوم', lineTotal: 100 }],
       campaignSnapshot: { pool, version: 1, productSavings: 50, savings: 80, shippingSavings: 0, gifts: [],
@@ -376,6 +376,9 @@ test('administrator sees paid product amounts and refunds in campaign reports', 
   } finally { await client.close(); }
   await page.getByRole('button', { name: 'بررسی آمادگی و گزارش' }).click();
   await page.getByRole('button', { name: 'دریافت گزارش', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'فروش بر اساس روز پرداخت' })).toBeVisible();
+  const paymentDay = page.getByRole('row').filter({ hasText: '۱۴۰' }).last();
+  await expect(paymentDay).toContainText('۱۴۰');
   const row = page.getByRole('row').filter({ hasText: 'REPORT-A' });
   await expect(row).toContainText('۴۰');
   await expect(row).toContainText('۳۰');

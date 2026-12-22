@@ -2,7 +2,7 @@ import {useState} from "react";
 import {DateTime} from "luxon";
 import JalaliDateField from "@/components/jalali-date-field";
 import {csvRows} from "@/campaigns/csv";
-import {fillReportDays,type DayReport,type ProductReport,type RewardReport} from "@/campaigns/report";
+import {fillReportDays,type DayReport,type PaidDayReport,type ProductReport,type RewardReport} from "@/campaigns/report";
 import type {CustomerCohorts} from "@/campaigns/customer-cohorts";
 import CampaignComparison from "./CampaignComparison";
 import ScheduledReports from "./ScheduledReports";
@@ -13,12 +13,14 @@ export default function DailyReport({slug}:{slug:string}){
  const today=DateTime.now().setZone("Asia/Tehran");
  const [start,setStart]=useState(today.minus({days:29}).toISODate()!),[end,setEnd]=useState(today.toISODate()!);
  const [data,set]=useState<DayReport[]>(),[rewards,setRewards]=useState<RewardReport[]>([]),[products,setProducts]=useState<ProductReport[]>([]),[message,say]=useState(""),[busy,wait]=useState(false);
+ const [paymentDays,setPaymentDays]=useState<PaidDayReport[]>([]);
  const [cohorts,setCohorts]=useState<CustomerCohorts>();
  const [cohortMessage,setCohortMessage]=useState("");
  const [range,setRange]=useState<{start:string;end:string}>();
  const [limited,setLimited]=useState({products:false,rewards:false});
  const labels=["روز ثبت","بازدیدکننده یکتا","بازدید صفحه","خواندن فال","نمایش کمپین","نمایش هدیه","انتخاب هدیه","حذف انتخاب","شروع پرداخت","رزرو","آزاد","تسویه","مشتری تسویه‌شده","پرداختی","فروش ناخالص کالا","فروش خالص کالا","تخفیف کمپین","یارانه ارسال","ارزش خرده‌فروشی هدیه","بهای واقعی هدیه","کل برگشتی","برگشتی کالا","برگشتی ارسال","برگشتی بدون تفکیک","خالص دریافتی","مصرف خالص بودجه","میانگین پرداختی"];
  const rows=data?.map(d=>[DateTime.fromISO(d._id).reconfigure({outputCalendar:"persian",locale:"fa-IR"}).toFormat("yyyy/MM/dd"),d.uniqueVisitors,d.landingViews,d.fortuneReadings,d.campaignViews,d.rewardImpressions,d.rewardSelections,d.rewardRemovals,d.checkoutStarts,d.reserved,d.released,d.paid,d.customers,d.payable,d.grossMerchandise,d.netMerchandise,d.campaignDiscount,d.shippingSubsidy,d.giftRetail,d.giftCost===null?"نامشخص":d.giftCost,d.refunded,d.productRefund,d.shippingRefund,d.unallocatedRefund,d.payable-d.refunded,d.cost-d.restored,d.paid?Math.round(d.averageOrderValue):"—"]);
+ const paymentRows=paymentDays.map(d=>[DateTime.fromISO(d._id).reconfigure({outputCalendar:"persian",locale:"fa-IR"}).toFormat("yyyy/MM/dd"),d.orders,d.customers,d.payable??"نامشخص",d.grossMerchandise??"نامشخص",d.netMerchandise??"نامشخص",d.discount??"نامشخص",d.shipping??"نامشخص",d.averageOrderValue===null?"نامشخص":Math.round(d.averageOrderValue),d.reviewOrders]);
  return <section dir="rtl">
  <h3>گزارش روزانهٔ دفتر جشنواره</h3>
  <p>همهٔ نسخه‌های مالی در محدوده مجاز گزارش · گروه‌بندی روزها بر اساس زمان رزرو به وقت تهران است؛ رویدادهای مشارکت با شناسهٔ تصادفی مرورگر و بدون تلفن/شناسهٔ مشتری ثبت می‌شوند؛ شمار بازدیدکننده در هر روز تقریبی و شمار رویدادها خام است، نه تعداد افراد یکتا. فروش و تخفیف از snapshot فاکتور تسویه‌شده می‌آیند. فروش ناخالص برابر جمع مبلغ کالا پیش از تخفیف، فروش خالص برابر آن پس از کل تخفیف فاکتور، تخفیف کمپین از snapshot کمپین، یارانه ارسال از اختلاف ارسال کمپین، و میانگین پرداختی از مبلغ نهایی ledger تقسیم بر سفارش‌های تسویه‌شده است. ارزش هدیه قیمت خرده‌فروشی snapshot است؛ بهای واقعی فقط وقتی نمایش داده می‌شود که بهای ثبت‌شدهٔ همهٔ هدایا تخمینی نباشد. مبالغ به تومان‌اند. برگشت وجه در روز رزرو همان سفارش منظور می‌شود.</p>
@@ -32,7 +34,7 @@ export default function DailyReport({slug}:{slug:string}){
  if(!res.ok){const error=await res.json().catch(()=>({}));throw Error(error.error??"");}
  const result=await res.json();
  const days=fillReportDays(String(q.get("start")),String(q.get("end")),result.days);
- set(days);setRange({start:String(q.get("start")),end:String(q.get("end"))});
+ set(days);setPaymentDays(result.paymentDays??[]);setRange({start:String(q.get("start")),end:String(q.get("end"))});
  setLimited({products:!!result.productsTruncated,rewards:!!result.rewardsTruncated});setRewards(result.rewards??[]);setProducts(result.products??[]);setCohorts(result.cohorts??undefined);setCohortMessage(result.cohortsError??"");if(!result.days.length)say("در این بازه سفارشی ثبت نشده است.");
  }catch(error){say(error instanceof Error && error.message?error.message:"گزارش دریافت نشد. بازهٔ یک تا ۹۳ روزه را بررسی کنید.")}finally{wait(false)}
  }}>
@@ -66,6 +68,17 @@ export default function DailyReport({slug}:{slug:string}){
  }}>خروجی CSV مشتریان</button>
  </section>}
  <ReportChart title="خالص دریافتی روزانه به تومان" points={(data??[]).map((day,i)=>({label:String(rows[i][0]),value:day.payable-day.refunded}))}/>
+ <section aria-labelledby="campaign-payment-days">
+ <h4 id="campaign-payment-days">فروش بر اساس روز پرداخت</h4>
+ <p>این گزارش از زمان پرداخت تأییدشدهٔ فاکتور به وقت تهران گروه‌بندی می‌شود؛ سفارش‌های رزروشده در بازه‌ای دیگر اما پرداخت‌شده در این بازه هم نمایش داده می‌شوند. فاکتورهای قدیمی فاقد زمان پرداخت ثبت‌شده در این جدول نمی‌آیند. اگر snapshot مبلغی ناسازگار باشد، مبلغ روز نامشخص می‌شود و تعداد آن برای بررسی جداگانه دیده می‌شود. بازپرداخت‌ها در گزارش روز رزرو و گزارش تفکیکی بازپرداخت باقی می‌مانند.</p>
+ <ReportChart title="مبالغ پرداخت‌شده به تفکیک روز پرداخت، تومان" points={paymentDays.filter(day=>day.payable!==null).map(day=>({label:DateTime.fromISO(day._id).reconfigure({outputCalendar:"persian",locale:"fa-IR"}).toFormat("MM/dd"),value:day.payable!}))}/>
+ <div style={{overflowX:"auto"}}><table><thead><tr>{["روز پرداخت تهران","سفارش","مشتری یکتا","پرداختی","فروش ناخالص کالا","فروش پس از تخفیف","کل تخفیف","ارسال","میانگین سفارش","مورد نیازمند بررسی"].map(label=><th key={label}>{label}</th>)}</tr></thead>
+ <tbody>{paymentRows.map((row,index)=><tr key={paymentDays[index]._id}>{row.map((value,i)=><td key={i}>{typeof value==="number"?value.toLocaleString("fa-IR"):value}</td>)}</tr>)}</tbody></table></div>
+ {range && <button type="button" onClick={()=>{
+   const url=URL.createObjectURL(new Blob(["\uFEFF"+csvRows([["روز پرداخت تهران","سفارش","مشتری یکتا","پرداختی","فروش ناخالص کالا","فروش پس از تخفیف","کل تخفیف","ارسال","میانگین سفارش","مورد نیازمند بررسی"],...paymentRows])],{type:"text/csv;charset=utf-8"}));
+   const link=document.createElement("a");link.href=url;link.download=slug+"-payment-days.csv";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }}>خروجی CSV روز پرداخت</button>}
+ </section>
  <h4>عملکرد کالا و هدیه</h4>
  {limited.products && <p>جدول فقط ۲۰۰ ردیف نخست را نشان می‌دهد. خروجی Excel تا ۱۰۰۰ ردیف را پشتیبانی می‌کند.</p>}
  <ReportChart title="مبلغ پرداخت‌شده کالاهای نمایش‌داده‌شده به تومان" points={products.filter(p=>!p.gift&&p.paidAmount!==null).sort((a,b)=>b.paidAmount!-a.paidAmount!).slice(0,8).map(p=>({label:p.sku,value:p.paidAmount!}))}/>

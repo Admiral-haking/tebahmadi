@@ -38,6 +38,7 @@ try {
   );
   await client.db().collection("invoice_returns").createIndex({ order: 1, index: 1, created: -1 }, { name: "invoice_return_history" });
   await client.db().collection("invoices").createIndex({ userId: 1, status: 1 }, { name: "campaign_customer_purchase_history" });
+  await client.db().collection("invoices").createIndex({ status: 1, paidAt: 1 }, { name: "campaign_paid_at_report" });
   await client.db().collection("invoices").createIndex(
     { accountCartCleanup: 1, status: 1, createdAt: 1 }, { name: "paid_account_cart_cleanup" },
   );

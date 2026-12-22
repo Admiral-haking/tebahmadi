@@ -1,11 +1,11 @@
 import writeXlsxFile, { type Row, type Sheet } from "write-excel-file/node";
-import type { DayReport, ProductReport, RewardReport } from "./report";
+import type { DayReport, PaidDayReport, ProductReport, RewardReport } from "./report";
 import type { CustomerCohorts } from "./customer-cohorts";
 import type { OrderReport } from "./order-report";
 
 type WorkbookData = {
   slug: string; start: string; end: string; truncated: boolean;
-  days: DayReport[]; products: ProductReport[]; rewards: RewardReport[];
+  days: DayReport[]; paymentDays: PaidDayReport[]; products: ProductReport[]; rewards: RewardReport[];
   cohorts: CustomerCohorts; orders: OrderReport;
 };
 type Value = string | number | boolean | null;
@@ -18,7 +18,7 @@ function sheet(name: string, headings: string[], rows: Value[][]): Sheet<Buffer>
 }
 
 export async function writeCampaignWorkbook(data: WorkbookData) {
-  const { days, products, rewards, cohorts, orders } = data;
+  const { days, paymentDays, products, rewards, cohorts, orders } = data;
   const sheets: Sheet<Buffer>[] = [
     ...sheet("راهنما", ["مورد", "مقدار"], [
       ["جشنواره", data.slug], ["از میلادی", data.start], ["تا میلادی", data.end],
@@ -36,6 +36,11 @@ export async function writeCampaignWorkbook(data: WorkbookData) {
         d.payable, d.grossMerchandise, d.netMerchandise, d.campaignDiscount, d.shippingSubsidy, d.giftRetail,
         d.giftCost ?? "نامشخص", d.refunded, d.productRefund, d.shippingRefund, d.unallocatedRefund,
         d.cost, d.restored, d.averageOrderValue])),
+    ...sheet("روز پرداخت", ["روز پرداخت به وقت تهران", "سفارش پرداخت‌شده", "مشتری یکتا", "پرداختی",
+      "فروش ناخالص کالا", "فروش پس از تخفیف", "کل تخفیف", "ارسال", "میانگین سفارش", "سفارش نیازمند بررسی"],
+      paymentDays.map(d => [d._id, d.orders, d.customers, d.payable ?? "نامشخص", d.grossMerchandise ?? "نامشخص",
+        d.netMerchandise ?? "نامشخص", d.discount ?? "نامشخص", d.shipping ?? "نامشخص",
+        d.averageOrderValue ?? "نامشخص", d.reviewOrders])),
     ...sheet("محصولات", ["شناسه", "عنوان", "نوع", "قانون هدیه", "مقدار", "مبلغ خطوط", "پرداخت‌شده", "برگشت تفکیکی",
       "خالص پس از برگشت", "سفارش بدون تفکیک", "بررسی قیمت", "بررسی برگشت"],
       products.map(p => [p.sku, p.title, p.gift ? "هدیه" : "فروشی", p.giftRule, p.units, p.lineAmount,

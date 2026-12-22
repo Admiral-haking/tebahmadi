@@ -1,5 +1,5 @@
 import {ObjectId} from "mongodb";
-import {dailyReport,rewardReport,productReport,reportPeriod} from "@/campaigns/report";
+import {dailyReport,paymentDayReport,rewardReport,productReport,reportPeriod} from "@/campaigns/report";
 import {customerCohortReport} from "@/campaigns/customer-cohorts";
 import { giftRules, giftInventory } from "@/campaigns/gifts";
 import { NextRequest } from "next/server";
@@ -81,10 +81,10 @@ async function handle(req: NextRequest, write: boolean) {
           cohorts:null,cohortsError:error instanceof Error && error.message==="COHORT_REPORT_TOO_LARGE"
             ? "بازهٔ گزارش مشتریان را کوتاه‌تر کنید." : "دریافت گزارش مشتریان ممکن نشد."
         }));
-        const [days,rewards,products,customers]=await Promise.all([
-          dailyReport(db,ids,period),rewardReport(db,ids,period,201),productReport(db,ids,period,201),cohortResult,
+        const [days,paymentDays,rewards,products,customers]=await Promise.all([
+          dailyReport(db,ids,period),paymentDayReport(db,ids,period),rewardReport(db,ids,period,201),productReport(db,ids,period,201),cohortResult,
         ]);
-        return reply({days,rewards:rewards.slice(0,200),products:products.slice(0,200),
+        return reply({days,paymentDays,rewards:rewards.slice(0,200),products:products.slice(0,200),
           rewardsTruncated:rewards.length>200,productsTruncated:products.length>200,...customers});
       }
       const recent = await ledger

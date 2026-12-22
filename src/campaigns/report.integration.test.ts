@@ -1,6 +1,6 @@
 import { MongoClient, ObjectId } from "mongodb";
 import { expect, it } from "vitest";
-import { dailyReport, productReport, reportPeriod, rewardReport } from "./report";
+import { dailyReport, paymentDayReport, productReport, reportPeriod, rewardReport } from "./report";
 import { summarizeCampaignDays } from "./comparison";
 import { paidMerchandiseLineAmounts } from "./weighted-refund";
 
@@ -144,5 +144,32 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("flags inconsistent allocati
       status: "redeemed", created, refunded: 40, allocated: { "0": 101 } });
     const rows = await productReport(db, ["first"], reportPeriod.parse({ start: "2026-12-21", end: "2026-12-21" }));
     expect(rows[0]).toMatchObject({ allocatedRefund: 0, afterAllocatedRefund: 100, allocationReviewOrders: 1 });
+  } finally { await client.close(); }
+});
+
+it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("groups settled sales by verified Tehran payment date, independent of reservation date", async () => {
+  const client = await MongoClient.connect("mongodb://127.0.0.1:27862/paiddayreport_" + new ObjectId() + "?replicaSet=campaignDev");
+  try {
+    const db = client.db(), customer = new ObjectId();
+    await db.collection("invoices").insertMany([
+      { _id: new ObjectId(), userId: customer, status: "paid", paidAt: new Date("2026-12-20T20:30:00Z"),
+        subtotal: 100, discountTotal: 10, grandTotal: 110, shippingTotal: 20,
+        campaignSnapshot: { pool: "pool", components: [{ pool: "pool", version: 1 }] } },
+      { _id: new ObjectId(), userId: customer, status: "refunded", paidAt: new Date("2026-12-21T20:31:00Z"),
+        subtotal: 200, discountTotal: 0, grandTotal: 200, shippingTotal: 0,
+        campaignSnapshot: { pool: "primary", components: [{ pool: "pool", version: 1 }] } },
+      { _id: new ObjectId(), userId: new ObjectId(), status: "paid", paidAt: new Date("2026-12-21T20:31:00Z"),
+        subtotal: 500, discountTotal: 0, grandTotal: 500, shippingTotal: 0 },
+      { _id: new ObjectId(), userId: new ObjectId(), status: "paid", paidAt: new Date("2026-12-20T20:30:00Z"),
+        subtotal: "unknown", discountTotal: 0, grandTotal: 100, shippingTotal: 0,
+        campaignSnapshot: { pool: "pool" } },
+    ]);
+    const rows = await paymentDayReport(db, ["pool"], reportPeriod.parse({ start: "2026-12-21", end: "2026-12-22" }));
+    expect(rows).toEqual([
+      { _id: "2026-12-21", orders: 2, customers: 2, payable: null, grossMerchandise: null,
+        netMerchandise: null, discount: null, shipping: null, averageOrderValue: null, reviewOrders: 1 },
+      { _id: "2026-12-22", orders: 1, customers: 1, payable: 200, grossMerchandise: 200,
+        netMerchandise: 200, discount: 0, shipping: 0, averageOrderValue: 200, reviewOrders: 0 },
+    ]);
   } finally { await client.close(); }
 });
