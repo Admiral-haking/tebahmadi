@@ -6,6 +6,7 @@ import VariantPicker from "./VariantPicker";
 import Operations from "./Operations";
 import RevisionReview from "./RevisionReview";
 import AppearanceEditor from "./AppearanceEditor";
+import LandingInformationEditor from "./LandingInformationEditor";
 import TargetingEditor from "./TargetingEditor";
 import { hasTargeting } from "@/campaigns/targeting";
 import { useEditorDrafts, type Draft } from "./useEditorDrafts";
@@ -358,6 +359,7 @@ export default function Studio() {
             </label>
           </div>
           <AppearanceEditor value={d.appearance} onChange={value => update(c => { c.appearance = value; })} />
+          <LandingInformationEditor value={d.information} onChange={value => update(c => { c.information = value; })} />
           <TargetingEditor value={d.targeting} onChange={value => update(c => { c.targeting = value; })} />
           <details>
             <summary>محصولات برگزیده یلدا · {d.featuredSkus?.length ?? 0}</summary>

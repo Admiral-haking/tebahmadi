@@ -134,3 +134,10 @@ TypeScript, ESLint and the production build. Tests cover customer history,
 category matching, reference validation, reservation and public price
 suppression. Browser checks save a targeting draft at both viewport sizes
 without publishing it.
+
+## Yalda gift artwork and information
+
+The isolated run passed 378 Vitest tests, 20 browser cases, TypeScript,
+ESLint and the production build. Browser cases verify that the open artwork
+loads and that an administrator can save and preview terms and FAQ without
+publication. The browser captures are linked from [Yalda](yalda.md).

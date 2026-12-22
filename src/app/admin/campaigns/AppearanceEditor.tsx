@@ -12,7 +12,7 @@ const colors = {
 export default function AppearanceEditor({ value, onChange }: {
   value?: Appearance; onChange: (value: Appearance | undefined) => void;
 }) {
-  const [picker, setPicker] = useState(false);
+  const [picker, setPicker] = useState<"artworkId" | "giftClosedArtworkId" | "giftOpenArtworkId" | null>(null);
   const a = value ?? defaultAppearance;
   const change = (patch: Partial<Appearance>) => onChange({ ...a, ...patch });
   return <details>
@@ -22,10 +22,16 @@ export default function AppearanceEditor({ value, onChange }: {
       {colors[key]} <input type="color" value={a[key]} onChange={event => change({ [key]: event.target.value })} />
     </label>)}</div>
     {!appearanceReadable(a) && <p role="alert">کنتراست متن و پس‌زمینه کافی نیست. رنگ‌ها را پیش از انتشار اصلاح کنید.</p>}
-    <button type="button" onClick={() => setPicker(true)}>انتخاب تصویر از گالری</button>
-    {a.artworkId && <div><img src={`/api/media/${a.artworkId}?type=thumb`} width={96} height={48} alt="تصویر انتخاب‌شده" />
-      <button type="button" onClick={() => change({ artworkId: undefined })}>بازگشت به تصویر اصلی</button></div>}
-    {picker && <MediaGalleryPicker open scope="gallery" onClose={() => setPicker(false)} onSelect={ids => change({ artworkId: ids[0] })} />}
+    {([
+      ["artworkId", "میز یلدا"], ["giftClosedArtworkId", "جعبه هدیه بسته"],
+      ["giftOpenArtworkId", "جعبه هدیه باز"],
+    ] as const).map(([key, label]) => <div key={key}>
+      <button type="button" onClick={() => setPicker(key)}>انتخاب تصویر {label} از گالری</button>
+      {a[key] && <><img src={`/api/media/${a[key]}?type=thumb`} width={96} height={48} alt={label} />
+        <button type="button" onClick={() => change({ [key]: undefined })}>بازگشت به تصویر اصلی</button></>}
+    </div>)}
+    {picker && <MediaGalleryPicker open scope="gallery" onClose={() => setPicker(null)}
+      onSelect={ids => { if (ids[0]) change({ [picker]: ids[0] }); setPicker(null); }} />}
     <label><input type="checkbox" checked={a.motion} onChange={event => change({ motion: event.target.checked })} /> پویانمایی</label>
     <label><input type="checkbox" checked={a.audioEnabled} onChange={event => change({ audioEnabled: event.target.checked })} /> نمایش کنترل صدای محیط</label>
     {a.audioEnabled && <label>بلندی صدا

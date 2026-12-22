@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { appearanceSchema } from "./appearance-schema";
 import { targetingSchema } from "./targeting";
+import { landingInformationSchema } from "./landing-information";
 export const fields = {
   subtotal: "جمع سبد",
   eligible: "مبلغ مشمول",
@@ -191,6 +192,7 @@ export const definition = z
     title,
     headline: title,
     appearance: appearanceSchema.optional(),
+    information: landingInformationSchema.optional(),
     targeting: targetingSchema.optional(),
     featuredSkus: z.array(z.string().trim().min(1).max(100)).max(12).optional(),
     homeBanner: z.boolean().optional(),

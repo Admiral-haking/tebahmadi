@@ -100,7 +100,7 @@ test('favorites show current campaign prices and merge into the account', async 
   await expect(page.getByText('هنوز محصولی ذخیره نکرده‌اید.')).toBeVisible();
 });
 
-test('administrator previews a fortune and downloads its image without issuing a reward', async ({ page, context, baseURL }) => {
+test('administrator previews a fortune and downloads its image without issuing a reward', async ({ page, context, baseURL }, testInfo) => {
   await authenticate(context, 'admin', baseURL!);
   expect((await page.goto('/yalda'))?.status()).toBe(200);
   await page.getByRole('button', { name: 'نیت کردم، فالم را بگیر' }).click();
@@ -112,6 +112,12 @@ test('administrator previews a fortune and downloads its image without issuing a
   expect(download.suggestedFilename()).toMatch(/^hafez-\d+\.png$/);
   await page.getByRole('button', { name: 'هدیه‌ام را باز کن' }).click();
   await expect(page.getByText('در پیش‌نمایش هدیه واقعی صادر نمی‌شود.')).toBeVisible();
+  const opened = page.locator('img[src*="yalda-gift-open"]');
+  await expect.poll(() => opened.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  if (process.env.E2E_CAPTURE_DIR) {
+    await page.getByRole('heading', { name: 'پیشنهادهای یلدایی' }).locator('..').locator('..')
+      .screenshot({ path: process.env.E2E_CAPTURE_DIR + '/yalda-gift-art-' + testInfo.project.name + '.png', animations: 'disabled' });
+  }
 });
 
 test('customer cannot read policy settings', async ({ context, baseURL }) => {
@@ -225,4 +231,26 @@ test('administrator saves customer targeting in a draft without publishing', asy
     operation: 'save', data: { slug, targeting: { cohorts: ['returning'], accounts: [], skus: [], categories: [] } },
   });
   expect((await context.request.get('/api/admin/campaigns/target-options?type=accounts&q=مشتری')).status()).toBe(200);
+});
+
+test('administrator previews configured terms and FAQ without publishing', async ({ page, context, baseURL }) => {
+  await authenticate(context, 'admin', baseURL!);
+  const slug = 'info_' + randomInt(1_000_000_000);
+  await page.goto('/admin/campaigns');
+  await page.getByRole('button', { name: 'قالب یلدا' }).click();
+  await page.getByLabel('شناسه لاتین').fill(slug);
+  await page.getByText('شرایط و پرسش‌های متداول صفحه جشنواره', { exact: true }).click();
+  await page.getByRole('button', { name: 'افزودن بند' }).click();
+  await page.getByLabel('بند 1').fill('شرط آزمایشی');
+  await page.getByRole('button', { name: 'افزودن پرسش' }).click();
+  await page.getByLabel('پرسش 1').fill('پرسش آزمایشی');
+  await page.getByLabel('پاسخ 1').fill('پاسخ آزمایشی');
+  const saved = page.waitForResponse(r => r.url().endsWith('/api/admin/campaigns') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'ذخیره پیش‌نویس' }).click();
+  expect((await saved).status()).toBe(200);
+  expect((await page.goto('/yalda?campaign=' + slug + '&version=1'))?.status()).toBe(200);
+  await expect(page.getByText('شرط آزمایشی')).toBeVisible();
+  await page.getByText('پرسش آزمایشی').click();
+  await expect(page.getByText('پاسخ آزمایشی')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'اشتراک‌گذاری جشنواره' })).toHaveCount(0);
 });
