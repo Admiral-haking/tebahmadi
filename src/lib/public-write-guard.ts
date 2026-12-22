@@ -27,6 +27,15 @@ function expectedOrigin(request: NextRequest): string {
   return new URL(configured).origin;
 }
 
+export function isAllowedPublicOrigin(request: NextRequest): boolean {
+  if (request.headers.get('sec-fetch-site') === 'cross-site') return false;
+  const raw = request.headers.get('origin');
+  if (!raw) return true;
+  const origin = normalizeOrigin(raw);
+  try { return Boolean(origin && origin === expectedOrigin(request)); }
+  catch { return false; }
+}
+
 function isRateLimited(request: NextRequest, source: string, maxEvents: number): boolean {
   const now = Date.now();
   if (buckets.size >= MAX_BUCKETS) {
@@ -37,6 +46,7 @@ function isRateLimited(request: NextRequest, source: string, maxEvents: number):
   const key = `${source}:${getClientIp(request)}`;
   const current = buckets.get(key);
   if (!current || current.resetAt <= now) {
+    if (!current && buckets.size >= MAX_BUCKETS) return true;
     buckets.set(key, { count: 1, resetAt: now + WINDOW_MS });
     return false;
   }
@@ -52,9 +62,7 @@ export function noStoreJson(body: unknown, init?: ResponseInit): NextResponse {
 }
 
 export function guardPublicWrite(request: NextRequest, source: string, maxEvents = 60): NextResponse | null {
-  const rawOrigin = request.headers.get('origin');
-  const origin = normalizeOrigin(rawOrigin);
-  if ((rawOrigin && !origin) || (origin && origin !== expectedOrigin(request))) {
+  if (!isAllowedPublicOrigin(request)) {
     return noStoreJson({ error: 'Forbidden origin' }, { status: 403 });
   }
   if (isRateLimited(request, source, maxEvents)) {

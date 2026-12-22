@@ -48,3 +48,15 @@ it("rejects malformed or duplicate reward telemetry before database access", asy
   expect(response.status).toBe(400);
   vi.unstubAllEnvs();
 });
+
+it("rejects oversized streamed event bodies before parsing or database access", async () => {
+  vi.stubEnv("CAMPAIGN_EVENTS", "1");
+  try {
+    const { POST } = await import("./route");
+    const response = await POST(new NextRequest("https://store.test/api/campaigns/yalda/events", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: " ".repeat(5000) + JSON.stringify({ event: "invalid" }),
+    }), { params: Promise.resolve({ slug: "yalda" }) });
+    expect(response.status).toBe(413);
+  } finally { vi.unstubAllEnvs(); }
+});

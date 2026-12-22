@@ -1,12 +1,13 @@
 import { pickFortune } from "@/campaigns/fortune";
 import { allowCampaignRequest } from "@/campaigns/rateLimit";
 import { getClientIp } from "@/lib/client-ip";
-import { guardPublicWrite } from "@/lib/public-write-guard";
+import { guardPublicWrite, isAllowedPublicOrigin } from "@/lib/public-write-guard";
 import {connectMongoose,isMongoConfigured} from "@/lib/mongoose";
 import { publicYaldaLanding, reserveFortuneRead } from "@/campaigns/yalda-publication";
 import { requirePermission } from "@/lib/auth";
 import { randomBytes } from "node:crypto";
 export async function POST(request:import("next/server").NextRequest) {
+  if (!isAllowedPublicOrigin(request)) return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });
   const preview = request.nextUrl.searchParams.get("preview") === "1";
   const live = preview ? null : await publicYaldaLanding();
   if (!live) {

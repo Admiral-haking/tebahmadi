@@ -5,6 +5,8 @@ import { connectMongoose } from "@/lib/mongoose";
 import { allowCampaignRequest } from "@/campaigns/rateLimit";
 import { getClientIp } from "@/lib/client-ip";
 import { campaignEventTypes, persistCampaignEvents } from "@/campaigns/events";
+import { readJsonLimited } from "@/lib/limited-json";
+import { isAllowedPublicOrigin } from "@/lib/public-write-guard";
 
 const slugSchema = z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/);
 const bodySchema = z.strictObject({
@@ -17,11 +19,12 @@ const bodySchema = z.strictObject({
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ slug: string }> }) {
   if(process.env.CAMPAIGN_EVENTS!=="1")return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});
-  const contentLength=Number(request.headers.get("content-length")??0);
-  if(contentLength>4096)return new Response(null,{status:413,headers:{"Cache-Control":"no-store"}});
-  if (request.headers.get("sec-fetch-site") === "cross-site" || request.headers.get("content-type")?.split(";")[0] !== "application/json")
+  if (!isAllowedPublicOrigin(request) || request.headers.get("content-type")?.split(";")[0] !== "application/json")
     return Response.json({ error: "درخواست نامعتبر" }, { status: 403, headers: { "Cache-Control": "no-store" } });
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const body = await readJsonLimited(request, 4096);
+  if (!body.ok) return new Response(null, { status: body.reason === "too-large" ? 413 : 400,
+    headers: { "Cache-Control": "no-store" } });
+  const parsed = bodySchema.safeParse(body.value);
   if (!parsed.success) return Response.json({ error: "رویداد نامعتبر است" }, { status: 400, headers: { "Cache-Control": "no-store" } });
   let slug: string;
   try { slug = slugSchema.parse((await params).slug); }

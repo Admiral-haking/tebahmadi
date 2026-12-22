@@ -127,6 +127,9 @@ function requiredPermFor(pathname: string, method: string): Perm | null {
 function isPublic(pathname: string, method: string): boolean {
   if (pathname === '/api/campaigns/yalda/fortune' && method === 'POST') return true;
   const upper = method.toUpperCase();
+  // These handlers enforce their own origin/rate limits or bearer secret.
+  if (upper === 'POST' && /^\/api\/campaigns\/[a-z][a-z0-9_-]{0,47}\/events$/.test(pathname)) return true;
+  if (upper === 'GET' && pathname === '/api/campaigns/cron/reconcile') return true;
 
   if (pathname.startsWith('/api/auth/')) {
     return true;
@@ -213,7 +216,7 @@ function isValidTorobClid(value: string): boolean {
   return /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value.trim());
 }
 
-export async function middleware(req: NextRequest): Promise<NextResponse> {
+async function authorizeRequest(req: NextRequest): Promise<NextResponse> {
   const { pathname } = req.nextUrl;
   const method = req.method;
 
@@ -239,23 +242,6 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
         { error: 'feature_disabled', feature: 'paymentGateway', gateway: disabledPaymentGateway },
         { status: 404, headers: { 'Cache-Control': 'no-store' } },
       );
-    }
-  }
-
-  // Capture torob_clid from URL query parameter and set as cookie
-  const torobClid = captureTorobClidFromUrl(req);
-  if (torobClid && isValidTorobClid(torobClid)) {
-    const existingCookie = req.cookies.get(TOROB_CLID_COOKIE)?.value;
-    if (existingCookie !== torobClid) {
-      const response = NextResponse.next();
-      response.cookies.set(TOROB_CLID_COOKIE, torobClid, {
-        httpOnly: true,
-        secure: true,
-        sameSite: 'lax',
-        path: '/',
-        maxAge: Math.floor(TOROB_CLID_EXPIRY_MS / 1000),
-      });
-      return response;
     }
   }
 
@@ -377,6 +363,20 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
       headers,
     },
   });
+}
+
+export async function middleware(req: NextRequest): Promise<NextResponse> {
+  const response = await authorizeRequest(req);
+  const torobClid = captureTorobClidFromUrl(req);
+  // Attribution must never short-circuit authentication or authorization.
+  if (response.status < 400 && torobClid && isValidTorobClid(torobClid) &&
+      req.cookies.get(TOROB_CLID_COOKIE)?.value !== torobClid) {
+    response.cookies.set(TOROB_CLID_COOKIE, torobClid, {
+      httpOnly: true, secure: true, sameSite: 'lax', path: '/',
+      maxAge: Math.floor(TOROB_CLID_EXPIRY_MS / 1000),
+    });
+  }
+  return response;
 }
 
 export const config = {

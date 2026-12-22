@@ -63,3 +63,35 @@ describe('Yalda public boundary', () => {
     },
   );
 });
+
+describe('campaign route handler boundaries', () => {
+  it.each([
+    ['/api/campaigns/yalda/events', 'POST', 200],
+    ['/api/campaigns/yalda/events', 'GET', 401],
+    ['/api/campaigns/invalid.slug/events', 'POST', 401],
+    ['/api/campaigns/cron/reconcile', 'GET', 200],
+    ['/api/campaigns/cron/reconcile', 'POST', 401],
+    ['/api/admin/campaigns', 'POST', 401],
+  ])('passes only the intended method and path for %s', async (path, method, status) => {
+    const response = await middleware(new NextRequest('http://localhost' + path, { method }));
+    expect(response.status).toBe(status);
+  });
+});
+
+describe('Torob attribution authorization boundary', () => {
+  const clid = '123e4567-e89b-12d3-a456-426614174000';
+  it('never bypasses authentication for a request carrying an attribution ID', async () => {
+    const response = await middleware(new NextRequest(
+      'http://localhost/api/admin/campaigns?torob_clid=' + clid, { method: 'POST' },
+    ));
+    expect(response.status).toBe(401);
+    expect(response.cookies.get('torob_clid')).toBeUndefined();
+  });
+  it('still stores attribution on an authorized public request', async () => {
+    const response = await middleware(new NextRequest(
+      'http://localhost/api/store/buy-link?torob_clid=' + clid, { method: 'GET' },
+    ));
+    expect(response.status).toBe(200);
+    expect(response.cookies.get('torob_clid')?.value).toBe(clid);
+  });
+});
