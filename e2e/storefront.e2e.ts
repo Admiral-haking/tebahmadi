@@ -535,8 +535,8 @@ test('administrator previews a generic event terms and FAQ draft without publish
   try {
     const anonymousPreview = await guest.request.get(previewPath, { headers: { cookie: '' } });
     const anonymousHtml = await anonymousPreview.text();
+    expect(anonymousPreview.status()).toBe(404);
     expect(anonymousHtml).not.toContain('رویداد آزمایشی');
-    expect(anonymousHtml).toContain('NEXT_HTTP_ERROR_FALLBACK;404');
   } finally {
     await guest.close();
   }

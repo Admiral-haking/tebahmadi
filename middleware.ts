@@ -287,6 +287,17 @@ async function authorizeRequest(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  // Reject private event draft previews before the public layout starts
+  // streaming; a page-level notFound can otherwise retain HTTP 200.
+  if (!pathname.startsWith('/api') && /^\/events\/[a-z][a-z0-9_-]{0,47}$/.test(pathname) && req.nextUrl.searchParams.has('version')) {
+    const version = req.nextUrl.searchParams.get('version') ?? '';
+    const token = req.cookies.get('auth_token')?.value;
+    const user = token ? await verifyToken(token) : null;
+    if (!/^[1-9]\d*$/.test(version) || !Number.isSafeInteger(Number(version)) || !user?.roles?.includes('admin')) {
+      return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
+    }
+  }
+
   if (!pathname.startsWith('/api')) {
     return NextResponse.next();
   }
