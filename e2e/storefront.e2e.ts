@@ -292,6 +292,7 @@ test('checkout verifies the local Zibal fixture once and preserves the paid gift
     const transactionId = new ObjectId(verifyUrl.searchParams.get('tx')!);
     const invoice = await db.collection('invoices').findOne({ _id: invoiceId });
     const payment = await db.collection('payment_transactions').findOne({ _id: transactionId });
+    if (!invoice) throw new Error('Test invoice disappeared after payment verification');
     expect(invoice?.status).toBe('paid');
     expect(payment).toMatchObject({ status: 'paid', gateway: 'zibal' });
     expect(invoice?.lines.some((line: { sku: string; unitPrice: number }) => line.sku === 'E2E-GIFT-ALT')).toBe(true);
@@ -315,6 +316,19 @@ test('checkout verifies the local Zibal fixture once and preserves the paid gift
     expect((await giftProduct())!.variants.map((variant: { inventory: { quantity: number } }) => variant.inventory.quantity))
       .toEqual([giftBefore[0], giftBefore[1] - 1]);
     expect(await db.collection('payment_transactions').countDocuments({ invoiceId })).toBe(1);
+
+    const paidLineAmount = displayed.campaignLineAmounts.find((value: number) => value > 0);
+    expect(paidLineAmount).toBeGreaterThan(0);
+    const paidLineAmountFa = paidLineAmount.toLocaleString('fa-IR');
+    await page.goto('/orders');
+    await expect(page.getByText(String(invoice.number), { exact: true }).first()).toBeVisible();
+    await expect(page.locator('body')).toContainText(paidLineAmountFa);
+
+    await authenticate(context, 'admin', baseURL!);
+    await page.goto('/admin/orders/' + invoiceId);
+    await expect(page.getByRole('button', { name: 'پرینت فاکتور' })).toBeVisible();
+    await expect(page.locator('body')).toContainText(paidLineAmountFa);
+    await expect(page.locator('body')).toContainText('مبلغ قابل پرداخت');
   } finally { await dbClient.close(); }
 });
 

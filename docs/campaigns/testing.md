@@ -1,6 +1,18 @@
 # Verification
 Run npm run lint, node_modules/.bin/tsc --noEmit, npm run build and npm test. The complete local run used MONGO_URI=mongodb://127.0.0.1:27861/campaign_test and CAMPAIGN_TEST_REPLICA=1 with a separate single-member campaignDev replica set at 127.0.0.1:27862. Use isolated disposable instances only. Without those switches the database suites skip. The expanded run passed 217 tests in 80 files.
 
+## 2026-12-22 · storefront price snapshot coverage
+
+The local replica-set suite passed 440 tests in 161 files. The campaign index
+script ran twice against the isolated database. Next.js 15.5.29 production
+build and type validation passed. The full Playwright suite on the production
+build passed 47 tests with one intentional duplicate-width check skipped,
+across mobile (390 px) and desktop (1440 px). The loopback Zibal fixture journey
+verified catalog price display, gift selection, paid invoice persistence,
+once-only stock deduction, customer order history, admin order detail, and
+the printable receipt's stored paid-line amount. The fixture generated no
+external payment. No Zibal sandbox or production campaign was activated.
+
 The later integration run also covers weighted refund suggestions, private
 editor draft concurrency, poetry clearance, reading limits and report
 aggregation against isolated MongoDB fixtures. Local Chrome checked the Yalda
