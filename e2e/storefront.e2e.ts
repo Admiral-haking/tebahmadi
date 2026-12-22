@@ -206,3 +206,23 @@ test('administrator saves versioned refund policies through the panel', async ({
     shippingRefund: 'full_order_only', giftReturn: 'require_received', couponRestore: 'full_refund',
   });
 });
+
+test('administrator saves customer targeting in a draft without publishing', async ({ page, context, baseURL }) => {
+  await authenticate(context, 'admin', baseURL!);
+  const slug = 'target_' + randomInt(1_000_000_000);
+  await page.goto('/admin/campaigns');
+  await page.getByLabel('نام', { exact: true }).fill('آزمون محدودیت');
+  await page.getByLabel('شناسه لاتین').fill(slug);
+  await page.getByLabel('پیام اصلی').fill('آزمون محدودیت');
+  await page.getByText('محدودیت مشتری و سبد', { exact: true }).click();
+  await page.getByLabel('دارای سفارش پرداخت‌شده یا بازپرداخت‌شده قبلی').check();
+  const saved = page.waitForResponse(r => r.url().endsWith('/api/admin/campaigns') &&
+    r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'ذخیره پیش‌نویس' }).click();
+  const response = await saved;
+  expect(response.status()).toBe(200);
+  expect((await response.json()).result).toMatchObject({
+    operation: 'save', data: { slug, targeting: { cohorts: ['returning'], accounts: [], skus: [], categories: [] } },
+  });
+  expect((await context.request.get('/api/admin/campaigns/target-options?type=accounts&q=مشتری')).status()).toBe(200);
+});

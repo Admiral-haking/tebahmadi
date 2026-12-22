@@ -126,3 +126,11 @@ The 2026-12-22 isolated run passed 371 Vitest tests and 16 browser cases,
 along with TypeScript, ESLint and the production build. Browser checks at
 390 and 1440 pixels cover guest favorites, current campaign prices and
 account merging. MongoDB tests cover account isolation and concurrent limits.
+
+## Customer and cart targeting
+
+The isolated run passed 376 Vitest tests and 18 browser cases, plus
+TypeScript, ESLint and the production build. Tests cover customer history,
+category matching, reference validation, reservation and public price
+suppression. Browser checks save a targeting draft at both viewport sizes
+without publishing it.

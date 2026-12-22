@@ -3,6 +3,7 @@ import { connectMongoose } from "@/lib/mongoose";
 import { supportsMongoTransactions } from "@/lib/mongo";
 import type { Pool } from "./checkout";
 import { guestPriceEligible } from "./guest-pricing";
+import { hasTargeting } from "./targeting";
 
 export function activeFilter(now: Date) {
   return {
@@ -13,7 +14,7 @@ export function activeFilter(now: Date) {
   };
 }
 type DisplayPool = Pick<Pool, "remaining" | "checkout"> & {
-  data: Pick<Pool["data"], "prices" | "start" | "end"> & { slug?: string };
+  data: Pick<Pool["data"], "prices" | "start" | "end" | "targeting"> & { slug?: string };
 };
 type PublicDisplayPool = Omit<DisplayPool, 'data'> & {
   data: DisplayPool['data'] & { groups: unknown[]; freight: number | null };
@@ -25,14 +26,14 @@ export function displayPrices(rows: DisplayPool[], now: Date) {
   const live = rows.filter(p => p.checkout && p.data.start && p.data.end &&
     Date.parse(p.data.start) <= +now && +now < Date.parse(p.data.end));
   const first = live[0];
-  if (!first?.checkout?.catalog || first.remaining <= 0) return prices;
+  if (!first?.checkout?.catalog || first.remaining <= 0 || hasTargeting(first.data.targeting)) return prices;
   const seen = new Set<string>();
   for (const [index, pool] of live.entries()) {
     if (index && first.checkout.stacking !== "stack") break;
     if (index && pool.checkout?.stacking !== "stack") continue;
     if (pool.data.slug && seen.has(pool.data.slug)) continue;
     if (pool.data.slug) seen.add(pool.data.slug);
-    if (!pool.checkout?.catalog || pool.remaining <= 0) break;
+    if (!pool.checkout?.catalog || pool.remaining <= 0 || hasTargeting(pool.data.targeting)) break;
     for (const line of pool.data.prices) {
       if (line.price !== null && (!prices.has(line.sku) || line.price < prices.get(line.sku)!))
         prices.set(line.sku, line.price);
@@ -73,6 +74,7 @@ const catalogPools = cache(async (): Promise<PublicDisplayPool[]> => {
           "data.end": 1,
           "data.groups": { $slice: 1 },
           "data.freight": 1,
+          "data.targeting": 1,
           "checkout.catalog": 1,
           "checkout.guestPricing": 1,
           "checkout.limit": 1,

@@ -6,6 +6,8 @@ import VariantPicker from "./VariantPicker";
 import Operations from "./Operations";
 import RevisionReview from "./RevisionReview";
 import AppearanceEditor from "./AppearanceEditor";
+import TargetingEditor from "./TargetingEditor";
+import { hasTargeting } from "@/campaigns/targeting";
 import { useEditorDrafts, type Draft } from "./useEditorDrafts";
 import { useEffect, useState } from "react";
 import { DateTime } from "luxon";
@@ -356,6 +358,7 @@ export default function Studio() {
             </label>
           </div>
           <AppearanceEditor value={d.appearance} onChange={value => update(c => { c.appearance = value; })} />
+          <TargetingEditor value={d.targeting} onChange={value => update(c => { c.targeting = value; })} />
           <details>
             <summary>محصولات برگزیده یلدا · {d.featuredSkus?.length ?? 0}</summary>
             <p>تا ۱۲ تنوع را به ترتیب نمایش انتخاب کنید. کالاهای ناموجود نمایش داده نمی‌شوند.</p>
@@ -586,7 +589,7 @@ export default function Studio() {
           </details>
         </section>
         {admin && version > 0 && !dirty && (
-          <Operations key={d.slug + version} slug={d.slug} version={version} />
+          <Operations key={d.slug + version} slug={d.slug} version={version} targeted={hasTargeting(d.targeting)} />
         )}
         <h2>گردش کار و گروه‌های هدایا</h2>
         <button aria-expanded={graph} onClick={() => toggleGraph(!graph)}>
@@ -967,6 +970,37 @@ export default function Studio() {
         </button>
         <section>
           <h2>شبیه‌ساز</h2>
+          {d.targeting && <fieldset>
+            <legend>داده آزمایشی شرط مشتری و سبد</legend>
+            <label><input type="checkbox" checked={input.target?.guest ?? true} onChange={e =>
+              editInput(s => { s.target = { lines: [], ...s.target, guest: e.target.checked }; })} />
+              مهمان
+            </label>
+            <label>شناسه مشتری آزمایشی
+              <input value={input.target?.account ?? ""} onChange={e => editInput(s => {
+                s.target = { guest: false, lines: [], ...s.target, account: e.target.value };
+              })} />
+            </label>
+            <label>گروه آزمایشی
+              <select value={input.target?.cohort ?? ""} onChange={e => editInput(s => {
+                s.target = { guest: false, lines: [], ...s.target, cohort: (e.target.value || undefined) as "new" | "returning" | undefined };
+              })}>
+                <option value="">تعیین نشده</option><option value="new">جدید</option><option value="returning">بازگشتی</option>
+              </select>
+            </label>
+            <label>شناسه تنوع در سبد آزمایشی
+              <input value={input.target?.lines[0]?.sku ?? ""} onChange={e => editInput(s => {
+                const line = s.target?.lines[0] ?? { sku: "", categoryIds: [] };
+                s.target = { guest: false, ...s.target, lines: [{ ...line, sku: e.target.value }] };
+              })} />
+            </label>
+            <label>شناسه دسته در سبد آزمایشی
+              <input value={input.target?.lines[0]?.categoryIds[0] ?? ""} onChange={e => editInput(s => {
+                const line = s.target?.lines[0] ?? { sku: "", categoryIds: [] };
+                s.target = { guest: false, ...s.target, lines: [{ ...line, categoryIds: e.target.value ? [e.target.value] : [] }] };
+              })} />
+            </label>
+          </fieldset>}
           <div>
             {date("زمان ارزیابی", input.at, (v) => {
               if (v) editInput((s) => (s.at = v));

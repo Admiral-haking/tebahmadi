@@ -131,3 +131,15 @@ verification, and admin refund-policy saving. The browser checks confirm
 paid invoice and transaction state and no duplicate stock deduction. Official
 Zibal sandbox access, real OTP delivery and production infrastructure remain
 unverified. The test campaign exists only in an isolated local database.
+
+## Customer and cart targeting
+
+Versioned targeting lets an administrator select named customers, purchase
+history cohorts, SKUs and exact product categories. Customer criteria are
+ORed, cart criteria are ORed, and both sets must match when configured.
+Product criteria qualify the order, while configured rules determine the
+benefits applied to it. Categories do not implicitly include descendants.
+The new/returning distinction uses the existence of a paid or refunded invoice.
+Targeted campaigns cannot publish public catalog prices or guest prices.
+Checkout and simulation share the targeting decision. Reference validation
+runs before financial activation, which remains a separate operation.

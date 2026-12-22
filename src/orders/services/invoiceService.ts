@@ -1074,7 +1074,8 @@ async function computePricing(
   const campaign=input.campaignRequest && (input.userId || input.guestCampaign) && chargeNow && process.env.CAMPAIGN_CHECKOUT==="1" && supportsMongoTransactions()
    ? await timed("checkout.campaign",()=>checkoutQuote(mongoose.connection.db!,{
       account:input.userId ?? "guest",guest:input.guestCampaign === true,subtotal,coupon:discountClamped,hasCoupon:!!input.offerCode,
-      shipping:chargedPrice,weight:totalWeightGrams,lines:builtLines.map(l=>l.invoiceLine),
+      shipping:chargedPrice,weight:totalWeightGrams,
+      lines:builtLines.map(l=>({...l.invoiceLine,categoryIds:l.offerLine.categoryIds})),
       selected:input.campaignRequest!.selected,
       async prepareGifts(items){
         const gifts=await buildLines(items.map(({productId,variantId})=>({productId,variantId,qty:1})),now,options.session);

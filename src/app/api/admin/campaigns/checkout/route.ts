@@ -12,6 +12,8 @@ import { poolSchema, type Entry } from "@/campaigns/ledger";
 import { checkScope, type Pool } from "@/campaigns/checkout";
 import { reconcileOrder } from "@/campaigns/reconcile";
 import { reportPoolIds } from "@/campaigns/report-pools";
+import { hasTargeting } from "@/campaigns/targeting";
+import { validateTargetReferences } from "@/campaigns/target-references";
 const key = z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/);
 const input = z.discriminatedUnion("operation", [
   z.strictObject({
@@ -173,6 +175,10 @@ async function handle(req: NextRequest, write: boolean) {
     if (!revision || revision.version !== version)
       return reply({ error: "نسخه تغییر کرده است" }, 409);
     const data = revision.data;
+    if (hasTargeting(data.targeting) && (command.catalog || command.guestPricing))
+      return reply({ error: "جشنواره دارای شرط مشتری یا سبد را نمی‌توان به عنوان قیمت عمومی نمایش داد." }, 422);
+    if (!(await validateTargetReferences(db, data.targeting)))
+      return reply({ error: "برخی مشتریان، دسته‌ها یا تنوع‌های انتخاب‌شده معتبر نیستند." }, 422);
     if (data.appearance) {
       const { validAppearanceAsset } = await import("@/campaigns/appearance-assets");
       if (!(await validAppearanceAsset(db, data.appearance)))
