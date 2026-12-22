@@ -36,6 +36,8 @@ export interface InvoiceLineView {
   unitPriceBase: number;
   unitPriceEffective: number;
   lineTotal: number;
+  campaignPaidAmount?: number;
+  giftRule?: string;
   offerAmount?: number;
   priceModel: 'fixed' | 'per_unit';
   unitOfMeasure?: string;
@@ -126,6 +128,7 @@ export default function InvoiceLinesTable({ lines, presence }: InvoiceLinesTable
                             {line.variantSummary.replace(/\/ weightGrams: [0-9]+/g, "")}
                           </Typography>
                         ) : null}
+                        {line.giftRule && <Chip label="هدیه" size="small" color="success" />}
                         <Typography variant='caption'>
                           {line.priceModel === 'per_unit' ? 'بر اساس واحد' : 'قیمت ثابت'}
                         </Typography>
@@ -164,8 +167,10 @@ export default function InvoiceLinesTable({ lines, presence }: InvoiceLinesTable
                   </TableCell>
                   <TableCell align="right">
                     <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                      {formatToman(line.lineTotal)}
+                      {formatToman(line.campaignPaidAmount ?? line.lineTotal)}
                     </Typography>
+                    {line.campaignPaidAmount !== undefined && line.campaignPaidAmount !== line.lineTotal &&
+                      <Typography variant="caption" color="text.secondary">پس از تخفیف سفارش</Typography>}
                   </TableCell>
                 </TableRow>
               ))}

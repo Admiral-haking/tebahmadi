@@ -248,6 +248,13 @@ test('checkout verifies the local Zibal fixture once and preserves the paid gift
     expect(invoice?.status).toBe('paid');
     expect(payment).toMatchObject({ status: 'paid', gateway: 'zibal' });
     expect(invoice?.lines.some((line: { sku: string; unitPrice: number }) => line.sku === 'E2E-GIFT-ALT')).toBe(true);
+    const detail = await context.request.get('/api/invoices/' + invoiceId);
+    expect(detail.ok()).toBe(true);
+    const displayed = (await detail.json()).data;
+    expect(displayed.campaignLineAmounts).toHaveLength(displayed.lines.length);
+    expect(displayed.campaignLineAmounts.reduce((sum: number, value: number) => sum + value, 0))
+      .toBe(displayed.grandTotal - displayed.shippingTotal);
+    expect(displayed.campaignLineAmounts.at(-1)).toBe(0);
     expect((await product())!.variants[0].inventory.quantity).toBe(before - 1);
     expect((await giftProduct())!.variants.map((variant: { inventory: { quantity: number } }) => variant.inventory.quantity))
       .toEqual([giftBefore[0], giftBefore[1] - 1]);
@@ -416,4 +423,23 @@ test('guest fortune survives login and unlocks only the authenticated account', 
     await db.collection('campaign_pools').updateOne({ _id: pool as never }, { $set: { enabled: false } });
     await client.close();
   }
+});
+
+test('administrators edit a private poetry draft without publishing it', async ({ page, context, baseURL }) => {
+  expect((await context.request.get('/api/admin/campaigns/poetry-corpus')).status()).toBe(401);
+  await authenticate(context, 'admin', baseURL!);
+  const endpoint = '/api/admin/campaigns/poetry-corpus';
+  const original = await (await context.request.get(endpoint)).json();
+  await page.goto('/admin/campaigns');
+  await page.getByText('مدیریت متن و نسخه مجموعه حافظ', { exact: true }).click();
+  const edition = page.getByLabel('نام نسخه', { exact: true });
+  await expect(edition).toBeVisible();
+  await edition.fill(original.corpus.edition + ' آزمایشی');
+  await page.getByRole('group', { name: 'پیش‌نویس مجموعه' })
+    .getByRole('button', { name: 'ذخیره پیش‌نویس', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'پیش‌نویس ذخیره شد' })).toBeVisible();
+  const saved = await (await context.request.get(endpoint)).json();
+  expect(saved.version).toBe(original.version + 1);
+  expect(saved.activeFingerprint).toBe(original.activeFingerprint);
+  expect(saved.corpus.edition).toBe(original.corpus.edition + ' آزمایشی');
 });

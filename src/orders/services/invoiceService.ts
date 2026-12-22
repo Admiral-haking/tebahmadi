@@ -1,3 +1,4 @@
+import { invoiceCampaignAmounts } from "@/orders/services/invoiceCampaignAmounts";
 import { randomUUID } from "node:crypto";
 import { convertQuantity } from '@/lib/commerce-quantity';
 import { couponModeForInvoice, refundPolicySnapshot, type RefundPolicySnapshot } from '@/payments/refundPolicy';
@@ -1343,6 +1344,8 @@ export async function getInvoiceById(id: string) {
     return null;
   }
 
+  const amounts = invoiceCampaignAmounts(invoice);
+  if (amounts !== undefined) invoice.campaignLineAmounts = amounts;
   const lines = Array.isArray(invoice.lines) ? (invoice.lines as Array<Record<string, unknown>>) : [];
   const needsEnrichment = lines.some(
     (line) =>
@@ -1471,6 +1474,7 @@ export async function listInvoicesForUser(userId: string, limit = 50) {
     const shipment = invoice.tapinShipment;
     return {
       ...invoice,
+      campaignLineAmounts: invoiceCampaignAmounts(invoice),
       // Customer APIs receive only the fields needed for their shipment
       // timeline. Never expose the Tapin shop id or private package settings.
       tapinShipment: shipment

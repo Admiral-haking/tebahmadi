@@ -92,6 +92,7 @@ interface InvoiceView {
   discountTotal: number;
   shippingTotal: number;
   campaignSnapshot?:import('@/campaigns/checkout').CampaignSummary;
+  campaignLineAmounts?: number[] | null;
   grandTotal: number;
   transportName: string;
   shippingBreakdown: Record<string, any> | null;
@@ -161,10 +162,10 @@ const ReceiptToPrint = forwardRef<HTMLDivElement, ReceiptToPrintProps>(({ invoic
                 ت
               </TableCell>
               <TableCell>
-                ق.واحد
+                {invoice.campaignLineAmounts ? 'واحد پیش از تخفیف سفارش' : 'قیمت واحد'}
               </TableCell>
               <TableCell>
-                جمع
+                {invoice.campaignLineAmounts ? 'پس از تخفیف' : 'جمع'}
               </TableCell>
             </TableRow>
           </TableHead>
@@ -172,14 +173,14 @@ const ReceiptToPrint = forwardRef<HTMLDivElement, ReceiptToPrintProps>(({ invoic
             {invoice.lines.map((line) => {
               const qty = line.quantity ?? line.requestedQty ?? 1;
               const unitPrice = line.unitPriceEffective ?? line.unitPriceBase ?? 0;
-              const lineTotal = line.lineTotal ?? unitPrice * (qty || 1);
+              const lineTotal = line.campaignPaidAmount ?? line.lineTotal ?? unitPrice * (qty || 1);
               return (
                 <TableRow key={line.id}>
                   <TableCell>
-                    {line.title}
+                    {line.title}{line.giftRule && <div>هدیه</div>}
                   </TableCell>
                   <TableCell>
-                    {qty}
+                    {qty.toLocaleString('fa-IR')} {line.priceModel === 'per_unit' ? line.requestedUnit ?? line.unitOfMeasure : 'عدد'}
                   </TableCell>
                   <TableCell sx={{ fontSize: 10, color: '#000' }}>
                     {formatToman(unitPrice).replace("تومان", "").trim()}
@@ -194,6 +195,7 @@ const ReceiptToPrint = forwardRef<HTMLDivElement, ReceiptToPrintProps>(({ invoic
         </Table>
       </Box>
 
+      {invoice.campaignLineAmounts === null && <Box>تفکیک تخفیف این سفارش نیازمند بررسی است.</Box>}
       <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
         <span>جمع کل</span>
         <span>{formatToman(invoice.subtotal)}</span>
@@ -264,6 +266,8 @@ function serializeInvoice(invoice: any): InvoiceView {
       unitPriceBase: line?.unitPriceBase ?? 0,
       unitPriceEffective: line?.unitPriceEffective ?? line?.unitPriceBase ?? 0,
       lineTotal: line?.lineTotal ?? 0,
+      campaignPaidAmount: invoice?.campaignLineAmounts?.[index] ?? undefined,
+      giftRule: line?.giftRule ?? undefined,
       offerAmount: line?.variantOfferAmount ?? undefined,
       priceModel: line?.priceModel,
       mediaId:
@@ -300,6 +304,7 @@ function serializeInvoice(invoice: any): InvoiceView {
     discountTotal: invoice?.discountTotal ?? 0,
     shippingTotal: invoice?.shippingTotal ?? 0,
     campaignSnapshot:invoice?.campaignSnapshot,
+    campaignLineAmounts:invoice?.campaignLineAmounts,
     grandTotal: invoice?.grandTotal ?? 0,
     transportName: invoice?.transportName ?? '—',
     shippingBreakdown: invoice?.shippingBreakdown ?? null,
@@ -817,6 +822,9 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
                 <CardContent>
                   <Stack spacing={2}>
                     <Typography variant="h6">اقلام سفارش</Typography>
+                    {invoice.campaignLineAmounts === null && <Typography color="warning.main">
+                      تفکیک تخفیف این سفارش به بررسی نیاز دارد.
+                    </Typography>}
                     <InvoiceLinesTable lines={invoice.lines} presence={presence} />
                   </Stack>
                 </CardContent>
