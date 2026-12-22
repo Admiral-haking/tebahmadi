@@ -504,12 +504,14 @@ test('search form preserves filters and updates the displayed query', async ({ p
   await expect(page).toHaveURL(/\/blog\?sort=recent$/);
 });
 
-test('administrator previews configured terms and FAQ without publishing', async ({ page, context, baseURL }) => {
+test('administrator previews a generic event terms and FAQ draft without publishing', async ({ page, context, browser, baseURL }) => {
   await authenticate(context, 'admin', baseURL!);
   const slug = 'info_' + randomInt(1_000_000_000);
   await page.goto('/admin/campaigns');
-  await page.getByRole('button', { name: 'قالب یلدا' }).click();
+  await page.getByRole('button', { name: 'جشنواره جدید' }).click();
+  await page.getByLabel('نام', { exact: true }).fill('رویداد آزمایشی');
   await page.getByLabel('شناسه لاتین').fill(slug);
+  await page.getByLabel('پیام اصلی').fill('متن آزمایشی رویداد');
   await page.getByText('شرایط و پرسش‌های متداول صفحه جشنواره', { exact: true }).click();
   await page.getByRole('button', { name: 'افزودن بند' }).click();
   await page.getByLabel('بند 1').fill('شرط آزمایشی');
@@ -518,12 +520,26 @@ test('administrator previews configured terms and FAQ without publishing', async
   await page.getByLabel('پاسخ 1').fill('پاسخ آزمایشی');
   const saved = page.waitForResponse(r => r.url().endsWith('/api/admin/campaigns') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'ذخیره پیش‌نویس' }).click();
-  expect((await saved).status()).toBe(200);
-  expect((await page.goto('/yalda?campaign=' + slug + '&version=1'))?.status()).toBe(200);
+  const response = await saved;
+  expect(response.status()).toBe(200);
+  const revision = (await response.json()).result;
+  expect(revision.operation).toBe('save');
+  const previewPath = `/events/${slug}?version=${revision.version}`;
+  expect((await page.goto(previewPath))?.status()).toBe(200);
+  await expect(page.getByRole('article').getByText('پیش‌نمایش خصوصی نسخه ذخیره‌شده')).toBeVisible();
   await expect(page.getByText('شرط آزمایشی').filter({ visible: true }).first()).toBeVisible();
-  await page.getByText('پرسش آزمایشی').click();
-  await expect(page.getByText('پاسخ آزمایشی')).toBeVisible();
+  await page.getByRole('region', { name: 'پرسش‌های متداول' }).locator('summary').click();
+  await expect(page.getByRole('region', { name: 'پرسش‌های متداول' }).getByRole('paragraph')).toHaveText('پاسخ آزمایشی');
   await expect(page.getByRole('button', { name: 'اشتراک‌گذاری جشنواره' })).toHaveCount(0);
+  const guest = await browser.newContext({ baseURL });
+  try {
+    const anonymousPreview = await guest.request.get(previewPath, { headers: { cookie: '' } });
+    const anonymousHtml = await anonymousPreview.text();
+    expect(anonymousHtml).not.toContain('رویداد آزمایشی');
+    expect(anonymousHtml).toContain('NEXT_HTTP_ERROR_FALLBACK;404');
+  } finally {
+    await guest.close();
+  }
 });
 
 test('login dialog loads on demand and can be closed and reopened', async ({ page }) => {

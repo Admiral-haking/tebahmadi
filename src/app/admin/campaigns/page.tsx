@@ -369,6 +369,13 @@ export default function Studio() {
           </div>
           {d.slug === "yalda" && <AppearanceEditor value={d.appearance} onChange={value => update(c => { c.appearance = value; })} />}
           <LandingInformationEditor value={d.information} onChange={value => update(c => { c.information = value; })} />
+          {preview && version > 0 && (
+            <p>
+              <a href={`/events/${encodeURIComponent(d.slug)}?version=${version}`} target="_blank" rel="noreferrer">
+                پیش‌نمایش خصوصی نسخه ذخیره‌شده رویداد
+              </a>
+            </p>
+          )}
           <TargetingEditor value={d.targeting} onChange={value => update(c => { c.targeting = value; })} />
           {d.slug === "yalda" && <details>
             <summary>محصولات برگزیده یلدا · {d.featuredSkus?.length ?? 0}</summary>
