@@ -248,6 +248,39 @@ test('administrator saves versioned refund policies through the panel', async ({
   });
 });
 
+test('administrator sees paid product amounts and refunds in campaign reports', async ({ page, context, baseURL }) => {
+  await authenticate(context, 'admin', baseURL!);
+  const slug = 'report_' + randomInt(1_000_000_000), pool = slug + '_1';
+  await page.goto('/admin/campaigns');
+  await page.getByLabel('نام', { exact: true }).fill('گزارش آزمایشی');
+  await page.getByLabel('شناسه لاتین').fill(slug);
+  await page.getByLabel('پیام اصلی').fill('گزارش آزمایشی');
+  const saved = page.waitForResponse(r => r.url().endsWith('/api/admin/campaigns') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'ذخیره پیش‌نویس' }).click();
+  expect((await saved).status()).toBe(200);
+  const client = await MongoClient.connect(process.env.E2E_MONGO_URI!);
+  try {
+    const db = client.db(), order = new ObjectId(), customer = new ObjectId(), created = new Date();
+    await db.collection<{ _id: string; [key: string]: unknown }>('campaign_pools').insertOne({ _id: pool, version: 1, enabled: false,
+      remaining: 0, held: 0, consumed: 0, checkout: {}, data: { slug } });
+    await db.collection('invoices').insertOne({ _id: order, userId: customer, status: 'paid',
+      subtotal: 200, grandTotal: 140, shippingTotal: 20, discountTotal: 80,
+      lines: [{ sku: 'REPORT-A', title: 'کالای اول', lineTotal: 100 }, { sku: 'REPORT-B', title: 'کالای دوم', lineTotal: 100 }],
+      campaignSnapshot: { pool, version: 1, productSavings: 50, savings: 80, shippingSavings: 0, gifts: [],
+        items: [{ original: 100, saving: 50, sku: 'REPORT-A' }, { original: 100, saving: 0, sku: 'REPORT-B' }] } });
+    await db.collection('campaign_ledger').insertOne({ pool, version: 1, order: String(order), account: String(customer),
+      status: 'redeemed', created, refunded: 30, allocated: { 0: 10, 1: 20 }, quote: { payable: 140, cost: 0 } });
+  } finally { await client.close(); }
+  await page.getByRole('button', { name: 'بررسی آمادگی و گزارش' }).click();
+  await page.getByRole('button', { name: 'دریافت گزارش', exact: true }).click();
+  const row = page.getByRole('row').filter({ hasText: 'REPORT-A' });
+  await expect(row).toContainText('۴۰');
+  await expect(row).toContainText('۳۰');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'خروجی CSV کالا و هدیه' }).click();
+  expect((await download).suggestedFilename()).toContain('-products.csv');
+});
+
 test('administrator saves customer targeting in a draft without publishing', async ({ page, context, baseURL }) => {
   await authenticate(context, 'admin', baseURL!);
   const slug = 'target_' + randomInt(1_000_000_000);

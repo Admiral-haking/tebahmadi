@@ -2,6 +2,90 @@ import { MongoClient, ObjectId } from "mongodb";
 import { expect, it } from "vitest";
 import { dailyReport, productReport, reportPeriod, rewardReport } from "./report";
 import { summarizeCampaignDays } from "./comparison";
+import { paidMerchandiseLineAmounts } from "./weighted-refund";
+
+it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("matches integer refund allocation including rounding and large amounts", async () => {
+  const client = await MongoClient.connect("mongodb://127.0.0.1:27862/roundreport_" + new ObjectId() + "?replicaSet=campaignDev");
+  try {
+    const db = client.db(), created = new Date("2026-12-21T12:00:00Z");
+    const cases = [
+      { gross: [100, 101, 102], savings: [7, 0, 3], net: 191 },
+      { gross: [1, 1, 1], savings: [0, 0, 0], net: 2 },
+      { gross: [4000000000000001, 4000000000000001], savings: [0, 0], net: 7999999999999999 },
+    ];
+    const expected = new Map<string, number>();
+    for (const [n, c] of cases.entries()) {
+      const order = new ObjectId(), lines = c.gross.map((lineTotal, i) => ({ sku: "s" + n + "_" + i, lineTotal }));
+      const campaignSnapshot = { pool: "pool", items: lines.map((line, i) => ({
+        original: line.lineTotal, saving: c.savings[i], sku: line.sku,
+      })) };
+      const invoice = { lines, campaignSnapshot, grandTotal: c.net, shippingTotal: 0 };
+      paidMerchandiseLineAmounts(invoice).forEach((amount, i) => expected.set(lines[i].sku, amount));
+      await db.collection("invoices").insertOne({ _id: order, status: "paid", ...invoice });
+      await db.collection("campaign_ledger").insertOne({ pool: "pool", order: String(order), status: "redeemed", created });
+    }
+    const rows = await productReport(db, ["pool"], reportPeriod.parse({ start: "2026-12-21", end: "2026-12-21" }));
+    for (const row of rows) expect(row.paidAmount).toBe(expected.get(row.sku));
+    expect(rows).toHaveLength(expected.size);
+  } finally { await client.close(); }
+});
+
+it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("reports paid product values after discounts and allocated refunds", async () => {
+  const client = await MongoClient.connect("mongodb://127.0.0.1:27862/paidreport_" + new ObjectId() + "?replicaSet=campaignDev");
+  try {
+    const db = client.db(), order = new ObjectId(), created = new Date("2026-12-21T12:00:00Z");
+    await db.collection("invoices").insertOne({
+      _id: order, status: "paid", grandTotal: 140, shippingTotal: 20,
+      campaignSnapshot: { items: [{ original: 100, saving: 50, sku: "a" }, { original: 100, saving: 0, sku: "b" }] },
+      lines: [
+        { sku: "a", title: "کالا", lineTotal: 100 },
+        { sku: "gift", title: "هدیه", lineTotal: 0, giftRule: "gift" },
+        { sku: "b", title: "کالای دوم", lineTotal: 100 },
+      ],
+    });
+    await db.collection("campaign_ledger").insertOne({
+      pool: "pool", order: String(order), status: "redeemed", created,
+      refunded: 30, allocated: { "0": 10, "2": 20 },
+    });
+    const rows = await productReport(db, ["pool"], reportPeriod.parse({ start: "2026-12-21", end: "2026-12-21" }));
+    expect(rows.find(row => row.sku === "a")).toMatchObject({ lineAmount: 100, paidAmount: 40, netAfterRefund: 30 });
+    expect(rows.find(row => row.sku === "b")).toMatchObject({ lineAmount: 100, paidAmount: 80, netAfterRefund: 60 });
+    expect(rows.find(row => row.sku === "gift")).toMatchObject({ paidAmount: 0, netAfterRefund: 0 });
+  } finally { await client.close(); }
+});
+
+it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("marks incomplete historical pricing and unallocated refunds as unknown", async () => {
+  const client = await MongoClient.connect("mongodb://127.0.0.1:27862/unknownreport_" + new ObjectId() + "?replicaSet=campaignDev");
+  try {
+    const db = client.db(), first = new ObjectId(), second = new ObjectId(), created = new Date("2026-12-21T12:00:00Z");
+    await db.collection("invoices").insertMany([
+      { _id: first, status: "paid", grandTotal: 80, shippingTotal: 0, campaignSnapshot: {}, lines: [{ sku: "a", lineTotal: 100 }] },
+      { _id: second, status: "paid", grandTotal: 90, shippingTotal: 0,
+        campaignSnapshot: { items: [{ original: 100, saving: 10 }] }, lines: [{ sku: "b", lineTotal: 100 }] },
+    ]);
+    await db.collection("campaign_ledger").insertMany([
+      { pool: "pool", order: String(first), status: "redeemed", created, refunded: 0 },
+      { pool: "pool", order: String(second), status: "redeemed", created, refunded: 5 },
+    ]);
+    const rows = await productReport(db, ["pool"], reportPeriod.parse({ start: "2026-12-21", end: "2026-12-21" }));
+    expect(rows.find(row => row.sku === "a")).toMatchObject({ paidAmount: null, netAfterRefund: null, pricingReviewOrders: 1 });
+    expect(rows.find(row => row.sku === "b")).toMatchObject({ paidAmount: 90, netAfterRefund: null, unallocatedOrders: 1 });
+  } finally { await client.close(); }
+});
+
+it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("flags the whole order when a refund exceeds a paid line", async () => {
+  const client = await MongoClient.connect("mongodb://127.0.0.1:27862/overpaidreport_" + new ObjectId() + "?replicaSet=campaignDev");
+  try {
+    const db = client.db(), order = new ObjectId(), created = new Date("2026-12-21T12:00:00Z");
+    await db.collection("invoices").insertOne({ _id: order, status: "paid", grandTotal: 150, shippingTotal: 0,
+      campaignSnapshot: { items: [{ original: 100, saving: 50 }, { original: 100, saving: 0 }] },
+      lines: [{ sku: "a", lineTotal: 100 }, { sku: "b", lineTotal: 100 }] });
+    await db.collection("campaign_ledger").insertOne({ pool: "pool", order: String(order),
+      status: "redeemed", created, refunded: 51, allocated: { "0": 51 } });
+    const rows = await productReport(db, ["pool"], reportPeriod.parse({ start: "2026-12-21", end: "2026-12-21" }));
+    for (const row of rows) expect(row).toMatchObject({ allocationReviewOrders: 1, netAfterRefund: null });
+  } finally { await client.close(); }
+});
 
 it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("reports real invoice, gift and visitor snapshots", async () => {
   const client = await MongoClient.connect("mongodb://127.0.0.1:27862/report_" + new ObjectId() + "?replicaSet=campaignDev");

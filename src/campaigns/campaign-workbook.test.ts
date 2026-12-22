@@ -27,7 +27,7 @@ it("exports RTL sheets with numeric amounts and untrusted names as text", async 
     days: fillReportDays("2026-12-21", "2026-12-21", []),
     products: [{ _id: "a", productSlug: "a", sku: "=1+1", title: "کالا", giftRule: null, gift: false,
       units: 2, lineAmount: 100, lineCount: 1, allocatedRefund: 25, afterAllocatedRefund: 75,
-      unallocatedOrders: 0, allocationReviewOrders: 0 }],
+      paidAmount: 80, netAfterRefund: 55, pricingReviewOrders: 0, unallocatedOrders: 0, allocationReviewOrders: 0 }],
     rewards: [], cohorts: { new: { customers: 0, orders: 0 }, returning: { customers: 0, orders: 0 },
       unknown: { customers: 0, orders: 0 }, unmatchedOrders: 0 },
     orders: { totals: { orders: 0, customers: 0, gross: 0, payable: 0, refunded: 0,
@@ -38,5 +38,6 @@ it("exports RTL sheets with numeric amounts and untrusted names as text", async 
   const sheets = [...entries].filter(([name]) => /^xl\/worksheets\/sheet\d+\.xml$/.test(name)).map(([, xml]) => xml).join("");
   expect(sheets).toContain('rightToLeft="1"');
   expect(sheets).not.toMatch(/<f[ >]/);
+  expect(sheets).toContain(">55<");
   expect([...entries.values()].join("")).toContain("=1+1");
 });

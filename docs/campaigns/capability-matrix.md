@@ -73,6 +73,12 @@ remaining order discounts are distributed with integer rounding. Incomplete
 or inconsistent historical campaign snapshots require review. The public
 product list and Azkivam feed also use guest-eligible catalog prices.
 
+Product reports, CSV and Excel now show paid line amounts after product and
+order discounts and the net after recorded refunds. They use the same
+largest-remainder allocation as weighted refund suggestions. Missing
+historical pricing, inconsistent allocations and unallocated refunds are
+shown as unknown where the corresponding net cannot be established.
+
 The workflow editor now has server-side private autosaves and recovery.
 [Yalda publication](yalda.md) has configurable homepage and floating entries,
 an interactive gift reveal leading to the real cart, and a corpus fingerprint
