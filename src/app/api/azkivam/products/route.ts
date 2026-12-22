@@ -7,7 +7,8 @@ import { effectiveUnitPrice } from '@/catalog/services/productService';
 import { connectMongoose } from '@/lib/mongoose';
 import { SiteInfoModel } from '@/settings/models/SiteInfo';
 import { resolveSiteBaseUrl, toAbsoluteUrl } from '@/seo/utils/url';
-import { publicCatalogPrices, publicVariantPrice } from '@/campaigns/catalog';
+import { publicCatalogPrices } from '@/campaigns/catalog';
+import { summarizeFeedPrices } from '@/campaigns/catalog-feed';
 
 export const runtime = 'nodejs';
 
@@ -63,48 +64,12 @@ function readFirstMediaId(product: { variants?: unknown }): string {
 }
 
 function resolveProductPricing(product: { variants?: unknown }, now: Date, prices: CatalogPrices) {
-  const variants = Array.isArray(product.variants) ? product.variants : [];
-  let selected:
-    | {
-      basePrice: number;
-      finalPrice: number;
-    }
-    | null = null;
-  let inventoryTotal = 0;
-
-  for (const variant of variants) {
-    const leanVariant = variant as LeanVariant;
-    if (!leanVariant || leanVariant.active === false) {
-      continue;
-    }
-
-    const basePrice = Number(leanVariant.price?.amount ?? Number.NaN);
-    if (!Number.isFinite(basePrice)) {
-      continue;
-    }
-
-    const finalPrice = publicVariantPrice(leanVariant, effectiveUnitPrice(leanVariant, now), prices);
-    if (!Number.isFinite(finalPrice)) {
-      continue;
-    }
-
-    if (!selected || finalPrice < selected.finalPrice) {
-      selected = {
-        basePrice: Math.max(0, Math.floor(basePrice)),
-        finalPrice: Math.max(0, Math.floor(finalPrice)),
-      };
-    }
-
-    const quantity = Number(leanVariant.inventory?.quantity ?? Number.NaN);
-    if (Number.isFinite(quantity)) {
-      inventoryTotal += quantity;
-    }
-  }
-
+  const variants = (Array.isArray(product.variants) ? product.variants : []) as LeanVariant[];
+  const pricing = summarizeFeedPrices(variants, prices, variant => effectiveUnitPrice(variant, now));
   return {
-    availability: inventoryTotal > 0 ? 'instock' : 'outofstock',
-    priceBeforeDiscount: selected?.basePrice ?? null,
-    totalPrice: selected?.finalPrice ?? null,
+    availability: pricing.inventory > 0 ? 'instock' : 'outofstock',
+    priceBeforeDiscount: pricing.original,
+    totalPrice: pricing.price,
   };
 }
 

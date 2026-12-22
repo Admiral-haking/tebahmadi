@@ -3,6 +3,7 @@ import {allocateRefund,type RefundPart} from "./refundAllocation";
 import { ObjectId, type MongoClient } from "mongodb";
 import { settle, type Entry } from "./ledger";
 import { reservationParts, type ReservationSnapshot } from "./stacking";
+import { paidMerchandiseLineAmounts } from "./weighted-refund";
 
 // The invoice and the gateway transaction are durable evidence. The sweep
 // retries after a crash between payment commit and campaign settlement.
@@ -186,7 +187,17 @@ export async function recordRefund(
           { $inc: { zibalRefundRevision: 1 } }, options,
         );
         if (!touched.matchedCount) throw Error("REFUND_PENDING");
-        const allocated=parts?allocateRefund(parts,amount,invoice.lines,invoice.shippingTotal,row.allocated):undefined;
+        if (parts) {
+          const attributed = Object.values(row.allocated ?? {}).reduce((sum, value) => sum + value, 0);
+          if (!Number.isSafeInteger(attributed) || attributed !== (row.refunded ?? 0))
+            throw Error("REFUND_REVIEW");
+        }
+        const allocated = parts ? allocateRefund(parts, amount,
+          paidMerchandiseLineAmounts({
+            lines: invoice.lines, grandTotal: invoice.grandTotal,
+            shippingTotal: invoice.shippingTotal ?? 0, campaignSnapshot: invoice.campaignSnapshot,
+          }).map(lineTotal => ({ lineTotal })),
+          invoice.shippingTotal ?? 0, row.allocated) : undefined;
         const paid = row.quote.payable;
         const refunded = (row.refunded ?? 0) + amount;
         if (refunded > paid || !Number.isSafeInteger(refunded))

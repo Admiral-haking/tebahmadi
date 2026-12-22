@@ -49,6 +49,17 @@ test('cart typography is styled before client JavaScript loads', async ({ page }
   }
 });
 
+test('public feeds pair campaign prices with the matching variant original', async ({ request }) => {
+  const azkivam = await request.get('/api/azkivam/products');
+  expect(azkivam.ok()).toBe(true);
+  const azkivamProduct = (await azkivam.json()).products.find((p: { ads_id: string }) => p.ads_id === fixture.giftProduct);
+  expect(azkivamProduct).toMatchObject({ total_price: 150, price_before_discount: 200, availability: 'instock' });
+  const torob = await request.get('/api/torob/products');
+  expect(torob.ok()).toBe(true);
+  const torobProduct = (await torob.json()).products.find((p: { product_id: string }) => p.product_id === fixture.giftProduct);
+  expect(torobProduct).toMatchObject({ price: 150, old_price: 200, availability: 'instock' });
+});
+
 test('guest browses a product and adds it to the cart', async ({ page, context }) => {
   expect((await context.request.get('/api/admin/refund-policy')).status()).toBe(401);
   await page.goto('/yalda');

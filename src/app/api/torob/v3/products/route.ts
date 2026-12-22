@@ -1,4 +1,5 @@
-import { reducedPrice, type CatalogPrices } from "@/campaigns/catalog";
+import type { CatalogPrices } from "@/campaigns/catalog";
+import { summarizeFeedPrices } from "@/campaigns/catalog-feed";
 import { NextRequest, NextResponse } from 'next/server';
 import { importSPKI, jwtVerify } from 'jose';
 import ProductModel, { type ProductDocument } from '@/catalog/models/Product';
@@ -16,8 +17,6 @@ MCowBQYDK2VwAyEAt6Mu4T0pBORY11W+QeM35UsmLO3vsf+6yKpFDEImFk0=
 const API_HOSTNAME = 'tebahmadi.ir';
 const API_VERSION = 'torob_api_v3';
 const PAGE_SIZE = 100;
-
-type LeanVariant = ProductDocument['variants'][number];
 
 function toStringId(value: unknown): string {
   if (typeof value === 'string') return value;
@@ -146,23 +145,11 @@ async function getProductsByPage(page: number, sort: string, baseUrl?: URL, now?
     const imageLinks = getImageLinks(product as unknown as ProductDocument, baseUrl);
     const spec = getSpec(product as unknown as ProductDocument);
 
-    let minPrice: number | null = null;
-    let minOldPrice: number | null = null;
-    let totalStock = 0;
-
-    for (const v of variants) {
-      const basePrice = Number(v?.price?.amount ?? NaN);
-      if (!Number.isFinite(basePrice)) continue;
-      const ordinaryPrice = effectiveUnitPrice(v as LeanVariant, currentDate);
-      const finalPrice = Number(v.inventory?.quantity)>0 && ["fixed","per_unit"].includes(v.price?.model) ? reducedPrice(ordinaryPrice,campaignPrices.get(v.sku))??ordinaryPrice : ordinaryPrice;
-      if (!Number.isFinite(finalPrice)) continue;
-
-      if (minPrice === null || finalPrice < minPrice) minPrice = finalPrice;
-      if (v.offer && finalPrice < basePrice) {
-        if (minOldPrice === null || basePrice < minOldPrice) minOldPrice = basePrice;
-      }
-      totalStock += Number(v?.inventory?.quantity ?? 0);
-    }
+    const pricing = summarizeFeedPrices(variants, campaignPrices, variant => effectiveUnitPrice(variant, currentDate));
+    const minPrice = pricing.price;
+    const minOldPrice = minPrice !== null && pricing.original !== null && minPrice < pricing.original
+      ? pricing.original : null;
+    const totalStock = pricing.inventory;
 
     return [{
       page_unique: pageUnique,
@@ -234,23 +221,11 @@ async function getProductsByUrls(pageUrls: string[], baseUrl?: URL, now?: Date) 
     const imageLinks = getImageLinks(product as unknown as ProductDocument, baseUrl);
     const spec = getSpec(product as unknown as ProductDocument);
 
-    let minPrice: number | null = null;
-    let minOldPrice: number | null = null;
-    let totalStock = 0;
-
-    for (const v of variants) {
-      const basePrice = Number(v?.price?.amount ?? NaN);
-      if (!Number.isFinite(basePrice)) continue;
-      const ordinaryPrice = effectiveUnitPrice(v as LeanVariant, currentDate);
-      const finalPrice = Number(v.inventory?.quantity)>0 && ["fixed","per_unit"].includes(v.price?.model) ? reducedPrice(ordinaryPrice,campaignPrices.get(v.sku))??ordinaryPrice : ordinaryPrice;
-      if (!Number.isFinite(finalPrice)) continue;
-
-      if (minPrice === null || finalPrice < minPrice) minPrice = finalPrice;
-      if (v.offer && finalPrice < basePrice) {
-        if (minOldPrice === null || basePrice < minOldPrice) minOldPrice = basePrice;
-      }
-      totalStock += Number(v?.inventory?.quantity ?? 0);
-    }
+    const pricing = summarizeFeedPrices(variants, campaignPrices, variant => effectiveUnitPrice(variant, currentDate));
+    const minPrice = pricing.price;
+    const minOldPrice = minPrice !== null && pricing.original !== null && minPrice < pricing.original
+      ? pricing.original : null;
+    const totalStock = pricing.inventory;
 
     return [{
       page_unique: pageUnique,
