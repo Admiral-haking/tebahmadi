@@ -3,6 +3,7 @@
 import { useState, type DragEvent, type ReactNode } from "react";
 import { actions, fields, joins, math, operators, type Rule } from "@/campaigns/definition";
 import { moveBranch, moveCondition } from "@/campaigns/workflow-connections";
+import FormulaEditor from "./FormulaEditor";
 
 function Choice<T extends string>({ label, options, value, set }: {
   label: string; options: Record<T, string>; value: T; set: (value: T) => void;
@@ -54,9 +55,13 @@ export default function WorkflowInspector({ rule, change }: {
             const next = moveCondition(rule, index, parentId || undefined);
             if (next) change(draft => Object.assign(draft, next));
           }} />
-        <Choice label="متغیر" options={fields} value={condition.field} set={value => change(d => { d.conditions[index].field = value; })} />
-        <Choice label="فرمول" options={math} value={condition.math} set={value => change(d => { d.conditions[index].math = value; })} />
-        {condition.math !== "identity" && <Amount label="عملوند" value={condition.operand} set={value => change(d => { d.conditions[index].operand = value; })} />}
+        <FormulaEditor value={condition.formula} field={condition.field}
+          change={value => change(d => { d.conditions[index].formula = value; })} />
+        {!condition.formula && <>
+          <Choice label="متغیر" options={fields} value={condition.field} set={value => change(d => { d.conditions[index].field = value; })} />
+          <Choice label="فرمول" options={math} value={condition.math} set={value => change(d => { d.conditions[index].math = value; })} />
+          {condition.math !== "identity" && <Amount label="عملوند" value={condition.operand} set={value => change(d => { d.conditions[index].operand = value; })} />}
+        </>}
         <Choice label="مقایسه" options={operators} value={condition.op} set={value => change(d => { d.conditions[index].op = value; })} />
         <Amount label="مقدار" value={condition.value} set={value => change(d => { d.conditions[index].value = value; })} />
         <button type="button" onClick={() => change(d => { d.conditions.splice(index, 1); })}>حذف شرط</button>

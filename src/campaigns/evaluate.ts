@@ -6,6 +6,7 @@ import {
   type Scenario,
 } from "./definition";
 import { matchesTargeting } from "./targeting";
+import { evaluateFormula } from "./formula";
 function safe(n: bigint) {
   const v = Number(n);
   if (!Number.isSafeInteger(v)) throw Error("مقدار خارج از محدوده");
@@ -15,7 +16,9 @@ function match(r: Rule, s: Scenario) {
   const checks = r.conditions.map((c) => {
     const a = BigInt(s.values[c.field]),
       b = BigInt(c.operand);
-    const result = safe(
+    let result: number;
+    try {
+      result = c.formula ? evaluateFormula(c.formula, s.values) : safe(
       {
         identity: () => a,
         add: () => a + b,
@@ -26,7 +29,11 @@ function match(r: Rule, s: Scenario) {
         min: () => (a < b ? a : b),
         max: () => (a > b ? a : b),
       }[c.math](),
-    );
+      );
+    } catch {
+      // An invalid calculation must never grant a benefit or interrupt checkout.
+      return { result: null, pass: false };
+    }
     const v = c.value;
     return {
       result,
@@ -67,7 +74,7 @@ function match(r: Rule, s: Scenario) {
   }
   for (const b of [...r.branches].reverse())
     results.set(b.id, combine(b.id, b.join, b.count));
-  return { checks, pass: combine(undefined, r.join, r.count) };
+  return { checks, pass: checks.every(c => c.result !== null) && combine(undefined, r.join, r.count) };
 }
 function compute(r: Rule, s: Scenario) {
   if (r.action === "percent")
@@ -133,7 +140,7 @@ export function evaluate(raw: Definition, input: Scenario) {
   let chosen: Rule[] = [];
   const trace = [] as {
     id: string;
-    checks: { pass: boolean; result: number }[];
+    checks: { pass: boolean; result: number | null }[];
     reason: string;
   }[];
   for (const g of d.groups) {

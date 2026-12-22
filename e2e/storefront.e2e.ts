@@ -387,6 +387,52 @@ test('administrator saves customer targeting in a draft without publishing', asy
   expect((await context.request.get('/api/admin/campaigns/target-options?type=accounts&q=مشتری')).status()).toBe(200);
 });
 
+test('administrator saves a nested formula without publishing', async ({ page, context, baseURL }) => {
+  await authenticate(context, 'admin', baseURL!);
+  await page.goto('/admin/campaigns');
+  await page.getByLabel('نام', { exact: true }).fill('آزمون فرمول');
+  await page.getByLabel('شناسه لاتین').fill('formula_' + randomInt(1_000_000_000));
+  await page.getByLabel('پیام اصلی').fill('آزمون فرمول');
+  await page.getByLabel('روش انتخاب گروه جدید').selectOption('first');
+  await page.getByRole('button', { name: 'افزودن گروه' }).click();
+  await page.getByRole('button', { name: 'افزودن قانون' }).click();
+  await page.getByLabel('عنوان یا پیام').fill('قانون آزمون');
+  await page.getByRole('button', { name: 'افزودن شرط' }).click();
+  await page.getByLabel('فرمول چندمرحله‌ای').check();
+  const root = page.getByRole('group', { name: 'جزء فرمول' }).first();
+  await root.getByLabel('نوع جزء').first().selectOption('multiply');
+  await root.getByRole('combobox', { name: 'متغیر', exact: true }).selectOption('quantity');
+  const saved = page.waitForResponse(r => r.url().endsWith('/api/admin/campaigns') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'ذخیره پیش‌نویس' }).click();
+  const response = await saved;
+  expect(response.status()).toBe(200);
+  const revision = (await response.json()).result;
+  expect(revision.operation).toBe('save');
+  expect(revision.data.groups[0].rules[0].conditions[0].formula).toEqual({
+    kind: 'multiply', left: { kind: 'field', field: 'quantity' }, right: { kind: 'number', value: 1 },
+  });
+});
+
+test('store and Yalda layouts fit the requested viewport widths with reduced motion', async ({ page, context, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'The width sweep runs once.');
+  test.setTimeout(120_000);
+  await authenticate(context, 'admin', baseURL!);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const width of [320, 360, 390, 430, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of ['/', '/cart', '/yalda']) {
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+      expect(response?.status(), path + ' at ' + width).toBe(200);
+      await expect(page.locator('main').first()).toBeVisible();
+      const dimensions = await page.evaluate(() => ({
+        width: window.innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+      }));
+      expect(dimensions.documentWidth, path + ' at ' + width).toBeLessThanOrEqual(dimensions.width);
+    }
+  }
+});
+
 test('administrator previews configured terms and FAQ without publishing', async ({ page, context, baseURL }) => {
   await authenticate(context, 'admin', baseURL!);
   const slug = 'info_' + randomInt(1_000_000_000);

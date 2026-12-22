@@ -11,6 +11,8 @@ connection created in an isolated local browser session. Dependencies and
 replacements must point to an earlier group. The form provides keyboard
 controls for ordering and editing. Undo and redo retain 30 local changes.
 Simulation uses the same validated evaluator as checkout.
+Conditions support bounded, nested numeric formulas in both editors.
+See [numeric expressions](expression-language.md) for evaluation and failure rules.
 
 Administrators also get a debounced server-side editor draft. These drafts
 are private to the administrator, expire after 30 days, and never publish a

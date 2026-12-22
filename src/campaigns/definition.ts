@@ -2,17 +2,9 @@ import { z } from "zod";
 import { appearanceSchema } from "./appearance-schema";
 import { targetingSchema } from "./targeting";
 import { landingInformationSchema } from "./landing-information";
-export const fields = {
-  subtotal: "جمع سبد",
-  eligible: "مبلغ مشمول",
-  quantity: "تعداد",
-  shipping: "هزینه ارسال",
-  spent: "خرید قبلی",
-  budget: "مانده بودجه",
-  orders: "تعداد سفارش",
-  weight: "وزن",
-  participations: "دفعات شرکت",
-};
+import { fields } from "./scenario-fields";
+import { formulaSchema } from "./formula";
+export { fields } from "./scenario-fields";
 export const policies = {
   cumulative: "تجمیعی",
   exclusive: "انحصاری",
@@ -99,8 +91,9 @@ const condition = z
     operand: money,
     op: z.enum(Object.keys(operators) as [keyof typeof operators]),
     value: money,
+    formula: formulaSchema.optional(),
   })
-  .refine((c) => c.math !== "divide" || c.operand !== 0, "تقسیم بر صفر");
+  .refine((c) => !!c.formula || c.math !== "divide" || c.operand !== 0, "تقسیم بر صفر");
 export const rule = z
   .strictObject({
     id,

@@ -9,6 +9,7 @@ import RevisionReview from "./RevisionReview";
 import AppearanceEditor from "./AppearanceEditor";
 import LandingInformationEditor from "./LandingInformationEditor";
 import TargetingEditor from "./TargetingEditor";
+import FormulaEditor from "./FormulaEditor";
 import { hasTargeting } from "@/campaigns/targeting";
 import { useEditorDrafts, type Draft } from "./useEditorDrafts";
 import { useEffect, useState } from "react";
@@ -830,6 +831,9 @@ export default function Studio() {
                                   (x.conditions[k].parent = v || undefined),
                               ),
                           )}
+                        <FormulaEditor value={a.formula} field={a.field}
+                          change={v => edit(x => { x.conditions[k].formula = v; })} />
+                        {!a.formula && <>
                         {select("متغیر", fields, a.field, (v) =>
                           edit((x) => (x.conditions[k].field = v)),
                         )}
@@ -840,6 +844,7 @@ export default function Studio() {
                           num("عملوند", a.operand, (v) =>
                             edit((x) => (x.conditions[k].operand = v)),
                           )}
+                        </>}
                         {select("مقایسه", operators, a.op, (v) =>
                           edit((x) => (x.conditions[k].op = v)),
                         )}
@@ -1117,7 +1122,7 @@ export default function Studio() {
                   <p key={t.id}>
                     {rules.find((r) => r.id === t.id)?.title} · {t.reason}{" "}
                     {t.checks
-                      .map((c) => c.result + (c.pass ? " ✓" : " ×"))
+                      .map((c) => (c.result === null ? "محاسبه نامعتبر" : c.result) + (c.pass ? " ✓" : " ×"))
                       .join("، ")}
                   </p>
                 ))}
