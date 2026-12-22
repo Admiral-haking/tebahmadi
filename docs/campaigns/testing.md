@@ -119,6 +119,17 @@ fixtures enabled. ESLint, TypeScript and the production build also passed.
 Each browser journey uses a separate customer account to preserve
 selection-lock isolation.
 
+## Generic event entry and claim race recheck
+
+The latest isolated replica-set run passed 433 tests across 153 files (12
+skipped). It covers the generic public event lookup against an active pool,
+feature-flag suppression, expired and exhausted pools, and redaction of price
+fields. The concurrent fortune-claim test also verifies that a duplicate
+account/pool claim cannot make a different reading token appear claimed. ESLint,
+TypeScript and the production build passed. A browser rerun was unavailable in
+this host because Playwright's Chromium download endpoint returned HTTP 403;
+the official Zibal merchant sandbox was not contacted.
+
 ## Account cart synchronization
 
 The 2026-12-22 run passed 363 Vitest tests, ESLint, TypeScript, the production

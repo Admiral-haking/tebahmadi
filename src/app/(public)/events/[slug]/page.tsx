@@ -1,8 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { publicCampaignBySlug } from "@/campaigns/public-entries";
 import { liveVersion } from "@/campaigns/store";
-import { evaluate } from "@/campaigns/evaluate";
-import { emptyScenario } from "@/campaigns/templates";
 import { supportsMongoTransactions } from "@/lib/mongo";
 export const dynamic = "force-dynamic";
 export default async function EventPage({
@@ -16,10 +15,14 @@ export default async function EventPage({
     !/^[a-z][a-z0-9_-]{0,47}$/.test(slug)
   )
     notFound();
-  const data = await liveVersion(slug);
+  // Checkout campaigns live in campaign_pools; informational events live in
+  // published revisions. Resolve the active financial campaign first so the
+  // storefront banner cannot point at a missing informational-only revision.
+  const activeCampaign = await publicCampaignBySlug(slug);
+  const data = activeCampaign ?? await liveVersion(slug);
   if (!data) notFound();
-  const result = evaluate(data, emptyScenario());
-  if (!result.active) notFound();
+  const start = Date.parse(data.start ?? ""), end = Date.parse(data.end ?? "");
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > Date.now() || Date.now() >= end) notFound();
   return (
     <article
       dir="rtl"
@@ -30,7 +33,7 @@ export default async function EventPage({
         <h1 id="campaign-title" style={{ marginTop: 0 }}>{data.title}</h1>
         <p style={{ fontSize: "1.1rem" }}>{data.headline}</p>
         <p>هدایا و مزایای قابل‌استفاده با توجه به کالاهای سبد، شرایط جشنواره و موجودی هنگام خرید بررسی می‌شوند.</p>
-        {process.env.CAMPAIGN_CHECKOUT === "1" && supportsMongoTransactions() ?
+        {activeCampaign && process.env.CAMPAIGN_CHECKOUT === "1" && supportsMongoTransactions() ?
           <Link href={`/cart?campaign=${encodeURIComponent(slug)}`} style={{ display: "inline-block", padding: "0.7rem 1.2rem", borderRadius: 24, background: "#176b50", color: "white", fontWeight: 700, textDecoration: "none" }}>
             رفتن به سبد و بررسی هدایا
           </Link> : <p role="status">هدایا و مزایای خرید در حال حاضر برای این رویداد فعال نیستند.</p>}

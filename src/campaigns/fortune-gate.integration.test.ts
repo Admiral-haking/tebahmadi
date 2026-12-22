@@ -53,6 +53,7 @@ describe.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("fortune reward access
         claimFortune(db, b, account, now)]);
       expect(results[0] || results[2]).toBe(true);
       expect(results[0] && results[1]).toBe(false);
+      expect(results[0] && results[2]).toBe(false);
       expect(await db.collection("campaign_fortune_readings").countDocuments({ pool: "yalda_1", claimedBy: account })).toBe(1);
     } finally { await client.close(); }
   });

@@ -61,8 +61,9 @@ export async function claimFortune(db: Db, token: string, account: string, now =
     }, { $set: { claimedBy: account } }, { returnDocument: "after" }));
   } catch (error) {
     if ((error as { code?: number }).code !== 11000) throw error;
-    // Another reading was already bound to this account.
-    return Boolean(await readings.findOne({ pool: reading.pool, claimedBy: account, expiresAt: { $gt: now } }));
+    // A unique pool/account conflict means another reading won for this account.
+    // It must not make this different, still-unclaimed token appear claimed.
+    return Boolean(await readings.findOne({ _id: id, pool: reading.pool, claimedBy: account, expiresAt: { $gt: now } }));
   }
 }
 
