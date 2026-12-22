@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import RefundPolicySettings from './RefundPolicySettings';
 import WeightedRefundSuggestion from '@/components/admin/WeightedRefundSuggestion';
+import type { ShippingRefundMode } from '@/payments/refundShipping';
+import type { GiftReturnMode } from '@/payments/refundGift';
 import { Alert, Box, Button, Checkbox, FormControlLabel, Stack, TextField, Typography } from '@mui/material';
 
 type Config = { enabled: boolean; accountId: string; tokenConfigured: boolean; keyReady: boolean };
 type Row = { _id: string; invoiceId: string; amount: number; status: string; meta: { zibal: { phase: string; pool?: string } } };
-type Preview = { remaining: number; allocationAvailable: boolean; shipping: number; lines: { title: string; sku: string; remaining: number }[] };
+type Preview = { remaining: number; allocationAvailable: boolean; shipping: number; shippingRefund: ShippingRefundMode; giftReturn: GiftReturnMode; lines: { title: string; sku: string; remaining: number }[] };
 const url = '/api/admin/zibal-refunds';
 const phases: Record<string, string> = { sending: 'در حال ارسال', accepted: 'در انتظار تأیید زیبال', review: 'نیازمند بررسی', completed: 'تأییدشده', failed: 'ناموفق' };
 
@@ -97,11 +99,15 @@ export default function ZibalRefunds({ invoiceId }: { invoiceId: string }) {
           <Typography>مانده قابل بازپرداخت {preview.remaining.toLocaleString('fa-IR')} تومان</Typography>
           {preview.allocationAvailable && <WeightedRefundSuggestion key={selectedInvoice} invoiceId={selectedInvoice} disabled={busy || !preview.remaining} />}
           {!preview.allocationAvailable && <Alert severity="warning">بازپرداخت قبلی تفکیک نشده است. فقط بازپرداخت کل مانده مجاز است.</Alert>}
+          {preview.shippingRefund !== 'manual' && <Alert severity="info">{preview.shippingRefund === 'never'
+            ? 'هزینه ارسال این سفارش قابل بازپرداخت نیست.'
+            : 'هزینه ارسال فقط همراه بازپرداخت کامل مبلغ سفارش قابل بازپرداخت است.'}</Alert>}
+          {preview.giftReturn === 'require_received' && <Alert severity="info">پیش از بازپرداخت کامل، همه هدایا باید در انبار تحویل شوند.</Alert>}
           {preview.allocationAvailable && preview.lines.map((line, index) => <TextField key={index}
             name={'line' + index} label={line.title + ' · ' + line.sku} type="number"
             helperText={'سقف قلم ' + line.remaining.toLocaleString('fa-IR')}
             inputProps={{ min: 0, max: line.remaining, step: 1 }} />)}
-          {preview.allocationAvailable && <TextField name="shipping" label="سهم ارسال" type="number"
+          {preview.allocationAvailable && preview.shippingRefund !== 'never' && <TextField name="shipping" label="سهم ارسال" type="number"
             inputProps={{ min: 0, max: preview.shipping, step: 1 }} />}
           <TextField name="amount" label="مبلغ کل به تومان" type="number" required inputProps={{ min: 1, max: preview.remaining, step: 1 }} />
         </>}

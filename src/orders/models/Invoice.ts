@@ -152,6 +152,8 @@ const invoiceSchema = new Schema(
     refundPolicySnapshot: { type: new Schema({
       version: { type: Number, required: true, min: 0 },
       method: { type: String, enum: ['manual', 'paid_value'], required: true },
+      shippingRefund: { type: String, enum: ['manual', 'full_order_only', 'never'] },
+      giftReturn: { type: String, enum: ['manual', 'require_received'] },
     }, { _id: false }), immutable: true },
     zibalRefundLock: { type: String },
     zibalRefundRevision: { type: Number, default: 0 },

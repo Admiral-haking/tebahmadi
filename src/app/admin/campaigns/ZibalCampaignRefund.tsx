@@ -3,6 +3,8 @@
 import { useRef, useState } from 'react';
 import type { RefundPart } from '@/campaigns/refundAllocation';
 import WeightedRefundSuggestion from '@/components/admin/WeightedRefundSuggestion';
+import type { ShippingRefundMode } from '@/payments/refundShipping';
+import type { GiftReturnMode } from '@/payments/refundGift';
 
 type Line = { title: string; sku: string };
 export default function ZibalCampaignRefund({ order, pool, remaining, lines, onChange }: {
@@ -11,10 +13,26 @@ export default function ZibalCampaignRefund({ order, pool, remaining, lines, onC
   const operation = useRef<string | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  return <details>
+  const [shippingPolicy, setShippingPolicy] = useState<ShippingRefundMode>();
+  const [giftPolicy, setGiftPolicy] = useState<GiftReturnMode>();
+  const [loading, setLoading] = useState(false);
+  async function loadPolicy() {
+    setLoading(true); setMessage('');
+    try {
+      const response = await fetch('/api/admin/zibal-refunds?' + new URLSearchParams({ invoiceId: order, pool }), { cache: 'no-store' });
+      if (!response.ok) throw Error('دریافت سیاست بازپرداخت ناموفق بود.');
+      const preview = (await response.json()).preview;
+      setShippingPolicy(preview.shippingRefund); setGiftPolicy(preview.giftReturn);
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'دریافت سیاست ناموفق بود.'); }
+    finally { setLoading(false); }
+  }
+  return <details onToggle={event => {
+    if (event.currentTarget.open && !shippingPolicy && !loading) void loadPolicy();
+  }}>
     <summary>درخواست مستقیم بازپرداخت زیبال</summary>
     <p>مبلغ به کارت پرداخت‌کننده برمی‌گردد. پس از تأیید زیبال، وضعیت دفتر مالی با استعلام ثبت می‌شود.</p>
-    <form onSubmit={async event => {
+    {!shippingPolicy && <button type="button" disabled={loading} onClick={() => void loadPolicy()}>دریافت سیاست بازپرداخت</button>}
+    {shippingPolicy && <form onSubmit={async event => {
       event.preventDefault();
       const form = event.currentTarget;
       const data = new FormData(form);
@@ -43,10 +61,13 @@ export default function ZibalCampaignRefund({ order, pool, remaining, lines, onC
       <WeightedRefundSuggestion invoiceId={order} pool={pool} disabled={busy || remaining <= 0} />
       <label>مبلغ به تومان<input name="amount" type="number" min="1" max={remaining} step="1" required /></label>
       {lines.map((line, index) => <label key={index}>{line.title} · {line.sku}<input name={'line' + index} type="number" min="0" step="1" /></label>)}
-      <label>سهم ارسال<input name="shipping" type="number" min="0" step="1" /></label>
+      {shippingPolicy === 'never' ? <p>هزینه ارسال این سفارش قابل بازپرداخت نیست.</p> :
+        <label>سهم ارسال<input name="shipping" type="number" min="0" step="1" /></label>}
+      {shippingPolicy === 'full_order_only' && <p>ارسال فقط همراه بازپرداخت کامل مبلغ سفارش قابل بازپرداخت است.</p>}
+      {giftPolicy === 'require_received' && <p>پیش از بازپرداخت کامل، تحویل همه هدایا به انبار الزامی است.</p>}
       <label><input name="returnAll" type="checkbox" /> تمام کالاها و هدایا تحویل انبار شده‌اند</label>
       <button disabled={busy || remaining <= 0}>ثبت درخواست زیبال</button>
-    </form>
+    </form>}
     <p role="status">{message}</p>
   </details>;
 }

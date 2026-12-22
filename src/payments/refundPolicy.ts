@@ -1,13 +1,20 @@
 import type { ClientSession, Db } from 'mongodb';
 import { MongoServerError } from 'mongodb';
 import { z } from 'zod';
+import { shippingRefundMode } from './refundShipping';
+import { giftReturnMode } from './refundGift';
 
 const method = z.enum(['manual', 'paid_value']);
-const snapshotSchema = z.object({ version: z.number().int().nonnegative(), method });
+const snapshotSchema = z.object({
+  version: z.number().int().nonnegative(), method, shippingRefund: shippingRefundMode.optional(),
+  giftReturn: giftReturnMode.optional(),
+});
 const inputSchema = z.strictObject({
   version: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - 1),
   method,
   legacyPreview: z.boolean(),
+  shippingRefund: shippingRefundMode.optional(),
+  giftReturn: giftReturnMode.optional(),
 });
 export type RefundPolicySnapshot = z.infer<typeof snapshotSchema>;
 export type RefundPolicy = z.infer<typeof inputSchema>;
@@ -17,7 +24,9 @@ const key = 'weighted_refund_policy';
 export async function readRefundPolicy(db: Db, session?: ClientSession): Promise<RefundPolicy> {
   const row = await db.collection<Stored>('store_financial_settings').findOne({ _id: key }, { session });
   if (!row) return { version: 0, method: 'manual', legacyPreview: false };
-  return inputSchema.parse({ version: row.version, method: row.method, legacyPreview: row.legacyPreview });
+  return inputSchema.parse({ version: row.version, method: row.method, legacyPreview: row.legacyPreview,
+    ...(row.shippingRefund ? { shippingRefund: row.shippingRefund } : {}),
+    ...(row.giftReturn ? { giftReturn: row.giftReturn } : {}) });
 }
 
 export function policyForInvoice(snapshot: unknown, current?: RefundPolicy): RefundPolicySnapshot {
@@ -30,13 +39,32 @@ export function policyForInvoice(snapshot: unknown, current?: RefundPolicy): Ref
 
 export async function refundPolicySnapshot(db: Db, session?: ClientSession): Promise<RefundPolicySnapshot> {
   const policy = await readRefundPolicy(db, session);
-  return { version: policy.version, method: policy.method };
+  return { version: policy.version, method: policy.method,
+    ...(policy.shippingRefund && policy.shippingRefund !== 'manual' ? { shippingRefund: policy.shippingRefund } : {}),
+    ...(policy.giftReturn && policy.giftReturn !== 'manual' ? { giftReturn: policy.giftReturn } : {}) };
+}
+
+// Legacy invoices keep manual handling. An invalid stored policy requires review.
+export function shippingModeForInvoice(snapshot: unknown) {
+  if (snapshot == null) return undefined;
+  const parsed = snapshotSchema.safeParse(snapshot);
+  if (!parsed.success) throw Error('REFUND_REVIEW');
+  return parsed.data.shippingRefund;
+}
+
+export function giftModeForInvoice(snapshot: unknown) {
+  if (snapshot == null) return undefined;
+  const parsed = snapshotSchema.safeParse(snapshot);
+  if (!parsed.success) throw Error('REFUND_REVIEW');
+  return parsed.data.giftReturn;
 }
 
 export async function saveRefundPolicy(db: Db, input: unknown, actor: string): Promise<RefundPolicy> {
   const value = inputSchema.parse(input);
   const collection = db.collection<Stored>('store_financial_settings');
-  const next = { ...value, version: value.version + 1, updatedAt: new Date(), updatedBy: actor };
+  const next = { ...value, shippingRefund: value.shippingRefund ?? 'manual' as const,
+    giftReturn: value.giftReturn ?? 'manual' as const,
+    version: value.version + 1, updatedAt: new Date(), updatedBy: actor };
   if (value.version === 0) {
     try { await collection.insertOne({ _id: key, ...next }); }
     catch (error) {
@@ -47,5 +75,7 @@ export async function saveRefundPolicy(db: Db, input: unknown, actor: string): P
     const result = await collection.updateOne({ _id: key, version: value.version }, { $set: next });
     if (result.matchedCount !== 1) throw Error('POLICY_CONFLICT');
   }
-  return { version: next.version, method: next.method, legacyPreview: next.legacyPreview };
+  return { version: next.version, method: next.method, legacyPreview: next.legacyPreview,
+    ...(next.shippingRefund ? { shippingRefund: next.shippingRefund } : {}),
+    ...(next.giftReturn ? { giftReturn: next.giftReturn } : {}) };
 }

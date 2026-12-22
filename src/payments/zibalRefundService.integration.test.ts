@@ -1,8 +1,50 @@
 import { it, expect, vi } from 'vitest';
 import { MongoClient, ObjectId } from 'mongodb';
-import { requestZibalRefund, reconcileZibalRefund, resolveUnsentZibalRefund, previewRegularZibalRefund } from './zibalRefundService';
+import { requestZibalRefund, reconcileZibalRefund, resolveUnsentZibalRefund, previewZibalRefund } from './zibalRefundService';
 import { recordRefund } from '@/campaigns/reconcile';
 import { loadZibalRefundCredentials, readZibalRefundConfig, saveZibalRefundConfig } from './zibalRefundConfig';
+
+it.runIf(process.env.CAMPAIGN_TEST_REPLICA === '1')('enforces the invoice shipping policy before contacting Zibal', async () => {
+  const client = await MongoClient.connect('mongodb://127.0.0.1:27862/shipping_policy_' + new ObjectId() + '?replicaSet=campaignDev');
+  try {
+    const db = client.db(), invoice = new ObjectId(), user = new ObjectId(), actor = new ObjectId();
+    await db.collection('invoices').insertOne({ _id: invoice, userId: user, status: 'paid',
+      grandTotal: 120, shippingTotal: 20, lines: [{ lineTotal: 120 }],
+      refundPolicySnapshot: { version: 1, method: 'manual', shippingRefund: 'never' } });
+    await db.collection('payment_transactions').insertOne({ invoiceId: invoice, userId: user, status: 'paid',
+      gateway: 'zibal', amount: 120, authority: '12345' });
+    const gateway = { refundPayment: vi.fn(async () => ({ accepted: true as const, reversed: false, refundIds: ['1'], raw: {} })),
+      inquireRefunds: vi.fn(async () => []) };
+    const base = { invoiceId: String(invoice), actor: String(actor) };
+    await expect(requestZibalRefund(client, { ...base, operation: 'full', amount: 120 }, gateway)).rejects.toThrow('SHIPPING_REFUND_POLICY');
+    await expect(requestZibalRefund(client, { ...base, operation: 'hidden', amount: 110,
+      parts: [{ line: 0, amount: 110 }] }, gateway)).rejects.toThrow('SHIPPING_REFUND_POLICY');
+    expect(gateway.refundPayment).not.toHaveBeenCalled();
+    await expect(requestZibalRefund(client, { ...base, operation: 'goods', amount: 100,
+      parts: [{ line: 0, amount: 100 }] }, gateway)).resolves.toMatchObject({ phase: 'accepted' });
+    expect(gateway.refundPayment).toHaveBeenCalledTimes(1);
+  } finally { await client.close(); }
+});
+
+it.runIf(process.env.CAMPAIGN_TEST_REPLICA === '1')('requires warehouse receipt of gifts before a final refund', async () => {
+  const client = await MongoClient.connect('mongodb://127.0.0.1:27862/gift_policy_' + new ObjectId() + '?replicaSet=campaignDev');
+  try {
+    const db = client.db(), invoice = new ObjectId(), user = new ObjectId(), actor = new ObjectId();
+    await db.collection('invoices').insertOne({ _id: invoice, userId: user, status: 'paid', grandTotal: 100,
+      shippingTotal: 0, lines: [{ lineTotal: 100, priceModel: 'fixed', qty: 1 },
+        { lineTotal: 0, priceModel: 'per_unit', requestedQty: 0.5, giftRule: 'sample' }],
+      refundPolicySnapshot: { version: 2, method: 'manual', giftReturn: 'require_received' } });
+    await db.collection('payment_transactions').insertOne({ invoiceId: invoice, userId: user, status: 'paid',
+      gateway: 'zibal', amount: 100, authority: '12345' });
+    const gateway = { refundPayment: vi.fn(async () => ({ accepted: true as const, reversed: false, refundIds: ['1'], raw: {} })),
+      inquireRefunds: vi.fn(async () => []) };
+    const input = { invoiceId: String(invoice), actor: String(actor), operation: 'final', amount: 100 };
+    await expect(requestZibalRefund(client, input, gateway)).rejects.toThrow('GIFT_RETURN_REQUIRED');
+    expect(gateway.refundPayment).not.toHaveBeenCalled();
+    await db.collection('invoices').updateOne({ _id: invoice }, { $set: { 'lines.1.receivedQty': 0.5 } });
+    await expect(requestZibalRefund(client, input, gateway)).resolves.toMatchObject({ phase: 'accepted' });
+  } finally { await client.close(); }
+});
 
 it.runIf(process.env.CAMPAIGN_TEST_REPLICA === '1')('locks a campaign refund, recovers a lost response and records it once', async () => {
   const client = new MongoClient('mongodb://127.0.0.1:27862/zibal_refund_' + new ObjectId() + '?replicaSet=campaignDev');
@@ -103,7 +145,7 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === '1')('reconciles multiple partial
       parts: [{ line: 0, amount: 401 }] }, gateway)).rejects.toThrow('INVALID_ALLOCATION');
     const first = await requestZibalRefund(client, { ...base, operation: 'one', amount: 400, parts: [{ line: 0, amount: 400 }] }, gateway);
     await reconcileZibalRefund(client, first.id, gateway);
-    expect(await previewRegularZibalRefund(db, String(invoice))).toMatchObject({
+    expect(await previewZibalRefund(db, String(invoice))).toMatchObject({
       remaining: 600, allocationAvailable: true, lines: [{ sku: 'A', remaining: 600 }],
     });
     expect(await db.collection('invoices').findOne({ _id: invoice })).toMatchObject({ status: 'paid' });

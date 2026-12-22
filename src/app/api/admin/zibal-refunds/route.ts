@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { HttpError, requirePermission } from '@/lib/auth';
 import { connectMongoose } from '@/lib/mongoose';
 import { readZibalRefundConfig, saveZibalRefundConfig } from '@/payments/zibalRefundConfig';
-import { requestZibalRefund, reconcileZibalRefund, resolveUnsentZibalRefund, previewRegularZibalRefund } from '@/payments/zibalRefundService';
+import { requestZibalRefund, reconcileZibalRefund, resolveUnsentZibalRefund, previewZibalRefund } from '@/payments/zibalRefundService';
 import { actorFromUser, logAudit, requestContext } from '@/observability/audit-log';
 
 const objectId = z.string().regex(/^[a-f0-9]{24}$/);
@@ -30,6 +30,10 @@ function validMutation(req: NextRequest) {
 function failure(error: unknown) {
   if (error instanceof HttpError) return reply({ error: 'دسترسی مجاز نیست.' }, error.status);
   if (error instanceof z.ZodError) return reply({ error: 'اطلاعات واردشده معتبر نیست.' }, 400);
+  if (error instanceof Error && error.message === 'SHIPPING_REFUND_POLICY')
+    return reply({ error: 'مبلغ ارسال با سیاست ثبت‌شده این سفارش سازگار نیست.' }, 409);
+  if (error instanceof Error && error.message === 'GIFT_RETURN_REQUIRED')
+    return reply({ error: 'پیش از بازپرداخت کامل، تحویل همه هدایای فیزیکی به انبار را ثبت کنید.' }, 409);
   return reply({ error: 'درخواست انجام نشد. وضعیت سفارش و تنظیمات زیبال را بررسی کنید.' }, 409);
 }
 export async function GET(req: NextRequest) {
@@ -38,7 +42,11 @@ export async function GET(req: NextRequest) {
     const mongo = await connectMongoose();
     const db = mongo.connection.db!;
     const invoiceId = req.nextUrl.searchParams.get('invoiceId');
-    if (invoiceId) return reply({ preview: await previewRegularZibalRefund(db, objectId.parse(invoiceId)) });
+    if (invoiceId) {
+      const pool = req.nextUrl.searchParams.get('pool');
+      return reply({ preview: await previewZibalRefund(db, objectId.parse(invoiceId),
+        pool ? z.string().regex(/^[a-z][a-z0-9_-]{0,70}$/).parse(pool) : undefined) });
+    }
     const [config, rows] = await Promise.all([
       readZibalRefundConfig(db),
       db.collection('refunds').find({ gateway: 'zibal', 'meta.zibal': { $exists: true } }, {

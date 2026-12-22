@@ -321,67 +321,6 @@ export default function Operations({
                     remaining={r.quote.payable - (r.refunded ?? 0)} lines={report.items?.[r.order] ?? []}
                     onChange={() => { void run(); }} />
                 )}
-              {r.status === "redeemed" &&
-                !r.cancellationPending &&
-                (r.refunded ?? 0) < r.quote.payable && (
-                  <details>
-                    <summary>
-                      ثبت بازپرداخت تأییدشده · برگشتی {r.refunded ?? 0} · بودجه
-                      بازگشتی {r.restored ?? 0}
-                    </summary>
-                    <p>
-                      این فرم وجهی منتقل نمی‌کند. فقط پس از تطبیق با رسید قطعی
-                      درگاه، مبلغ همان رسید را ثبت کنید.
-                    </p>
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const f = new FormData(e.currentTarget);
-                        if (
-                          confirm(
-                            "رسید درگاه بررسی شده و بازپرداخت انجام شده است؟",
-                          )
-                        )
-                          void run({
-                            operation: "refund",
-                            order: r.order,
-                            version: report.rows.find((p) => p._id === r.pool)
-                              ?.version,
-                            parts:f.has("split")?[...(report.items?.[r.order]??[]).map((_,line)=>({line,amount:Number(f.get("part"+line))})),{line:"shipping",amount:Number(f.get("freightRefund"))}].filter(p=>p.amount>0):undefined,
-                            reference: f.get("ref"),
-                            returnAll: f.has("returnAll"),
-                            amount: Number(f.get("amount")),
-                          });
-                      }}
-                    >
-                      <label>
-                        <input type="checkbox" name="split"/> ثبت تفکیک مبلغ رسید
-                      </label>
-                      {report.items?.[r.order]?.map((line,i)=><label key={i}>{line.title} · {line.sku} · تومان<input type="number" min="0" name={"part"+i}/></label>)}
-                      <label>بازپرداخت ارسال به تومان<input name="freightRefund" type="number" min="0"/></label>
-                      <label>
-                        شناسه یکتای رسید
-                        <input name="ref" required pattern="[a-zA-Z0-9_\-]+" />
-                      </label>
-                      <label>
-                        مبلغ برگشت به تومان
-                        <input
-                          type="number"
-                          min="1"
-                          max={r.quote.payable - (r.refunded ?? 0)}
-                          name="amount"
-                          required
-                        />
-                      </label>
-                      <label>
-                        <input type="checkbox" name="returnAll" />
-                        تمام اقلام و هدایا تحویل انبار شده‌اند. با تکمیل مبلغ
-                        برگشتی، فاکتور را مرجوع و موجودی و کوپن را بازگردان.
-                      </label>
-                      <button disabled={busy}>ثبت در دفتر مالی</button>
-                    </form>
-                  </details>
-                )}
               {r.status === "reserved" && (
                 <>
                   {Date.parse(r.expires) <= Date.now()

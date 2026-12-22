@@ -33,9 +33,20 @@ export default function RefundPolicySettings() {
           <MenuItem value="manual">بررسی دستی</MenuItem>
           <MenuItem value="paid_value">تناسب با ارزش پرداخت‌شده و مقدار تحویل انبار</MenuItem>
         </TextField>
+        <TextField select label="بازگشت هدایای فیزیکی" value={policy.giftReturn ?? 'manual'}
+          onChange={event => setPolicy({ ...policy, giftReturn: event.target.value as RefundPolicy['giftReturn'] })}>
+          <MenuItem value="manual">بررسی دستی</MenuItem>
+          <MenuItem value="require_received">تحویل همه هدایا به انبار پیش از بازپرداخت کامل</MenuItem>
+        </TextField>
+        <TextField select label="سیاست بازپرداخت هزینه ارسال" value={policy.shippingRefund ?? 'manual'}
+          onChange={event => setPolicy({ ...policy, shippingRefund: event.target.value as RefundPolicy['shippingRefund'] })}>
+          <MenuItem value="manual">بررسی دستی</MenuItem>
+          <MenuItem value="full_order_only">فقط همراه بازپرداخت کامل مبلغ سفارش</MenuItem>
+          <MenuItem value="never">بدون بازپرداخت هزینه ارسال</MenuItem>
+        </TextField>
         <FormControlLabel control={<Checkbox checked={policy.legacyPreview} onChange={event => setPolicy({ ...policy, legacyPreview: event.target.checked })} />}
           label="اجازه پیشنهاد برای سفارش‌های قدیمی فاقد نسخه سیاست" />
-        <Typography variant="body2">ارسال جداگانه بررسی می‌شود. هیچ مبلغی خودکار پرداخت نمی‌شود. سیاست سفارش‌های جدید هنگام ثبت نگهداری خواهد شد.</Typography>
+        <Typography variant="body2">سیاست ارسال در ثبت درخواست زیبال کنترل می‌شود. هیچ مبلغی خودکار پرداخت نمی‌شود. سیاست سفارش‌های جدید هنگام ثبت نگهداری خواهد شد.</Typography>
         <Button type="submit" variant="contained" disabled={busy}>ذخیره سیاست</Button>
         <Button type="button" disabled={busy} onClick={() => void load().catch(error => setMessage(error.message))}>دریافت نسخه جاری</Button>
       </Stack>}

@@ -10,23 +10,13 @@ import { supportsMongoTransactions } from "@/lib/mongo";
 import { readVersion } from "@/campaigns/store";
 import { poolSchema, type Entry } from "@/campaigns/ledger";
 import { checkScope, type Pool } from "@/campaigns/checkout";
-import { reconcileOrder, recordRefund } from "@/campaigns/reconcile";
+import { reconcileOrder } from "@/campaigns/reconcile";
 import { reportPoolIds } from "@/campaigns/report-pools";
 const key = z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/);
 const input = z.discriminatedUnion("operation", [
   z.strictObject({
     operation:z.literal("receive"),slug:key,version:z.int().positive(),
     order:z.string().regex(/^[a-f0-9]{24}$/),index:z.int().nonnegative(),target:z.number().positive()
-  }),
-  z.strictObject({
-    operation: z.literal("refund"),
-    slug: key,
-    version: z.int().positive(),
-    order: z.string().regex(/^[a-f0-9]{24}$/),
-    reference: z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/),
-    amount: z.int().positive(),
-    returnAll: z.boolean().optional(),
-    parts:z.array(z.strictObject({line:z.union([z.int().nonnegative(),z.literal("shipping")]),amount:z.int().positive()})).min(1).max(500).optional(),
   }),
   z.strictObject({
     operation: z.literal("enable"),
@@ -147,21 +137,6 @@ async function handle(req: NextRequest, write: boolean) {
       const {receiveLine}=await import("@/campaigns/returns");
       return reply({result:await receiveLine(mongo.connection.getClient(),primary,command.order,command.index,command.target,actor)});
     }
-    if (command.operation === "refund")
-      await requirePermission(req, "orders:write");
-    if (command.operation === "refund")
-      return reply({
-        result: await recordRefund(
-          mongo.connection.getClient(),
-          primary,
-          command.order,
-          command.reference,
-          command.amount,
-          actor,
-          command.returnAll,
-          command.parts,
-        ),
-      });
     if (command.operation === "retry")
       return reply({
         result: await reconcileOrder(

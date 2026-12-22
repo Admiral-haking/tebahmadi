@@ -5,6 +5,9 @@ import { createZibalClient, type IZibalClient, type ZibalRefundInquiry } from '.
 import { loadZibalRefundCredentials } from './zibalRefundConfig';
 import { allocateRefund, type RefundPart } from '@/campaigns/refundAllocation';
 import { hasCompleteWarehouseReceipt, recordRefund } from '@/campaigns/reconcile';
+import { giftModeForInvoice, shippingModeForInvoice } from './refundPolicy';
+import { assertShippingRefund } from './refundShipping';
+import { assertGiftReturn } from './refundGift';
 
 export type RefundRequestInput = {
   invoiceId: string; operation: string; amount: number; actor: string;
@@ -64,13 +67,23 @@ async function regularRefundHistory(db: Db, invoiceId: ObjectId, session?: impor
   return { total, allocated, attributed };
 }
 
-export async function previewRegularZibalRefund(db: Db, invoiceId: string) {
+export async function previewZibalRefund(db: Db, invoiceId: string, pool?: string) {
   if (!ObjectId.isValid(invoiceId)) throw new Error('INVALID_REFUND');
   const invoice = await db.collection('invoices').findOne({
-    _id: new ObjectId(invoiceId), status: 'paid', campaignSnapshot: { $exists: false },
-  }, { projection: { lines: 1, shippingTotal: 1, grandTotal: 1 } });
+    _id: new ObjectId(invoiceId), status: 'paid',
+    ...(pool ? { 'campaignSnapshot.pool': pool } : { campaignSnapshot: { $exists: false } }),
+  }, { projection: { lines: 1, shippingTotal: 1, grandTotal: 1, userId: 1, refundPolicySnapshot: 1 } });
   if (!invoice) throw new Error('REFUND_UNAVAILABLE');
-  const history = await regularRefundHistory(db, invoice._id);
+  let history;
+  if (pool) {
+    const entry = await db.collection<{ pool: string; order: string; status: string; account: string;
+      allocated?: Record<string, number>; refunded?: number }>('campaign_ledger')
+      .findOne({ pool, order: invoiceId, status: 'redeemed', account: String(invoice.userId) });
+    if (!entry) throw new Error('CAMPAIGN_REVIEW');
+    const allocated = entry.allocated ?? {};
+    history = { total: entry.refunded ?? 0, allocated,
+      attributed: Object.values(allocated).reduce((sum, value) => sum + value, 0) };
+  } else history = await regularRefundHistory(db, invoice._id);
   return {
     remaining: Math.max(0, invoice.grandTotal - history.total),
     allocationAvailable: history.attributed === history.total,
@@ -78,6 +91,8 @@ export async function previewRegularZibalRefund(db: Db, invoiceId: string) {
       title: line.title, sku: line.sku, remaining: Math.max(0, line.lineTotal - (history.allocated[index] ?? 0)),
     })),
     shipping: Math.max(0, (invoice.shippingTotal ?? 0) - (history.allocated.shipping ?? 0)),
+    shippingRefund: shippingModeForInvoice(invoice.refundPolicySnapshot) ?? 'manual',
+    giftReturn: giftModeForInvoice(invoice.refundPolicySnapshot) ?? 'manual',
   };
 }
 
@@ -117,6 +132,7 @@ export async function requestZibalRefund(client: MongoClient, input: RefundReque
     const campaignPool = invoice.campaignSnapshot?.pool;
     if ((campaignPool ?? undefined) !== input.pool) throw new Error('CAMPAIGN_REVIEW');
     let already = 0;
+    let shippingAllocated = 0;
     if (input.pool) {
       const entry = await db.collection('campaign_ledger').findOne({
         pool: input.pool, order: input.invoiceId, status: 'redeemed', receipt: String(payment._id),
@@ -126,6 +142,7 @@ export async function requestZibalRefund(client: MongoClient, input: RefundReque
         'meta.zibal.pool': { $exists: false } }, options);
       if (legacy) throw new Error('REFUND_REVIEW');
       already = entry.refunded ?? 0;
+      shippingAllocated = entry.allocated?.shipping ?? 0;
       if (input.parts) {
         const attributed = Object.values(entry.allocated ?? {}).reduce((sum: number, value) => sum + Number(value), 0);
         if (attributed !== already) throw new Error('REFUND_REVIEW');
@@ -137,6 +154,7 @@ export async function requestZibalRefund(client: MongoClient, input: RefundReque
       if (input.returnAll) throw new Error('REFUND_REVIEW');
       const history = await regularRefundHistory(db, invoice._id, session);
       already = history.total;
+      shippingAllocated = history.allocated.shipping ?? 0;
       if (already + input.amount > invoice.grandTotal) throw new Error('OVER_REFUND');
       if (input.parts) {
         if (history.attributed !== history.total) throw new Error('REFUND_REVIEW');
@@ -146,6 +164,12 @@ export async function requestZibalRefund(client: MongoClient, input: RefundReque
       }
     }
     if (already + input.amount > invoice.grandTotal) throw new Error('OVER_REFUND');
+    assertShippingRefund(shippingModeForInvoice(invoice.refundPolicySnapshot), {
+      grandTotal: invoice.grandTotal, shippingTotal: invoice.shippingTotal ?? 0, already, amount: input.amount, shippingAllocated,
+    }, input.parts);
+    assertGiftReturn(giftModeForInvoice(invoice.refundPolicySnapshot), {
+      grandTotal: invoice.grandTotal, already, amount: input.amount,
+    }, invoice.lines ?? []);
     const lock = await invoices.updateOne({ _id: invoice._id, zibalRefundLock: { $exists: false } }, {
       $set: { zibalRefundLock: id.toHexString() }, $inc: { zibalRefundRevision: 1 },
     }, options);
