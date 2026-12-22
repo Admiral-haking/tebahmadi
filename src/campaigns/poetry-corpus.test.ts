@@ -58,6 +58,27 @@ it("keeps interpretations scoped to the exact edition fingerprint", async () => 
   expect(pickFortune([{ _id: 1, enabled: false, reflection: "" }], corpus)).toBeNull();
 });
 
+it("reuses verified public text until the active edition changes", async () => {
+  const { readCachedActiveCorpus } = await import("./poetry-corpus");
+  const first = { ...corpus };
+  const second = { ...corpus, edition: "نسخه دوم" };
+  let current = first, fullReads = 0;
+  const db = { collection: () => ({ findOne: async (_filter: unknown, options?: { projection?: unknown }) => {
+    if (options?.projection) return { corpus: current, fingerprint: corpusFingerprint(current), count: 1 };
+    fullReads++;
+    return { corpus: current, fingerprint: corpusFingerprint(current) };
+  } }) } as unknown as import("mongodb").Db;
+  const simultaneous = await Promise.all([readCachedActiveCorpus(db), readCachedActiveCorpus(db)]);
+  expect(simultaneous.map(result => result.corpus.edition)).toEqual([first.edition, first.edition]);
+  expect(Object.isFrozen(simultaneous[0].corpus.poems[0].lines)).toBe(true);
+  expect((await readCachedActiveCorpus(db)).corpus.edition).toBe(first.edition);
+  expect(fullReads).toBe(1);
+  current = second;
+  await expect(readCachedActiveCorpus(db, corpusFingerprint(first))).rejects.toThrow("INVALID_EDITION");
+  expect((await readCachedActiveCorpus(db)).corpus.edition).toBe(second.edition);
+  expect(fullReads).toBe(2);
+});
+
 it("validates editorial numbers against the selected edition size", async () => {
   const { poemSchemas } = await import("./poemSettings");
   expect(poemSchemas(600).poemNumber.safeParse(600).success).toBe(true);

@@ -98,7 +98,8 @@ export const publicYaldaLanding = cache(async function publicYaldaLanding() {
           'data.homeBanner': 1, 'data.bannerLabel': 1, 'data.floatingButton': 1, 'data.maxReadings': 1, 'data.requireFortune': 1 },
       })
       .sort({ 'checkout.priority': -1, _id: 1 }).limit(32).toArray();
-    return selectYaldaLanding(pools, now);
+    const landing = selectYaldaLanding(pools, now);
+    return landing && { ...landing, poetryFingerprint: corpus.fingerprint };
   } catch {
     return null;
   }

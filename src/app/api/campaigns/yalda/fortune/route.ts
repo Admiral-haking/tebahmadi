@@ -7,7 +7,7 @@ import { publicYaldaLanding, reserveFortuneRead } from "@/campaigns/yalda-public
 import { requirePermission } from "@/lib/auth";
 import { randomBytes } from "node:crypto";
 import { issueFortuneReading } from "@/campaigns/fortune-gate";
-import { builtinFingerprint, readActiveCorpus } from "@/campaigns/poetry-corpus";
+import { builtinFingerprint, readCachedActiveCorpus } from "@/campaigns/poetry-corpus";
 import { readPoemSettings } from "@/campaigns/poemSettings";
 export async function POST(request:import("next/server").NextRequest) {
   if (!isAllowedPublicOrigin(request)) return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });
@@ -38,7 +38,7 @@ export async function POST(request:import("next/server").NextRequest) {
   if (isMongoConfigured()) {
     try {
       const db = (await connectMongoose()).connection.db!;
-      const { corpus, fingerprint } = await readActiveCorpus(db);
+      const { corpus, fingerprint } = await readCachedActiveCorpus(db, live?.poetryFingerprint);
       const rows = await readPoemSettings(db, fingerprint);
       const settings = rows.map(row => ({ _id: typeof row._id === "number" ? row._id : row.number!,
         enabled: row.enabled, reflection: row.reflection }));

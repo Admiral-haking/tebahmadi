@@ -3,6 +3,12 @@ The local JSON array follows [Ganjoor's Hafez ghazals](https://ganjoor.net/hafez
 
 Reflections use four original motif prompts and a general fallback. They are not individual scholarly interpretations. Copy, share and PNG include only the number, poem and attribution.
 
+The fortune endpoint checks the active edition fingerprint on every request.
+Verified public text is cached per process for up to two editions, with
+concurrent loads shared. A live request also checks the fingerprint against
+the approved edition. Editorial settings and reading limits are evaluated
+separately and are not cached with the text.
+
 The admin campaign editor can configure the gift reveal copy, homepage banner,
 banner link label, floating button and optional reading limit per browser visitor. The limit is
 stored as a hashed random visitor token and scoped to the campaign version.

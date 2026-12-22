@@ -141,3 +141,14 @@ The isolated run passed 378 Vitest tests, 20 browser cases, TypeScript,
 ESLint and the production build. Browser cases verify that the open artwork
 loads and that an administrator can save and preview terms and FAQ without
 publication. The browser captures are linked from [Yalda](yalda.md).
+
+## Formula editing and public poetry cache
+
+The isolated production build, TypeScript, ESLint, index installation twice
+and 432 Vitest tests passed. Playwright passed 43 cases with one duplicate
+viewport sweep skipped on desktop. The sweep checks the home, cart and
+administrator Yalda preview at 320, 360, 390, 430, 768, 1024, 1440 and 1920
+pixels with reduced motion. Formula tests cover arithmetic, bounds,
+invalid division and fail-closed rule evaluation. The browser saves a
+formula to a draft. Poetry tests cover edition changes, concurrent loads
+and approval mismatch. Payment testing used the local Zibal fixture.

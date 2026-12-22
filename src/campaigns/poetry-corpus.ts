@@ -43,6 +43,48 @@ export async function readActiveCorpus(db: Db, session?: ClientSession) {
   if (corpusFingerprint(corpus) !== active.fingerprint) throw Error("INVALID_EDITION");
   return { corpus, fingerprint: active.fingerprint };
 }
+
+// Only verified, public editions are cached. The active pointer is read on
+// every request so publishing a different edition takes effect immediately.
+const publicEditions = new Map<string, ReturnType<typeof readActiveCorpus>>();
+function freezeCorpus(corpus: PoetryCorpus) {
+  for (const poem of corpus.poems) {
+    Object.freeze(poem.lines);
+    Object.freeze(poem);
+  }
+  Object.freeze(corpus.poems);
+  return Object.freeze(corpus);
+}
+const frozenBuiltinCorpus = freezeCorpus(builtinCorpus);
+export async function readCachedActiveCorpus(db: Db, approvedFingerprint?: string) {
+  const { fingerprint } = await readCorpusInfo(db);
+  if (!/^[a-f0-9]{64}$/.test(fingerprint) ||
+      (approvedFingerprint !== undefined && approvedFingerprint !== fingerprint)) throw Error("INVALID_EDITION");
+  function checked(result: Awaited<ReturnType<typeof readActiveCorpus>>) {
+    if (approvedFingerprint !== undefined && result.fingerprint !== approvedFingerprint) throw Error("INVALID_EDITION");
+    return result;
+  }
+  if (fingerprint === builtinFingerprint) return { corpus: frozenBuiltinCorpus, fingerprint };
+  const existing = publicEditions.get(fingerprint);
+  if (existing) {
+    publicEditions.delete(fingerprint);
+    publicEditions.set(fingerprint, existing);
+    return checked(await existing);
+  }
+  const loading = readActiveCorpus(db).then(result => ({ ...result, corpus: freezeCorpus(result.corpus) }));
+  publicEditions.set(fingerprint, loading);
+  while (publicEditions.size > 2) publicEditions.delete(publicEditions.keys().next().value!);
+  try {
+    const result = await loading;
+    // An edition may have changed between reading the pointer and the text.
+    if (result.fingerprint !== fingerprint && publicEditions.get(fingerprint) === loading)
+      publicEditions.delete(fingerprint);
+    return checked(result);
+  } catch (error) {
+    if (publicEditions.get(fingerprint) === loading) publicEditions.delete(fingerprint);
+    throw error;
+  }
+}
 export async function readCorpusEditor(db: Db) {
   const [draft, active, approved] = await Promise.all([
     collection(db).findOne({ _id: "draft" }), readActiveCorpus(db),
