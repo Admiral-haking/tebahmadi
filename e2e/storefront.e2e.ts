@@ -416,7 +416,7 @@ test('administrator saves a nested formula without publishing', async ({ page, c
   });
 });
 
-test('administrator saves conditional workflow routes from the map', async ({ page, context, baseURL }) => {
+test('administrator saves conditional workflow routes from the map', async ({ page, context, baseURL }, testInfo) => {
   await authenticate(context, 'admin', baseURL!);
   await page.goto('/admin/campaigns');
   await page.getByLabel('نام', { exact: true }).fill('آزمون مسیر');
@@ -431,8 +431,14 @@ test('administrator saves conditional workflow routes from the map', async ({ pa
   await page.getByLabel('عنوان یا پیام').fill('قانون اول');
   await page.getByRole('button', { name: 'نمایش نقشه' }).click();
   await page.getByRole('button', { name: 'اتصال مسیر گروه‌ها' }).click();
-  await page.getByRole('button', { name: /1 · گروه اول/ }).click();
-  await page.getByRole('button', { name: /2 · گروه دوم/ }).click();
+  const firstGroup = page.getByRole('button', { name: /1 · گروه اول/ });
+  const secondGroup = page.getByRole('button', { name: /2 · گروه دوم/ });
+  if (testInfo.project.name === 'mobile') {
+    await firstGroup.click();
+    await secondGroup.click();
+  } else {
+    await firstGroup.dragTo(secondGroup);
+  }
   const routes = page.getByRole('region', { name: 'مسیرهای گردش کار' });
   await routes.getByRole('button', { name: 'افزودن شرط مسیر' }).click();
   await routes.getByRole('combobox', { name: 'مقصد مسیر' }).first().selectOption('');
