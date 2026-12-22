@@ -192,6 +192,12 @@ test('customer selects and confirms a physical gift in the real cart', async ({ 
   ).first().click();
   const dialog = page.getByRole('dialog', { name: 'انتخاب هدایا و مزایا' });
   await expect(dialog).toBeVisible({ timeout: 20_000 });
+  const variant = dialog.getByLabel('تنوع هدیه');
+  await variant.selectOption({ label: 'رنگ: سبز · E2E-GIFT-ALT' });
+  await expect(dialog.getByText('رنگ: سبز', { exact: true })).toBeVisible();
+  await dialog.getByText('مقایسه گزینه‌ها').click();
+  await expect(dialog.getByRole('table')).toBeVisible();
+  await variant.selectOption({ label: 'رنگ: قرمز · E2E-GIFT' });
   await dialog.getByRole('button', { name: 'انتخاب', exact: true }).click();
   await dialog.getByRole('button', { name: 'تأیید', exact: true }).click();
   await dialog.getByRole('button', { name: 'بستن', exact: true }).click();
@@ -216,6 +222,8 @@ test('checkout verifies the local Zibal fixture once and preserves the paid gift
     const db = dbClient.db();
     const product = () => db.collection('products').findOne({ _id: new ObjectId(fixture.product) });
     const before = (await product())!.variants[0].inventory.quantity;
+    const giftProduct = () => db.collection('products').findOne({ _id: new ObjectId(fixture.giftProduct) });
+    const giftBefore = (await giftProduct())!.variants.map((variant: { inventory: { quantity: number } }) => variant.inventory.quantity);
     await page.goto('/product/' + fixture.slug);
     await page.getByRole('button', { name: 'افزودن به سبد خرید' }).first().click();
     await page.goto('/cart?campaign=e2e');
@@ -226,6 +234,7 @@ test('checkout verifies the local Zibal fixture once and preserves the paid gift
     ).first().click();
     const dialog = page.getByRole('dialog', { name: 'انتخاب هدایا و مزایا' });
     await expect(dialog).toBeVisible({ timeout: 20_000 });
+    await dialog.getByLabel('تنوع هدیه').selectOption({ label: 'رنگ: سبز · E2E-GIFT-ALT' });
     await dialog.getByRole('button', { name: 'انتخاب', exact: true }).click();
     await dialog.getByRole('button', { name: 'تأیید', exact: true }).click();
     await dialog.getByRole('button', { name: 'بستن', exact: true }).click();
@@ -238,8 +247,10 @@ test('checkout verifies the local Zibal fixture once and preserves the paid gift
     const payment = await db.collection('payment_transactions').findOne({ _id: transactionId });
     expect(invoice?.status).toBe('paid');
     expect(payment).toMatchObject({ status: 'paid', gateway: 'zibal' });
-    expect(invoice?.lines.some((line: { sku: string; unitPrice: number }) => line.sku === 'E2E-GIFT')).toBe(true);
+    expect(invoice?.lines.some((line: { sku: string; unitPrice: number }) => line.sku === 'E2E-GIFT-ALT')).toBe(true);
     expect((await product())!.variants[0].inventory.quantity).toBe(before - 1);
+    expect((await giftProduct())!.variants.map((variant: { inventory: { quantity: number } }) => variant.inventory.quantity))
+      .toEqual([giftBefore[0], giftBefore[1] - 1]);
     await expect.poll(async () => {
       const response = await context.request.get('/api/account/cart', { headers: { 'x-cart-owner': owner } });
       return (await response.json()).cart.lines.length;
@@ -247,6 +258,8 @@ test('checkout verifies the local Zibal fixture once and preserves the paid gift
     await page.reload();
     await expect(page.getByRole('heading', { name: 'پرداخت موفق بود' })).toBeVisible();
     expect((await product())!.variants[0].inventory.quantity).toBe(before - 1);
+    expect((await giftProduct())!.variants.map((variant: { inventory: { quantity: number } }) => variant.inventory.quantity))
+      .toEqual([giftBefore[0], giftBefore[1] - 1]);
     expect(await db.collection('payment_transactions').countDocuments({ invoiceId })).toBe(1);
   } finally { await dbClient.close(); }
 });

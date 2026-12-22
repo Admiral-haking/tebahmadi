@@ -5,7 +5,8 @@ import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle,
   LinearProgress, Stack, Typography,
 } from "@mui/material";
-import { planRewardSelection, type RewardChoice } from "./reward-selection";
+import OptimizedImage from "@/components/image";
+import { groupGiftVariants, planRewardSelection, type RewardChoice } from "./reward-selection";
 import { shouldOpenRewardPicker } from "./reward-focus";
 
 type Card = RewardChoice & {
@@ -14,11 +15,63 @@ type Card = RewardChoice & {
   groupTitle: string;
   gift?: string;
   giftSku?: string;
+  giftProductId?: string;
+  giftMediaId?: string;
+  giftAttributes?: { label: string; value: string }[];
   requirements: (string | undefined)[];
   action: "fixed" | "percent" | "shipping" | "gift" | "message";
   amount: number;
   cap: number;
 };
+
+function variantLabel(card: Card) {
+  return card.giftAttributes?.map(attribute => `${attribute.label}: ${attribute.value}`).join(" · ") || "";
+}
+
+function GiftDetails({ card }: { card: Card }) {
+  if (card.action !== "gift") return null;
+  return <Stack direction="row" spacing={1.5} alignItems="center" sx={{ my: 1 }}>
+    {card.giftMediaId && <OptimizedImage src={`/api/media/${card.giftMediaId}`} alt="" width={72} height={72}
+      loading="lazy" transparentBackground containerStyle={{ borderRadius: 8 }} />}
+    <Box sx={{ minWidth: 0 }}>
+      {card.gift && <Typography variant="body2">{card.gift}</Typography>}
+      {variantLabel(card) && <Typography variant="body2">{variantLabel(card)}</Typography>}
+      {card.giftSku && <Typography variant="caption" component="div">کد تنوع <bdi>{card.giftSku}</bdi></Typography>}
+    </Box>
+  </Stack>;
+}
+
+function RewardCard({ cards, selected, choose }: {
+  cards: Card[]; selected: string[]; choose: (id: string, checked: boolean) => void;
+}) {
+  const [viewId, view] = useState(() => (
+    cards.find(card => card.confirmed || selected.includes(card.id)) ??
+    cards.find(card => card.reason === "در انتظار انتخاب") ?? cards[0]
+  ).id);
+  const card = cards.find(item => item.id === viewId) ?? cards[0];
+  const checked = card.confirmed || selected.includes(card.id);
+  return <Box sx={{ border: "1px solid", borderColor: checked ? "success.main" : "divider", borderRadius: 2, p: 2 }}>
+    <Typography fontWeight={700}>{card.title}</Typography>
+    {cards.length > 1 && <Box component="label" sx={{ display: "block", my: 1 }}>
+      تنوع هدیه
+      <Box component="select" value={card.id} onChange={event => view(event.target.value)}
+        sx={{ display: "block", width: "100%", minHeight: 40, mt: 0.5, px: 1, border: "1px solid",
+          borderColor: "divider", borderRadius: 1, bgcolor: "background.paper", color: "text.primary" }}>
+        {cards.map(item => <option key={item.id} value={item.id}>
+          {[variantLabel(item), item.giftSku, item.reason === "موجودی کافی نیست" ? "ناموجود" : ""].filter(Boolean).join(" · ")}
+        </option>)}
+      </Box>
+    </Box>}
+    <GiftDetails card={card} />
+    <Typography>{benefit(card)}</Typography>
+    {card.description && <Typography variant="body2">{card.description}</Typography>}
+    {!!card.requirements.length && <Typography variant="body2">نیازمند {card.requirements.join("، ")}</Typography>}
+    <Typography variant="caption" display="block">{card.locked ? "انتخاب قفل شده" : card.reason}</Typography>
+    <Button disabled={card.locked} onClick={() => choose(card.id, !checked)}>
+      {checked ? "حذف انتخاب" : "انتخاب"}
+    </Button>
+  </Box>;
+}
 
 function benefit(card: Card) {
   const number = (value: number) => value.toLocaleString("fa-IR");
@@ -90,6 +143,7 @@ export default function RewardPicker({ options, selected, onChange, loading, foc
             : !options.length ? <Typography>هدیه‌ای برای این سبد در دسترس نیست.</Typography>
             : pending && chosen ? <Box>
               <Typography variant="h6">{pending.checked ? "تأیید انتخاب" : "تأیید حذف"} · {chosen.title}</Typography>
+              <GiftDetails card={chosen} />
               <Typography>{benefit(chosen)}</Typography>
               {!!pending.conflicts.length && <Alert severity="warning" sx={{ mt: 1 }}>
                 با این انتخاب، موارد زیر حذف می‌شوند
@@ -109,20 +163,23 @@ export default function RewardPicker({ options, selected, onChange, loading, foc
                 <LinearProgress variant="determinate" value={Math.min(100, count / limit * 100)}
                   aria-label="پیشرفت انتخاب هدایا" sx={{ my: 1 }} />
                 <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" }, gap: 1.5 }}>
-                  {cards.map(card => {
-                    const checked = card.confirmed || selected.includes(card.id);
-                    return <Box key={card.id} sx={{ border: "1px solid", borderColor: checked ? "success.main" : "divider", borderRadius: 2, p: 2 }}>
-                      <Typography fontWeight={700}>{card.title}</Typography>
-                      <Typography>{benefit(card)}</Typography>
-                      {card.description && <Typography variant="body2">{card.description}</Typography>}
-                      {!!card.requirements.length && <Typography variant="body2">نیازمند {card.requirements.join("، ")}</Typography>}
-                      <Typography variant="caption" display="block">{card.locked ? "انتخاب قفل شده" : card.reason}</Typography>
-                      <Button disabled={card.locked} onClick={() => choose(card.id, !checked)}>
-                        {checked ? "حذف انتخاب" : "انتخاب"}
-                      </Button>
-                    </Box>;
-                  })}
+                  {groupGiftVariants(cards).map(variants => <RewardCard key={variants[0].id}
+                    cards={variants} selected={selected} choose={choose} />)}
                 </Box>
+                {cards.length > 1 && <Box component="details" sx={{ mt: 2 }}>
+                  <Box component="summary" sx={{ cursor: "pointer", py: 1 }}>مقایسه گزینه‌ها</Box>
+                  <Box sx={{ overflowX: "auto" }}>
+                    <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", textAlign: "right",
+                      "& th, & td": { borderBottom: "1px solid", borderColor: "divider", p: 1, verticalAlign: "top" } }}>
+                      <thead><tr><th scope="col">گزینه</th><th scope="col">مزیت</th><th scope="col">شرایط</th></tr></thead>
+                      <tbody>{cards.map(card => <tr key={card.id}>
+                        <th scope="row">{card.title}{card.action === "gift" && <div>{variantLabel(card)} <bdi>{card.giftSku}</bdi></div>}</th>
+                        <td>{benefit(card)}</td><td>{card.locked ? "انتخاب قفل شده" : card.reason}
+                          {!!card.requirements.length && <div>نیازمند {card.requirements.join("، ")}</div>}</td>
+                      </tr>)}</tbody>
+                    </Box>
+                  </Box>
+                </Box>}
               </Box>;
             })}
         </Stack>

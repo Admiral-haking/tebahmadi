@@ -154,6 +154,9 @@ export function calculate(
         requires:r.requires,
         requirements:r.requires.map(id=>data.groups.flatMap(group=>group.rules).find(rule=>rule.id===id)?.title).filter(Boolean),
         giftSku:r.action==="gift"?r.sku:undefined,
+        giftProductId:r.action==="gift"?inventory.get(r.sku)?.productId:undefined,
+        giftMediaId:r.action==="gift"?inventory.get(r.sku)?.mediaId:undefined,
+        giftAttributes:r.action==="gift"?inventory.get(r.sku)?.variantAttributes:undefined,
         limit: g.limit,
         excludes: r.excludes,
         reason: evaluation.trace.find((t) => t.id === r.id)!.reason,
@@ -260,6 +263,7 @@ export async function checkoutQuote(
       ),
     ],
     session,
+    { includeUnavailable: true },
   );
   type Stage = { pool: Pool; draw: number; result: NonNullable<ReturnType<typeof calculate>> };
   const stages: Stage[] = [];
