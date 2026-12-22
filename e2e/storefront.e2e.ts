@@ -52,10 +52,14 @@ test('cart and store keep their mobile gutters after hydration', async ({ page }
     ['/store', '.teb-store-container'],
   ]) {
     await page.goto(path);
-    const container = page.locator(selector);
-    await expect(container).toBeVisible();
-    await expect(container).toHaveCSS('padding-left', '16px');
-    await expect(container).toHaveCSS('padding-right', '16px');
+    const containers = page.locator(selector);
+    await expect(containers.first()).toBeVisible();
+    // The store has separate category and product containers.
+    for (const container of await containers.all()) {
+      await expect(container).toBeVisible();
+      await expect(container).toHaveCSS('padding-left', '16px');
+      await expect(container).toHaveCSS('padding-right', '16px');
+    }
   }
 });
 
