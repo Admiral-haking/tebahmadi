@@ -447,11 +447,12 @@ export async function loadProductDetail(slug: string): Promise<ProductDetailData
         const priceModel = variant.price?.model === "per_unit" ? "per_unit" : "fixed";
         const unitPrice = Number(variant.price?.amount ?? 0);
         const finalPrice = effectiveUnitPrice(variant as ProductDocument['variants'][number], now);
-        let discountPercent: number | undefined;
-        if (variant.offer && finalPrice < unitPrice && unitPrice > 0) {
-            discountPercent = Math.round(((variant.offer.amount ?? 0) / unitPrice) * 100);
-        }
         const inventoryQuantity = Number(variant.inventory?.quantity ?? 0);
+        const campaignPrice = ["fixed", "per_unit"].includes(priceModel) && inventoryQuantity > 0
+            ? reducedPrice(finalPrice, prices.get(variant.sku)) : undefined;
+        const displayPrice = campaignPrice ?? finalPrice;
+        const discountPercent = unitPrice > 0 && displayPrice < unitPrice
+            ? Math.round((unitPrice - displayPrice) * 100 / unitPrice) : undefined;
         const lowStockThreshold = variant.inventory?.lowStockThreshold ?? undefined;
         const mediaList = Array.isArray(variant.mediaIds)
             ? variant.mediaIds
@@ -537,7 +538,7 @@ export async function loadProductDetail(slug: string): Promise<ProductDetailData
         return {
             id: variantId,
             sku: variant.sku,
-            campaignPrice: ["fixed","per_unit"].includes(priceModel) && inventoryQuantity>0 ? reducedPrice(finalPrice,prices.get(variant.sku)):undefined,
+            campaignPrice,
             priceModel,
             unitPrice,
             unitOfMeasure: normalizeUnit(variant.price?.unitOfMeasure ?? variant.inventory?.trackingUnit),

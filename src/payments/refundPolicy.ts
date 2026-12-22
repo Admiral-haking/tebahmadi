@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { shippingRefundMode } from './refundShipping';
 import { giftReturnMode } from './refundGift';
 
-const method = z.enum(['manual', 'paid_value']);
+const method = z.enum(['manual', 'paid_value', 'received_value']);
 const couponRestoreMode = z.enum(['legacy', 'full_refund', 'retain']);
 const snapshotSchema = z.object({
   version: z.number().int().nonnegative(), method, shippingRefund: shippingRefundMode.optional(),

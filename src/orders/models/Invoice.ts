@@ -151,7 +151,7 @@ const invoiceSchema = new Schema(
     campaignSnapshot:{type:Schema.Types.Mixed,immutable:true},
     refundPolicySnapshot: { type: new Schema({
       version: { type: Number, required: true, min: 0 },
-      method: { type: String, enum: ['manual', 'paid_value'], required: true },
+      method: { type: String, enum: ['manual', 'paid_value', 'received_value'], required: true },
       shippingRefund: { type: String, enum: ['manual', 'full_order_only', 'never'] },
       giftReturn: { type: String, enum: ['manual', 'require_received'] },
       couponRestore: { type: String, enum: ['legacy', 'full_refund', 'retain'] },

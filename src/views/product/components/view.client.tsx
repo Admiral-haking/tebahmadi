@@ -1188,7 +1188,7 @@ export default function ProductDetailClient({
                                     {effectiveVariant?.campaignPrice!==undefined && <Typography color="success.dark">قیمت جشنواره {formatPrice(effectiveVariant.campaignPrice)} {isPerUnit && effectiveVariant.unitOfMeasure && "برای هر " + formatCommerceUnit(effectiveVariant.unitOfMeasure)} · مشروط به تأیید سبد</Typography>}
                                     <Stack direction="row" alignItems="baseline" gap={0.75} flexWrap="wrap">
                                         <Typography sx={{ fontSize: { xs: 22, sm: 26 }, fontWeight: 800, lineHeight: 1.4, color: "primary.main" }}>
-                                            {formatPrice(effectiveVariant?.finalPrice ?? 0)}
+                                            {formatPrice(effectiveVariant?.campaignPrice ?? effectiveVariant?.finalPrice ?? 0)}
                                         </Typography>
                                         {isPerUnit && effectiveVariant?.unitOfMeasure ? (
                                             <Typography variant="body2" color="text.secondary">
@@ -1205,7 +1205,7 @@ export default function ProductDetailClient({
                                         label={!inStock ? "ناموجود" : lowStock ? "موجودی محدود" : "موجود"}
                                         sx={{ fontWeight: 700 }}
                                     />
-                                    {effectiveVariant?.offerAmount ? (
+                                    {effectiveVariant && (effectiveVariant.campaignPrice ?? effectiveVariant.finalPrice) < effectiveVariant.unitPrice ? (
                                         <Stack direction="row" alignItems="center" gap={0.75}>
                                             <Typography variant="caption" color="text.secondary" sx={{ textDecoration: "line-through" }}>
                                                 {formatPrice(effectiveVariant.unitPrice)}

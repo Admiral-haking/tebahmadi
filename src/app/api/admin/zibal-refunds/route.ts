@@ -34,6 +34,8 @@ function failure(error: unknown) {
     return reply({ error: 'مبلغ ارسال با سیاست ثبت‌شده این سفارش سازگار نیست.' }, 409);
   if (error instanceof Error && error.message === 'GIFT_RETURN_REQUIRED')
     return reply({ error: 'پیش از بازپرداخت کامل، تحویل همه هدایای فیزیکی به انبار را ثبت کنید.' }, 409);
+  if (error instanceof Error && error.message === 'REFUND_RECEIPT_REQUIRED')
+    return reply({ error: 'مبلغ از ارزش اقلام تحویل‌شده به انبار بیشتر است. سهم هر قلم را بررسی کنید.' }, 409);
   return reply({ error: 'درخواست انجام نشد. وضعیت سفارش و تنظیمات زیبال را بررسی کنید.' }, 409);
 }
 export async function GET(req: NextRequest) {

@@ -1,6 +1,6 @@
 import { ObjectId, MongoClient } from "mongodb";
 import { describe, expect, it } from "vitest";
-import { readWeightedRefundQuote, weightedRefundQuote } from "./weighted-refund";
+import { assertReceivedRefund, readWeightedRefundQuote, weightedRefundQuote } from "./weighted-refund";
 
 const invoice = () => ({
   _id: new ObjectId(), grandTotal: 270, shippingTotal: 20,
@@ -11,6 +11,19 @@ const invoice = () => ({
   ],
 });
 describe("weighted refund suggestions", () => {
+  it("limits opted-in refunds to the cumulative received value of each line", () => {
+    const order = invoice();
+    expect(() => assertReceivedRefund(order, {}, 0, [{ line: 0, amount: 20 }], 20)).not.toThrow();
+    expect(() => assertReceivedRefund(order, {}, 0, [{ line: 0, amount: 21 }], 21))
+      .toThrow("REFUND_RECEIPT_REQUIRED");
+    expect(() => assertReceivedRefund(order, { 0: 10 }, 10, [{ line: 0, amount: 11 }], 11))
+      .toThrow("REFUND_RECEIPT_REQUIRED");
+    expect(() => assertReceivedRefund(order, {}, 0, undefined, order.grandTotal))
+      .toThrow("REFUND_RECEIPT_REQUIRED");
+    order.lines[0].receivedQty = 0.5;
+    order.lines[1].receivedQty = 2;
+    expect(() => assertReceivedRefund(order, {}, 0, undefined, order.grandTotal)).not.toThrow();
+  });
   it("preserves the original product-specific campaign discount when allocating a return", () => {
     const order = {
       _id: new ObjectId(), grandTotal: 150, shippingTotal: 0,

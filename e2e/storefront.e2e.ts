@@ -60,6 +60,39 @@ test('public feeds pair campaign prices with the matching variant original', asy
   expect(torobProduct).toMatchObject({ price: 150, old_price: 200, availability: 'instock' });
 });
 
+test('product details, favorite cards and cart lines show the public campaign price', async ({ page, context, baseURL }) => {
+  const owner = await authenticate(context, 'customer', baseURL!);
+  await page.goto('/product/e2e-gift');
+  await expect(page.locator('meta[name="product_price"]')).toHaveAttribute('content', '150');
+  await expect(page.getByText('۱۵۰ تومان', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('۲۰۰ تومان', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'افزودن به علاقه‌مندی‌ها · محصول هدیه آزمایشی' }).click();
+  await expect.poll(async () => {
+    const response = await context.request.get('/api/favorites', { headers: { 'x-favorites-owner': owner } });
+    return (await response.json()).ids;
+  }).toContain(fixture.giftProduct);
+  await page.goto('/favorites');
+  const card = page.getByRole('article').filter({ hasText: 'محصول هدیه آزمایشی' });
+  await expect(card.getByText('۱۵۰', { exact: true })).toBeVisible();
+  await expect(card.getByText('۲۰۰', { exact: true })).toBeVisible();
+  await page.goto('/product/e2e-gift?variantId=' + fixture.giftVariant);
+  await page.getByRole('button', { name: 'افزودن به سبد خرید' }).first().click();
+  await expect.poll(async () => {
+    const response = await context.request.get('/api/account/cart', { headers: { 'x-cart-owner': owner } });
+    return (await response.json()).cart.lines.map((line: { variantId: string }) => line.variantId);
+  }).toContain(fixture.giftVariant);
+  await page.goto('/cart');
+  await page.getByRole('button', { name: 'ثبت نشانی و ادامه' }).first().click();
+  await page.getByLabel('کد پستی *').fill('1234567890');
+  await page.getByRole('radio', { name: /ارسال آزمایشی/ }).or(
+    page.getByRole('button', { name: /ارسال آزمایشی/ }),
+  ).first().click();
+  await expect(page.getByText('صرفه‌جویی کالا', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: '۲۵۰ تومان' }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'ویرایش سبد' }).click();
+  await expect(page.getByText('۱۵۰ تومان', { exact: true }).first()).toBeVisible();
+});
+
 test('guest browses a product and adds it to the cart', async ({ page, context }) => {
   expect((await context.request.get('/api/admin/refund-policy')).status()).toBe(401);
   await page.goto('/yalda');
@@ -285,6 +318,8 @@ test('checkout verifies the local Zibal fixture once and preserves the paid gift
 test('administrator saves versioned refund policies through the panel', async ({ page, context, baseURL }) => {
   await authenticate(context, 'admin', baseURL!);
   expect((await page.goto('/admin/zibal-refunds'))?.status()).toBe(200);
+  await page.getByRole('combobox', { name: 'روش محاسبه و کنترل مبلغ' }).click();
+  await page.getByRole('option', { name: 'محدود کردن بازپرداخت هر قلم به مقدار تحویل‌شده' }).click();
   await page.getByRole('combobox', { name: 'سیاست بازپرداخت هزینه ارسال' }).click();
   await page.getByRole('option', { name: 'فقط همراه بازپرداخت کامل مبلغ سفارش' }).click();
   await page.getByRole('combobox', { name: 'بازگشت هدایای فیزیکی' }).click();
@@ -295,7 +330,7 @@ test('administrator saves versioned refund policies through the panel', async ({
   await expect(page.getByText('سیاست برای سفارش‌های جدید ذخیره شد.')).toBeVisible();
   const response = await context.request.get('/api/admin/refund-policy');
   expect((await response.json()).policy).toMatchObject({
-    shippingRefund: 'full_order_only', giftReturn: 'require_received', couponRestore: 'full_refund',
+    method: 'received_value', shippingRefund: 'full_order_only', giftReturn: 'require_received', couponRestore: 'full_refund',
   });
 });
 
@@ -368,7 +403,7 @@ test('administrator previews configured terms and FAQ without publishing', async
   await page.getByRole('button', { name: 'ذخیره پیش‌نویس' }).click();
   expect((await saved).status()).toBe(200);
   expect((await page.goto('/yalda?campaign=' + slug + '&version=1'))?.status()).toBe(200);
-  await expect(page.getByText('شرط آزمایشی')).toBeVisible();
+  await expect(page.getByText('شرط آزمایشی').filter({ visible: true }).first()).toBeVisible();
   await page.getByText('پرسش آزمایشی').click();
   await expect(page.getByText('پاسخ آزمایشی')).toBeVisible();
   await expect(page.getByRole('button', { name: 'اشتراک‌گذاری جشنواره' })).toHaveCount(0);

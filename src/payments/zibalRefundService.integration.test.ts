@@ -4,6 +4,29 @@ import { requestZibalRefund, reconcileZibalRefund, resolveUnsentZibalRefund, pre
 import { recordRefund } from '@/campaigns/reconcile';
 import { loadZibalRefundCredentials, readZibalRefundConfig, saveZibalRefundConfig } from './zibalRefundConfig';
 
+it.runIf(process.env.CAMPAIGN_TEST_REPLICA === '1')('enforces received quantities before sending an opted-in refund', async () => {
+  const client = await MongoClient.connect('mongodb://127.0.0.1:27862/received_refund_' + new ObjectId() + '?replicaSet=campaignDev');
+  try {
+    const db = client.db(), invoice = new ObjectId(), user = new ObjectId(), actor = new ObjectId();
+    await db.collection('invoices').insertOne({ _id: invoice, userId: user, status: 'paid', grandTotal: 120,
+      shippingTotal: 20, lines: [{ lineTotal: 100, priceModel: 'per_unit', requestedQty: 1, receivedQty: 0.5 }],
+      refundPolicySnapshot: { version: 1, method: 'received_value' } });
+    await db.collection('payment_transactions').insertOne({ invoiceId: invoice, userId: user,
+      status: 'paid', gateway: 'zibal', amount: 120, authority: '12345' });
+    const gateway = { refundPayment: vi.fn(async () => ({ accepted: true as const, reversed: false, refundIds: ['1'], raw: {} })),
+      inquireRefunds: vi.fn(async () => []) };
+    const base = { invoiceId: String(invoice), actor: String(actor) };
+    await expect(requestZibalRefund(client, { ...base, operation: 'full', amount: 120 }, gateway))
+      .rejects.toThrow('REFUND_RECEIPT_REQUIRED');
+    await expect(requestZibalRefund(client, { ...base, operation: 'over', amount: 51,
+      parts: [{ line: 0, amount: 51 }] }, gateway)).rejects.toThrow('REFUND_RECEIPT_REQUIRED');
+    expect(gateway.refundPayment).not.toHaveBeenCalled();
+    await expect(requestZibalRefund(client, { ...base, operation: 'received', amount: 50,
+      parts: [{ line: 0, amount: 50 }] }, gateway)).resolves.toMatchObject({ phase: 'accepted' });
+    expect(gateway.refundPayment).toHaveBeenCalledTimes(1);
+  } finally { await client.close(); }
+});
+
 it.runIf(process.env.CAMPAIGN_TEST_REPLICA === '1')('limits partial refunds to the amount paid for each discounted line', async () => {
   const client = await MongoClient.connect('mongodb://127.0.0.1:27862/discounted_refund_' + new ObjectId() + '?replicaSet=campaignDev');
   try {

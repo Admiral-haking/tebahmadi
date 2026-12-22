@@ -29,6 +29,8 @@ import { normalizeAndValidateShippingAddress } from '@/orders/validation/shippin
 import { readAccountCart } from '@/features/cart/account-cart-store';
 import { matchesCheckoutCart } from '@/features/cart/account-cart';
 import { matchesCheckoutSelection } from '@/features/cart/campaign-selection';
+import { buildCartLinePrices, type CartLinePrice } from '@/campaigns/cart-line-prices';
+import { estimateCart } from '@/features/cart/cart-estimate';
 
 const cartLineSchema = z.object({
   productId: z.string().min(1),
@@ -91,6 +93,7 @@ type PricingTotals = {
 
 type PriceCartSuccess = {
   campaign?:Awaited<ReturnType<typeof previewInvoice>>['campaign'];
+  linePrices: CartLinePrice[];
   status: 'success';
   estimate: Estimate;
   totals: PricingTotals;
@@ -251,20 +254,7 @@ function translateCartError(raw: string | null | undefined, fallback: string): s
 }
 
 function computeEstimate(lines: CartStateInput['lines']): Estimate {
-  return lines.reduce(
-    (acc, line) => {
-      const quantity =
-        line.priceModel === 'per_unit'
-          ? Math.max(0, line.requestedQty ?? 0)
-          : Math.max(0, Math.floor(line.qty ?? 0));
-      const base = (line.unitPriceBase ?? 0) * quantity;
-      const discount = (line.variantOfferAmount ?? 0) * quantity;
-      acc.subtotal += base - discount;
-      acc.discount += discount;
-      return acc;
-    },
-    { subtotal: 0, discount: 0 },
-  );
+  return estimateCart(lines);
 }
 
 function normalizeLines(lines: CartStateInput['lines']) {
@@ -461,6 +451,7 @@ export async function priceCartAction(rawState: CartStateInput): Promise<PriceCa
     return {
       status: 'success',
       campaign:pricing.campaign,
+      linePrices: buildCartLinePrices(pricing.lines, pricing.campaign?.summary.items),
       estimate,
       totals: {
         subtotal: pricing.subtotal,
