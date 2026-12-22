@@ -16,8 +16,11 @@ external payment. No Zibal sandbox or production campaign was activated.
 The later integration run also covers weighted refund suggestions, private
 editor draft concurrency, poetry clearance, reading limits and report
 aggregation against isolated MongoDB fixtures. Local Chrome checked the Yalda
-preview at eight widths, the gift reveal and focus, and draft recovery.
-Official Zibal sandbox verification was not performed without merchant access.
+preview at eight widths, the gift reveal and focus, and draft recovery. At the
+time of this earlier run, official Zibal IPG verification had not been
+performed. A later safe test-account request and pre-payment verification are
+recorded under **Generic event entry and claim race recheck** below; that did
+not exercise the refund endpoint.
 
 Ten concurrent draft inserts produced one winner. Six duplicate reservations returned one draw. Six distinct accounts competing for one unit produced one winner. Repeated settlement and release changed balances once. These tests exercise a dedicated pool, not gateway callbacks. Rule tests cover configuration changes, nested predicates, exclusions, locks, replacement, shared stock, pricing and time boundaries.
 
@@ -128,7 +131,18 @@ fields. The concurrent fortune-claim test also verifies that a duplicate
 account/pool claim cannot make a different reading token appear claimed. ESLint,
 TypeScript and the production build passed. A browser rerun was unavailable in
 this host because Playwright's Chromium download endpoint returned HTTP 403;
-the official Zibal merchant sandbox was not contacted.
+no browser rerun is claimed.
+
+The official [Zibal IPG OpenAPI](https://api.zibal.ir/static/helpdocs/ipg.json)
+documents `merchant: zibal` as its test account. Using that account, one
+1,000-rial payment request was created and verified before opening the payment
+page; Zibal returned code 202 and the adapter reported `paid: false`. No
+payment was made and no funds moved. This verifies only the IPG test account.
+The official [refund API contract](https://api.zibal.ir/static/helpdocs/platform.json)
+requires the platform bearer token and corporate-bank account ID; no merchant
+refund credentials were available, so provider-side refund behavior remains
+unverified. The Zibal documentation says refunds require corporate banking to
+be activated.
 
 ## Account cart synchronization
 
