@@ -208,3 +208,12 @@ pixels with reduced motion. Formula tests cover arithmetic, bounds,
 invalid division and fail-closed rule evaluation. The browser saves a
 formula to a draft. Poetry tests cover edition changes, concurrent loads
 and approval mismatch. Payment testing used the local Zibal fixture.
+
+## Daily budget contention recheck (2026-12-22)
+
+An isolated replica-set integration test raced two separate customer orders
+against a 200-Toman Tehran-day campaign budget. Exactly one 150-Toman reward
+reservation was created; the second order received no campaign quote. The
+stored pool retained 850 Toman and held 150 Toman. The full replica-set suite
+then passed 434 tests across 154 files (12 skipped); ESLint and TypeScript
+passed. This test did not change production campaign state.
