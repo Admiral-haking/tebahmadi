@@ -81,6 +81,25 @@ test('guest cart merges into the account and stays private across sessions', asy
   } finally { await anotherDevice.close(); }
 });
 
+test('favorites show current campaign prices and merge into the account', async ({ page, context, baseURL }) => {
+  await page.goto('/product/e2e-gift');
+  await page.getByRole('button', { name: 'افزودن به علاقه‌مندی‌ها · محصول هدیه آزمایشی' }).click();
+  await page.goto('/favorites');
+  await expect(page.getByText(/جشنواره از ۱۵۰ تومان/)).toBeVisible();
+  const owner = await authenticate(context, 'customer', baseURL!);
+  await page.reload();
+  await expect(page.getByText(/جشنواره از ۱۵۰ تومان/)).toBeVisible();
+  await expect.poll(async () => {
+    const response = await context.request.get('/api/favorites', { headers: { 'x-favorites-owner': owner } });
+    return (await response.json()).ids;
+  }).toContain(fixture.giftProduct);
+  const other = await authenticate(context, 'customer', baseURL!);
+  expect((await context.request.get('/api/favorites', { headers: { 'x-favorites-owner': owner } })).status()).toBe(401);
+  expect((await (await context.request.get('/api/favorites', { headers: { 'x-favorites-owner': other } })).json()).ids).toEqual([]);
+  await page.reload();
+  await expect(page.getByText('هنوز محصولی ذخیره نکرده‌اید.')).toBeVisible();
+});
+
 test('administrator previews a fortune and downloads its image without issuing a reward', async ({ page, context, baseURL }) => {
   await authenticate(context, 'admin', baseURL!);
   expect((await page.goto('/yalda'))?.status()).toBe(200);

@@ -5,6 +5,8 @@ import MegaMenuMobile from '../components/mega-menu-mobile';
 import { glassSurface } from '@/theme/design-system';
 import StorefrontSearch from '../components/storefront-search';
 import MobileAccountEntry from '../components/mobile-account-entry';
+import Link from 'next/link';
+import { Heart } from 'lucide-react';
 
 export default async function HeaderMobile({ title: _title }: { title: string }) {
   const categories = await loadCategoryTree();
@@ -45,6 +47,10 @@ export default async function HeaderMobile({ title: _title }: { title: string })
         <Box className="teb-mobile-header__logo" sx={{ minWidth: 0, flex: 1, display: 'flex', alignItems: 'center' }}>
           <Logo size={36} showName compact />
         </Box>
+        <Box component={Link} href="/favorites" aria-label="علاقه‌مندی‌ها" sx={{
+          width: 40, height: 40, display: 'grid', placeItems: 'center', borderRadius: 2,
+          color: 'primary.main', border: '1px solid', borderColor: 'divider', flexShrink: 0,
+        }}><Heart size={20} aria-hidden="true" /></Box>
         <MobileAccountEntry />
       </Stack>
       <Box sx={{ px: { xs: 1.5, sm: 2 }, pb: 1.25, minWidth: 0 }}>

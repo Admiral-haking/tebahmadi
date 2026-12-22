@@ -163,6 +163,10 @@ function isPublic(pathname: string, method: string): boolean {
     return true;
   }
 
+  if (pathname === '/api/favorites/catalog' && upper === 'GET') {
+    return true;
+  }
+
   if (upper === 'GET') {
     if (pathname.startsWith('/api/blog/')) return true;
     if (pathname.startsWith('/api/pages')) return true;

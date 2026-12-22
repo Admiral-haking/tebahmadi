@@ -119,3 +119,10 @@ personalized, shipping-dependent and daily-capped campaign prices.
 The account cart also persists confirmed reward choices and their campaign
 versions. The browser gift journey checks the saved choice and restores it
 after reload. Checkout rejects a different saved selection or campaign version.
+
+## Favorites and catalog pricing
+
+The 2026-12-22 isolated run passed 371 Vitest tests and 16 browser cases,
+along with TypeScript, ESLint and the production build. Browser checks at
+390 and 1440 pixels cover guest favorites, current campaign prices and
+account merging. MongoDB tests cover account isolation and concurrent limits.

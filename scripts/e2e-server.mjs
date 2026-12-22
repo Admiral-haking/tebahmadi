@@ -40,12 +40,13 @@ try {
   const now = Date.now();
   await db.collection('campaign_pools').insertOne({
     _id: 'e2e_1', version: 1, enabled: true, remaining: 1000, held: 0, consumed: 0, stock: { 'E2E-GIFT': 5 },
-    timeoutMs: 600000, checkout: { refund: 'retain', stacking: 'exclusive', priority: 1, coupons: 'after',
+    timeoutMs: 600000, checkout: { refund: 'retain', stacking: 'exclusive', catalog: true, priority: 1, coupons: 'after',
       limit: null, actor: 'e2e', updated: new Date(), giftFreightCap: 0,
       mappings: [{ sku: 'E2E-GIFT', variant: f.giftVariant }] },
     data: { schema: 1, slug: 'e2e', title: 'جشنواره آزمایشی', headline: 'جشنواره آزمایشی',
       start: new Date(now - 86400000).toISOString(), end: new Date(now + 86400000).toISOString(),
-      prices: [], freight: null, scenarios: [], groups: [{ id: 'group', title: 'گروه آزمایشی',
+      prices: [{ id: 'giftprice', name: 'محصول هدیه آزمایشی', sku: 'E2E-GIFT', price: 150 }],
+      freight: null, scenarios: [], groups: [{ id: 'group', title: 'گروه آزمایشی',
         policy: 'choice', limit: 1, lock: true, rules: [{ id: 'gift', title: 'هدیه آزمایشی',
           description: '', tier: 0, priority: 0, weight: 1, join: 'all', count: 0, conditions: [], branches: [],
           requires: [], excludes: [], replaces: [], action: 'gift', amount: 0, cap: 0, cost: 100,
