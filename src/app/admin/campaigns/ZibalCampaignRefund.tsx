@@ -66,6 +66,7 @@ export default function ZibalCampaignRefund({ order, pool, remaining, lines, onC
         <label>سهم ارسال<input name="shipping" type="number" min="0" step="1" /></label>}
       {shippingPolicy === 'full_order_only' && <p>ارسال فقط همراه بازپرداخت کامل مبلغ سفارش قابل بازپرداخت است.</p>}
       {giftPolicy === 'require_received' && <p>پیش از بازپرداخت کامل، تحویل همه هدایا به انبار الزامی است.</p>}
+      {giftPolicy === 'require_received_before_any_refund' && <p>پیش از هر بازپرداخت جزئی یا کامل، تحویل همه هدایا به انبار الزامی است.</p>}
       {couponPolicy === 'full_refund' && <p>سهم کد پس از تأیید بازپرداخت کامل بازگردانده می‌شود.</p>}
       {couponPolicy === 'retain' && <p>سهم کد تخفیف بازگردانده نمی‌شود.</p>}
       <label><input name="returnAll" type="checkbox" /> تمام کالاها و هدایا تحویل انبار شده‌اند</label>

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { INVENTORY_QUANTITY_SCALE } from '@/lib/inventory-state';
 
-export const giftReturnMode = z.enum(['manual', 'require_received']);
+export const giftReturnMode = z.enum(['manual', 'require_received', 'require_received_before_any_refund']);
 export type GiftReturnMode = z.infer<typeof giftReturnMode>;
 
 type ReturnLine = {
@@ -15,7 +15,11 @@ function units(value: number | undefined) {
 export function assertGiftReturn(mode: GiftReturnMode | undefined, payment: {
   grandTotal: number; already: number; amount: number;
 }, lines: ReturnLine[]) {
-  if (mode !== 'require_received' || payment.already + payment.amount !== payment.grandTotal) return;
+  const isFullRefund = payment.already + payment.amount === payment.grandTotal;
+  const enforce = mode === 'require_received_before_any_refund'
+    ? payment.amount > 0
+    : mode === 'require_received' && isFullRefund;
+  if (!enforce) return;
   for (const line of lines) {
     if (!line.giftRule) continue;
     const ordered = units(line.priceModel === 'fixed' ? line.qty : line.priceModel === 'per_unit' ? line.requestedQty : undefined);

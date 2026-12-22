@@ -38,6 +38,7 @@ export default function RefundPolicySettings() {
           onChange={event => setPolicy({ ...policy, giftReturn: event.target.value as RefundPolicy['giftReturn'] })}>
           <MenuItem value="manual">بررسی دستی</MenuItem>
           <MenuItem value="require_received">تحویل همه هدایا به انبار پیش از بازپرداخت کامل</MenuItem>
+          <MenuItem value="require_received_before_any_refund">تحویل همه هدایا به انبار پیش از هر بازپرداخت</MenuItem>
         </TextField>
         <TextField select label="بازگرداندن سهم استفاده از کد تخفیف" value={policy.couponRestore ?? 'legacy'}
           onChange={event => setPolicy({ ...policy, couponRestore: event.target.value as RefundPolicy['couponRestore'] })}>
@@ -53,7 +54,7 @@ export default function RefundPolicySettings() {
         </TextField>
         <FormControlLabel control={<Checkbox checked={policy.legacyPreview} onChange={event => setPolicy({ ...policy, legacyPreview: event.target.checked })} />}
           label="اجازه پیشنهاد برای سفارش‌های قدیمی فاقد نسخه سیاست" />
-        <Typography variant="body2">سیاست ارسال و محدودیت انتخاب‌شده هنگام ثبت درخواست زیبال کنترل می‌شوند. هیچ مبلغی خودکار پرداخت نمی‌شود. سیاست سفارش‌های جدید هنگام ثبت نگهداری خواهد شد.</Typography>
+        <Typography variant="body2">سیاست ارسال، تحویل هدایا و محدودیت انتخاب‌شده هنگام ثبت درخواست زیبال کنترل می‌شوند. هیچ مبلغی خودکار پرداخت نمی‌شود. سیاست سفارش‌های جدید هنگام ثبت نگهداری خواهد شد.</Typography>
         <Button type="submit" variant="contained" disabled={busy}>ذخیره سیاست</Button>
         <Button type="button" disabled={busy} onClick={() => void load().catch(error => setMessage(error.message))}>دریافت نسخه جاری</Button>
       </Stack>}

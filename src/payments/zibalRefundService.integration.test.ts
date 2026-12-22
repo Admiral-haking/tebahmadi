@@ -97,6 +97,28 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === '1')('requires warehouse receipt 
   } finally { await client.close(); }
 });
 
+it.runIf(process.env.CAMPAIGN_TEST_REPLICA === '1')('can require physical gifts to be received before any partial refund', async () => {
+  const client = await MongoClient.connect('mongodb://127.0.0.1:27862/gift_partial_policy_' + new ObjectId() + '?replicaSet=campaignDev');
+  try {
+    const db = client.db(), invoice = new ObjectId(), user = new ObjectId(), actor = new ObjectId();
+    await db.collection('invoices').insertOne({ _id: invoice, userId: user, status: 'paid', grandTotal: 100,
+      shippingTotal: 0, lines: [{ lineTotal: 100, priceModel: 'fixed', qty: 1 },
+        { lineTotal: 0, priceModel: 'per_unit', requestedQty: 0.5, giftRule: 'sample' }],
+      refundPolicySnapshot: { version: 3, method: 'manual', giftReturn: 'require_received_before_any_refund' } });
+    await db.collection('payment_transactions').insertOne({ invoiceId: invoice, userId: user, status: 'paid',
+      gateway: 'zibal', amount: 100, authority: '12345' });
+    const gateway = { refundPayment: vi.fn(async () => ({ accepted: true as const, reversed: false, refundIds: ['1'], raw: {} })),
+      inquireRefunds: vi.fn(async () => []) };
+    const input = { invoiceId: String(invoice), actor: String(actor), operation: 'partial', amount: 50,
+      parts: [{ line: 0, amount: 50 }] };
+    await expect(requestZibalRefund(client, input, gateway)).rejects.toThrow('GIFT_RETURN_REQUIRED');
+    expect(gateway.refundPayment).not.toHaveBeenCalled();
+    await db.collection('invoices').updateOne({ _id: invoice }, { $set: { 'lines.1.receivedQty': 0.5 } });
+    await expect(requestZibalRefund(client, input, gateway)).resolves.toMatchObject({ phase: 'accepted' });
+    expect(gateway.refundPayment).toHaveBeenCalledTimes(1);
+  } finally { await client.close(); }
+});
+
 it.runIf(process.env.CAMPAIGN_TEST_REPLICA === '1')('locks a campaign refund, recovers a lost response and records it once', async () => {
   const client = new MongoClient('mongodb://127.0.0.1:27862/zibal_refund_' + new ObjectId() + '?replicaSet=campaignDev');
   await client.connect();
