@@ -11,6 +11,54 @@ const invoice = () => ({
   ],
 });
 describe("weighted refund suggestions", () => {
+  it("preserves the original product-specific campaign discount when allocating a return", () => {
+    const order = {
+      _id: new ObjectId(), grandTotal: 150, shippingTotal: 0,
+      lines: [
+        { lineTotal: 100, priceModel: "fixed", qty: 1, receivedQty: 1 },
+        { lineTotal: 100, priceModel: "fixed", qty: 1, receivedQty: 1 },
+      ],
+      campaignSnapshot: { pool: "campaign", items: [
+        { original: 100, saving: 50 }, { original: 100, saving: 0 },
+      ] },
+    };
+    expect(weightedRefundQuote(order, {}, 0).lines.map(line => line.amount)).toEqual([50, 100]);
+  });
+
+  it("allocates order discounts after product-specific savings", () => {
+    const order = {
+      _id: new ObjectId(), grandTotal: 120, shippingTotal: 0,
+      lines: [
+        { lineTotal: 100, priceModel: "fixed", qty: 1, receivedQty: 1 },
+        { lineTotal: 100, priceModel: "fixed", qty: 1, receivedQty: 1 },
+      ],
+      campaignSnapshot: { pool: "campaign", items: [
+        { original: 100, saving: 50 }, { original: 100, saving: 0 },
+      ] },
+    };
+    expect(weightedRefundQuote(order, {}, 0).lines.map(line => line.amount)).toEqual([40, 80]);
+    expect(() => weightedRefundQuote({ ...order, campaignSnapshot: {
+      ...order.campaignSnapshot, items: [{ original: 100, saving: 101 }, { original: 100, saving: 0 }],
+    } }, {}, 0)).toThrow("REFUND_REVIEW");
+  });
+
+  it("rejects mismatched historical lines and leaves gift value at zero", () => {
+    const order = {
+      _id: new ObjectId(), grandTotal: 50, shippingTotal: 0,
+      lines: [
+        { lineTotal: 100, priceModel: "fixed", qty: 2, receivedQty: 1, sku: "paid" },
+        { lineTotal: 0, priceModel: "fixed", qty: 1, receivedQty: 1, giftRule: "gift", sku: "gift" },
+      ],
+      campaignSnapshot: { pool: "campaign", items: [{ original: 100, saving: 50, sku: "paid" }] },
+    };
+    expect(weightedRefundQuote(order, {}, 0).lines.map(line => line.amount)).toEqual([25, 0]);
+    expect(() => weightedRefundQuote({ ...order, campaignSnapshot: {
+      ...order.campaignSnapshot, items: [{ original: 100, saving: 50, sku: "other" }],
+    } }, {}, 0)).toThrow("REFUND_REVIEW");
+    expect(() => weightedRefundQuote({ ...order, campaignSnapshot: { pool: "campaign" } }, {}, 0))
+      .toThrow("REFUND_REVIEW");
+  });
+
   it("allocates discounts and cumulative measured quantities without paying for gifts or shipping", () => {
     expect(weightedRefundQuote(invoice(), { 0: 10, 1: 50, shipping: 5 }, 65)).toMatchObject({
       amount: 43, lines: [{ amount: 10, received: 0.125 }, { amount: 33 }, { amount: 0, gift: true }],
@@ -35,6 +83,23 @@ describe("weighted refund suggestions", () => {
       await expect(readWeightedRefundQuote(db, String(row._id), "other")).rejects.toThrow("REFUND_REVIEW");
       await db.collection("refunds").insertOne({ invoiceId: row._id, amount: 5, status: "completed" });
       await expect(readWeightedRefundQuote(db, String(row._id))).rejects.toThrow("REFUND_REVIEW");
+      const campaign = {
+        _id: new ObjectId(), status: "paid", grandTotal: 150, shippingTotal: 0,
+        refundPolicySnapshot: { version: 1, method: "paid_value" },
+        lines: [
+          { lineTotal: 100, priceModel: "fixed", qty: 1, receivedQty: 1, sku: "a" },
+          { lineTotal: 100, priceModel: "fixed", qty: 1, receivedQty: 1, sku: "b" },
+        ],
+        campaignSnapshot: { pool: "campaign", items: [
+          { original: 100, saving: 50, sku: "a" }, { original: 100, saving: 0, sku: "b" },
+        ] },
+      };
+      await db.collection("invoices").insertOne(campaign);
+      await db.collection("campaign_ledger").insertOne({
+        pool: "campaign", order: String(campaign._id), status: "redeemed", allocated: { 0: 20 }, refunded: 20,
+      });
+      const quote = await readWeightedRefundQuote(db, String(campaign._id), "campaign");
+      expect(quote.lines.map(line => line.amount)).toEqual([30, 100]);
     } finally { await client.close(); }
   });
 });

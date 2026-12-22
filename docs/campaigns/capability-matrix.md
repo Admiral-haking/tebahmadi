@@ -67,6 +67,12 @@ administrator-reviewed calculation. The Zibal request still validates its
 amount and line caps independently. Official provider sandbox verification
 remains dependent on merchant access.
 
+The refund preview and Zibal partial-refund validation now use the same
+paid-line allocation. Product-specific savings are deducted first, then
+remaining order discounts are distributed with integer rounding. Incomplete
+or inconsistent historical campaign snapshots require review. The public
+product list and Azkivam feed also use guest-eligible catalog prices.
+
 The workflow editor now has server-side private autosaves and recovery.
 [Yalda publication](yalda.md) has configurable homepage and floating entries,
 an interactive gift reveal leading to the real cart, and a corpus fingerprint

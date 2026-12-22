@@ -7,3 +7,7 @@ it("reconciles partial line and shipping amounts against historical caps",()=>{
     expect(()=>allocateRefund([{line,amount}],amount,lines,5,{0:80})).toThrow();
   expect(()=>allocateRefund([{line:0,amount:10}],11,lines,5)).toThrow();
 });
+it("requires review when an earlier allocation already exceeds a paid line", () => {
+  expect(() => allocateRefund([{ line: 1, amount: 5 }], 5,
+    [{ lineTotal: 50 }, { lineTotal: 100 }], 10, { 0: 51 })).toThrow("INVALID_ALLOCATION");
+});

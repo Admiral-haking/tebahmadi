@@ -50,6 +50,16 @@ export function reducedPrice(base: number, configured?: number) {
     ? configured
     : undefined;
 }
+// Public feeds can advertise only available variants with a supported price.
+export function publicVariantPrice(
+  variant: { sku: string; active?: boolean; price: { model: string }; inventory?: { quantity?: number } },
+  ordinary: number,
+  prices: ReadonlyMap<string, number>,
+) {
+  if (variant.active === false || (variant.inventory?.quantity ?? 0) <= 0 ||
+      !["fixed", "per_unit"].includes(variant.price.model)) return ordinary;
+  return reducedPrice(ordinary, prices.get(variant.sku)) ?? ordinary;
+}
 // Public feeds and structured data cannot express a customer's eligibility.
 // A daily cap also needs ledger state, so omit these offers from public claims.
 export function publicDisplayPrices(rows: PublicDisplayPool[], now: Date) {

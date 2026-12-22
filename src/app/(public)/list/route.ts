@@ -5,6 +5,7 @@ import CategoryModel from '@/catalog/models/Category';
 import { effectiveUnitPrice } from '@/catalog/services/productService';
 import { connectMongoose } from '@/lib/mongoose';
 import { buildMediaUrl, resolveSiteBaseUrl, toAbsoluteUrl } from '@/seo/utils/url';
+import { publicCatalogPrices, publicVariantPrice } from '@/campaigns/catalog';
 
 export const runtime = 'nodejs';
 
@@ -90,6 +91,7 @@ function pickCategoryName(
 function computePricingAndMedia(
   variants: unknown,
   now: Date,
+  prices: ReadonlyMap<string, number>,
 ): {
   price: number | null;
   oldPrice: number | null;
@@ -120,7 +122,7 @@ function computePricingAndMedia(
       }
 
       const basePrice = Number(leanVariant.price.amount);
-      const finalPrice = effectiveUnitPrice(leanVariant, now);
+      const finalPrice = publicVariantPrice(leanVariant, effectiveUnitPrice(leanVariant, now), prices);
 
       if (!Number.isFinite(basePrice) || !Number.isFinite(finalPrice)) {
         return;
@@ -133,7 +135,7 @@ function computePricingAndMedia(
 
       if (price === null || finalPrice < price) {
         price = finalPrice;
-        oldPrice = leanVariant.offer && finalPrice < basePrice ? basePrice : null;
+        oldPrice = finalPrice < basePrice ? basePrice : null;
 
         const mediaCandidate = Array.isArray(leanVariant.mediaIds)
           ? leanVariant.mediaIds[0]
@@ -174,7 +176,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
     const now = new Date();
     const query = { status: 'active' as const };
 
-    const [products, total] = await Promise.all([
+    const [products, total, prices] = await Promise.all([
       ProductModel.find(query, {
         _id: 1,
         slug: 1,
@@ -188,6 +190,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
         .lean()
         .exec(),
       ProductModel.countDocuments(query),
+      publicCatalogPrices(),
     ]);
 
     const categoryIds = new Set<string>();
@@ -215,6 +218,7 @@ async function handle(req: NextRequest): Promise<NextResponse> {
         const { price, oldPrice, isAvailable, mediaId, color } = computePricingAndMedia(
           product.variants,
           now,
+          prices,
         );
 
         if (price === null) {

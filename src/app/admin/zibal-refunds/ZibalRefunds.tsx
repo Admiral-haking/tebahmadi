@@ -98,7 +98,7 @@ export default function ZibalRefunds({ invoiceId }: { invoiceId: string }) {
         {preview && <>
           <Typography>مانده قابل بازپرداخت {preview.remaining.toLocaleString('fa-IR')} تومان</Typography>
           {preview.allocationAvailable && <WeightedRefundSuggestion key={selectedInvoice} invoiceId={selectedInvoice} disabled={busy || !preview.remaining} />}
-          {!preview.allocationAvailable && <Alert severity="warning">بازپرداخت قبلی تفکیک نشده است. فقط بازپرداخت کل مانده مجاز است.</Alert>}
+          {!preview.allocationAvailable && <Alert severity="warning">تفکیک مبلغ با سابقه یا فاکتور سازگار نیست. بازپرداخت کل مانده نیازمند بررسی مدیر است.</Alert>}
           {preview.shippingRefund !== 'manual' && <Alert severity="info">{preview.shippingRefund === 'never'
             ? 'هزینه ارسال این سفارش قابل بازپرداخت نیست.'
             : 'هزینه ارسال فقط همراه بازپرداخت کامل مبلغ سفارش قابل بازپرداخت است.'}</Alert>}
