@@ -45,6 +45,41 @@ test('guest browses a product and adds it to the cart', async ({ page, context }
   await expect(page.getByText(fixture.title, { exact: true }).first()).toBeVisible();
 });
 
+test('cart and store keep their mobile gutters after hydration', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [path, selector] of [
+    ['/cart', '.teb-cart-container'],
+    ['/store', '.teb-store-container'],
+  ]) {
+    await page.goto(path);
+    const container = page.locator(selector);
+    await expect(container).toBeVisible();
+    await expect(container).toHaveCSS('padding-left', '16px');
+    await expect(container).toHaveCSS('padding-right', '16px');
+  }
+});
+
+test('the payment trust badge loads when the footer approaches the viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto('/product/' + fixture.slug);
+  const badge = page.locator('#zibal');
+  await expect(badge).not.toBeInViewport();
+  await expect(page.locator('#zibal-trust-script')).toHaveCount(0);
+  await badge.scrollIntoViewIfNeeded();
+  await expect(page.locator('#zibal-trust-script')).toHaveCount(1);
+});
+
+test('account profile remains available when opened on desktop', async ({ page, context, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await authenticate(context, 'customer', baseURL!);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'حساب کاربری' }).click();
+  await page.getByText('ویرایش پروفایل', { exact: true }).click();
+  await expect(page.getByLabel('نام خانوادگی')).toBeVisible();
+  await page.getByRole('button', { name: 'بستن پنل حساب کاربری' }).click();
+  await expect(page.getByText('ویرایش پروفایل', { exact: true })).not.toBeVisible();
+});
+
 test('guest cart merges into the account and stays private across sessions', async ({ page, context, browser, baseURL }) => {
   await page.goto('/product/' + fixture.slug);
   await page.getByRole('button', { name: 'افزودن به سبد خرید' }).first().click();
@@ -253,4 +288,16 @@ test('administrator previews configured terms and FAQ without publishing', async
   await page.getByText('پرسش آزمایشی').click();
   await expect(page.getByText('پاسخ آزمایشی')).toBeVisible();
   await expect(page.getByRole('button', { name: 'اشتراک‌گذاری جشنواره' })).toHaveCount(0);
+});
+
+test('login dialog loads on demand and can be closed and reopened', async ({ page }) => {
+  await page.goto('/');
+  const entry = page.getByRole('button', { name: /^ورود(?:$| یا ثبت‌نام)/ }).first();
+  await entry.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('شماره همراه')).toBeVisible();
+  await dialog.getByRole('button', { name: 'بستن' }).click();
+  await expect(dialog).toBeHidden();
+  await entry.click();
+  await expect(dialog.getByLabel('شماره همراه')).toBeVisible();
 });

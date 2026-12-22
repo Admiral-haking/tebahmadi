@@ -18,7 +18,7 @@ export default async function Logo({ size = 40, showName = false, compact = fals
   return (
     <Link
       href="/"
-      aria-label={appName}
+      aria-label={showName && !compact ? `${appName}، اصالت طبیعت، عیار تندرستی` : appName}
       style={{ display: 'inline-flex', alignItems: 'center', gap: showName ? 10 : 0, minWidth: 0, maxWidth: '100%', flexShrink: 0, overflow: 'visible' }}
     >
       {logoSrc ? (

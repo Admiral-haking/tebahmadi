@@ -19,6 +19,11 @@ type SlideResponse = {
 };
 
 const FALLBACK_SRC = '/tebahmadi-hero-botanical.webp';
+const FALLBACK_SRC_SET = [
+  ...[480, 800, 1200].map(width => `/tebahmadi-hero-botanical-${width}.webp ${width}w`),
+  `${FALLBACK_SRC} 1672w`,
+].join(', ');
+const BANNER_SIZES = '(max-width: 899px) calc(100vw - 24px), (max-width: 1200px) calc(100vw - 32px), 1168px';
 const FALLBACK_ID = 'tebahmadi-fallback';
 const DESKTOP_BREAKPOINT = '(min-width: 900px)';
 
@@ -161,10 +166,14 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
           >
             <Link href={href} style={{ textDecoration: 'none', display: 'block', width: '100%', height: '100%' }}>
               <picture style={{ display: 'block', width: '100%', height: '100%' }}>
-                <source media="(max-width: 899px)" srcSet={mobileSrc} />
-                <source media={DESKTOP_BREAKPOINT} srcSet={desktopSrc} />
+                <source media="(max-width: 899px)" srcSet={mobileSrc === FALLBACK_SRC ? FALLBACK_SRC_SET : mobileSrc}
+                  sizes={mobileSrc === FALLBACK_SRC ? BANNER_SIZES : undefined} />
+                <source media={DESKTOP_BREAKPOINT} srcSet={desktopSrc === FALLBACK_SRC ? FALLBACK_SRC_SET : desktopSrc}
+                  sizes={desktopSrc === FALLBACK_SRC ? BANNER_SIZES : undefined} />
                 <img
                   src={desktopSrc}
+                  srcSet={desktopSrc === FALLBACK_SRC ? FALLBACK_SRC_SET : undefined}
+                  sizes={desktopSrc === FALLBACK_SRC ? BANNER_SIZES : undefined}
                   alt={imageAlt}
                   loading="eager"
                   fetchPriority="high"

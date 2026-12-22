@@ -7,6 +7,9 @@
 export const criticalLayoutCss = `
   *, *::before, *::after { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; min-width: 0; overflow-x: hidden; }
+  @media (max-width: 899px) {
+    .teb-cart-container, .teb-store-container { padding-inline: 16px; }
+  }
 
   .teb-desktop-header { display: none; }
   .teb-mobile-header {

@@ -95,7 +95,7 @@ export default async function StoreView({
 
     return (
         <>
-            <Container maxWidth="lg" sx={{ position: "relative", my: 4 }}>
+            <Container maxWidth="lg" className="teb-store-container" sx={{ position: "relative", my: 4 }}>
                 <Hero
                     category={context}
                     searchParams={await searchParams}

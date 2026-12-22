@@ -436,7 +436,7 @@ export default function CartPageContent({ campaignFocus }: { campaignFocus?: str
   );
 
   return (
-    <Container maxWidth="lg">
+    <Container maxWidth="lg" className="teb-cart-container">
       <Box sx={{ position: "relative", py: { xs: 3, md: 5 } }}>
         {/* Header */}
         <Stack spacing={0.75} sx={{ mb: 3 }}>

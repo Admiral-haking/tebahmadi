@@ -19,7 +19,7 @@ export default async function Page() {
     const categories = await loadRootCategories();
 
     return (
-        <Container maxWidth="lg" sx={{ py: 6 }}>
+        <Container maxWidth="lg" className="teb-store-container" sx={{ py: 6 }}>
             <Box sx={{ textAlign: "center", mb: 4 }}>
                 <Typography variant="h4" gutterBottom>
                     دسته‌بندی‌های فروشگاه

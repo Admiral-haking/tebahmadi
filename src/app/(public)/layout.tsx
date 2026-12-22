@@ -20,7 +20,7 @@ export default async function Layout({
             {children}
             <OptionalLoginPrompt />
             <CartRecoveryPrompt />
-            <SmartPopup config={config?.smartPopup ?? null} />
+            {config?.smartPopup?.enabled && <SmartPopup config={config.smartPopup} />}
             <Suspense fallback={null}><YaldaFloatingEntry /></Suspense>
         </FavoritesProvider>
     );
