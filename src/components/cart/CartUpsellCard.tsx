@@ -1,6 +1,7 @@
 "use client";
 
 import { Box, ButtonBase, Chip, Stack, Typography } from "@mui/material";
+import { formatCommerceUnit } from "@/lib/format";
 import OptimizedImage from "@/components/image";
 import { TEB_COLORS, TEB_RADII } from "@/theme/tokens";
 import type { CartLine } from "./useCart";
@@ -143,7 +144,7 @@ export default function CartUpsellCard({
           </Typography>
           {product.campaignPrice !== undefined && (
             <Typography variant="caption" color="success.dark">
-              قیمت جشنواره {formatPrice(product.campaignPrice)} · مشروط به تأیید سبد
+              قیمت جشنواره {formatPrice(product.campaignPrice)} {product.line.priceModel === "per_unit" && "برای هر " + formatCommerceUnit(product.line.unitOfMeasure)} · مشروط به تأیید سبد
             </Typography>
           )}
         </Stack>

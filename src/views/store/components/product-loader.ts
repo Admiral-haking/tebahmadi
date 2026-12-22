@@ -215,7 +215,7 @@ function buildComputeStages(prices:Map<string,number>,discountOnly=false,now=new
                       {$gt:[{$ifNull:["$$variant.offer.endsAt",now]},now]}
                     ]},{$max:[0,{$subtract:["$$variant.price.amount","$$variant.offer.amount"]}]},"$$variant.price.amount"]}
                   },in:{$cond:[{$and:[
-                    {$eq:["$$variant.price.model","fixed"]},
+                    {$in:["$$variant.price.model",["fixed","per_unit"]]},
                     {$gt:[{$ifNull:["$$variant.inventory.quantity",0]},0]},
                     {$lt:["$$campaign.price","$$ordinary"]}
                   ]},"$$campaign.price","$$ordinary"]}
@@ -325,6 +325,7 @@ export async function formatFinalProduct(
   let selectedDiscountPercent: number | undefined;
   let inventoryTotal = 0;
     let campaignPrice: number | undefined;
+    let campaignUnit: string | undefined;
 
   variants.forEach((variant) => {
     const basePrice = Number(variant?.price?.amount ?? Number.NaN);
@@ -336,10 +337,13 @@ export async function formatFinalProduct(
     if (quantity <= 0 || Number.isNaN(basePrice)) {
       return;
     }
-    if(quantity>0 && variant.price.model==="fixed"){
-          const offer=reducedPrice(finalPrice, prices.get(variant.sku));
-          if(offer!==undefined)campaignPrice=Math.min(campaignPrice??offer,offer);
+    if(quantity>0 && ["fixed","per_unit"].includes(variant.price.model)){
+      const offer=reducedPrice(finalPrice, prices.get(variant.sku));
+      if(offer!==undefined && (campaignPrice===undefined || offer<campaignPrice)) {
+        campaignPrice=offer;
+        campaignUnit=variant.price.model==="per_unit" ? variant.price.unitOfMeasure : undefined;
       }
+    }
       if (finalPrice < selectedFinalPrice) {
       selectedFinalPrice = finalPrice;
       selectedBasePrice = basePrice;
@@ -395,7 +399,7 @@ export async function formatFinalProduct(
     id: product._id.toString(),
     slug: product.slug,
     title: normalizePersianText(product.title).trim(),
-    campaignPrice,
+    campaignPrice, campaignUnit,
     finalPrice: selectedFinalPrice,
     originalPrice:
       selectedBasePrice && selectedFinalPrice < selectedBasePrice

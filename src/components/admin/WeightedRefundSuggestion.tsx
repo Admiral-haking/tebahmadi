@@ -22,9 +22,10 @@ export default function WeightedRefundSuggestion({ invoiceId, pool, disabled }: 
       try {
         const params = new URLSearchParams({ invoiceId, ...(pool ? { pool } : {}) });
         const response = await fetch("/api/admin/weighted-refund?" + params, { cache: "no-store" });
-        if (!response.ok) throw Error();
-        setQuote((await response.json()).quote);
-      } catch { setMessage("محاسبه بر اساس تحویل انبار ممکن نشد. وضعیت مرجوعی و سوابق مالی را بررسی کنید."); }
+        const body = await response.json();
+        if (!response.ok) throw Error(body.error ?? "محاسبه ممکن نشد.");
+        setQuote(body.quote);
+      } catch (error) { setMessage(error instanceof Error ? error.message : "وضعیت مرجوعی و سوابق مالی را بررسی کنید."); }
       finally { setBusy(false); }
     }}>محاسبه از اقلام تحویل‌شده</button>
     {quote && <>

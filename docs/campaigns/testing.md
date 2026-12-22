@@ -50,3 +50,25 @@ repository lockfile. New checks cover historical payment timestamps, unmatched
 customers, filtered order totals, discount double counting and workflow cycles.
 The new workflow and reporting interfaces have not been browser-tested in this
 pass. No live campaign or payment was activated.
+
+## Product refunds and Excel reporting
+
+Product reports use the original invoice line indexes and count a stacked order
+once. Only recorded allocations are attributed to products. Unallocated refunds
+are counted per affected paid SKU, so those counts must not be added across
+products. Inconsistent allocations are flagged for review. Amounts after
+allocated refunds are original line amounts less recorded refunds, before
+discount allocation.
+
+The admin Excel export contains daily, product, reward, customer and order
+sheets with a guide. It uses literal text cells for catalog strings. The export
+rejects more than 1,000 financial versions or 1,000 product or reward rows and
+reports query timeouts explicitly. Interactive product and reward tables show
+the first 200 rows with a warning. Date ranges remain limited to 93 days.
+
+## Measured pricing, guest checkout and refund policy
+
+The isolated tests cover measured unit conversion, rounding, stacked unit
+prices, guest quote and reservation identity, opt-out behavior, versioned
+refund policy conflicts, invoice snapshots and Excel workbook contents.
+No production campaign or payment was activated.

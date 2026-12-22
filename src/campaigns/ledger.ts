@@ -26,6 +26,7 @@ export const poolSchema = z.strictObject({
       stacking: z.enum(["exclusive", "stack"]).optional(),
       dailyBudget: z.int().positive().optional(),
       catalog: z.boolean().optional(),
+      guestPricing: z.boolean().optional(),
       giftFreightCap: units.optional(),
       mappings: z
         .array(z.object({ sku: z.string(), variant: z.string() }))

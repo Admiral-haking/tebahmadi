@@ -1,16 +1,18 @@
 "use client";
 import { useEffect, useState } from "react";
+import { formatCommerceUnit } from "@/lib/format";
 type Variant = {
   _id: string;
   sku: string;
   displayName: string;
-  price: { model: string; amount: number };
+  price: { model: string; amount: number; unitOfMeasure?: string };
   active: boolean;
   product: { status: string };
 };
 export default function VariantPicker({
-  add,
+  add, allowMeasured = false,
 }: {
+  allowMeasured?: boolean;
   add: (name: string, sku: string) => void;
 }) {
   const [term, type] = useState(""),
@@ -59,7 +61,7 @@ export default function VariantPicker({
           disabled={
             !v.active ||
             v.product.status !== "active" ||
-            v.price.model !== "fixed"
+            v.price.model !== "fixed" && !(allowMeasured && v.price.model === "per_unit")
           }
           onClick={() => {
             add(v.displayName, v.sku);
@@ -67,7 +69,7 @@ export default function VariantPicker({
           }}
         >
           {v.displayName} · {v.sku} · {v.price.amount.toLocaleString("fa")}{" "}
-          تومان
+          تومان {v.price.model === "per_unit" && "برای هر " + formatCommerceUnit(v.price.unitOfMeasure)}
         </button>
       ))}
     </>

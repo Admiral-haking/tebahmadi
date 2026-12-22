@@ -35,7 +35,7 @@ Verified means observed locally under the conditions in [testing](testing.md). N
 | Inventory | Partial | Paid stock deduction, cancellation restoration, physical gift stock checks, and cumulative warehouse receipt are integrated. `receiveLine` accepts fixed counts and per-unit quantities, converts returned weight/volume to the inventory tracking unit, and is transactionally idempotent under repeated acknowledgements. Local replica-set coverage exercises 0.125 kg returned against gram-tracked stock and concurrent duplicate receipts. Live warehouse and external stock sync remain unverified. |
 | Payment | Implemented, provider unverified | Zibal verification and historical SnappPay cancellation use stubbed provider adapters with real invoice and transaction services. Late conflicting receipts require manual investigation. |
 | Refund | Implemented locally, provider unverified | The [Zibal workflow](zibal-refunds.md) requests full or partial refunds through the documented corporate banking API and reconciles provider inquiry before recording completion. A durable invoice lock prevents concurrent requests and manual campaign adjustments while a request is pending. Campaign allocations use invoice line/shipping snapshots. Full campaign returns require complete warehouse receipt for all lines. Replica-set tests use a provider fixture. Official sandbox and merchant access remain unverified. No wallet exists in this store. |
-| Reporting | Partial | Daily report and CSV include anonymous per-day visitor counts, landing/fortune views, campaign and reward impressions, reward selections/removals, checkout starts, settled orders/customers, payable/refunds, gross and net merchandise, campaign discounts, shipping subsidy, gift retail value, measured gift cost when reliably stored, average order value, and net campaign budget use. A product/physical-gift table and CSV now aggregate quantities and stored invoice-line amounts from paid or refunded campaign invoice snapshots. Event counts are directional and cookie-based, and the report remains reservation-day grouped. Customer cohorts, product-level refund allocation, cross-campaign comparison and Excel exports remain missing. Attributed sales are not claimed as incremental revenue; profit is not reported without trustworthy costs. |
+| Reporting | Partial | Daily report and CSV include anonymous per-day visitor counts, landing/fortune views, campaign and reward impressions, reward selections/removals, checkout starts, settled orders/customers, payable/refunds, gross and net merchandise, campaign discounts, shipping subsidy, gift retail value, measured gift cost when reliably stored, average order value, and net campaign budget use. A product/physical-gift table and CSV now aggregate quantities and stored invoice-line amounts from paid or refunded campaign invoice snapshots. Event counts are directional and cookie-based, and the report remains reservation-day grouped. Customer cohorts, cross-campaign comparison, explicit product-level refund allocation and multi-sheet Excel exports are available. Product amounts after allocated refunds exclude discount allocation; unallocated and inconsistent refunds are flagged. Attributed sales are not claimed as incremental revenue; profit is not reported without trustworthy costs. |
 | Performance | Partial | [Measurements](../performance/latency-report.md). Origin diagnosis blocked by missing telemetry. |
 | Security | Partial | Role checks observed, invalid financial configurations rejected. No independent audit. |
 | Automation | Partial | Request-time schedule, bounded reservation sweep, optional scheduled report snapshots and read-only scheduled budget, reservation and gift mapping diagnostics. Physical warehouse counts and manual financial corrections remain external. |
@@ -110,3 +110,14 @@ reservation detection. Reports deduplicate orders across selected pools.
 Public prices remain conditional display hints. Run the index script before
 deployment. Arbitrary executable workflow graphs and production origin
 telemetry remain unverified. No campaign was activated.
+
+## Measured and guest catalog prices
+
+Catalog price rules now support fixed and measured variants. Measured savings
+use the catalog price unit and the same quantity conversion and line rounding
+as invoice creation. The store, product detail, cart hints and feeds show the
+configured unit where available. Guest checkout can use an explicitly enabled
+public price-only campaign. Its configuration must have public catalog display,
+no personalized rules, shipping benefit or per-customer limit. The actual
+reservation still uses the order account and the normal budget transaction.
+Guest pricing and refund suggestions remain disabled by default.

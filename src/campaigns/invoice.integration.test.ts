@@ -168,6 +168,8 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       };
       const invoice = await createInvoice(confirmed);
       expect(invoice.grandTotal).toBe(850);
+      expect((await db.collection("invoices").findOne({ _id: invoice._id }))?.refundPolicySnapshot)
+        .toEqual({ version: 0, method: "manual" });
       expect(String((await createInvoice(confirmed))._id)).toBe(
         String(invoice._id),
       );
@@ -617,6 +619,24 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       expect((await verifyAndFinalize(stackedCallback)).ok).toBe(true);
       expect(await pools.findOne({ _id: stackA._id })).toMatchObject({ held: 0, consumed: 100 });
       expect(await pools.findOne({ _id: stackB._id })).toMatchObject({ held: 0, consumed: 150 });
+
+      // Guest preview and the persisted invoice must use the same measured price.
+      await pools.updateMany({ _id: { $in: [stackA._id, stackB._id] } }, { $set: { enabled: false } });
+      const guestPool = poolSchema.parse({ ...pool, _id: "guest_1",
+        checkout: { ...pool.checkout!, catalog: true, guestPricing: true },
+        data: { ...pool.data, slug: "guest", freight: null, groups: [],
+          prices: [{ id: "p", sku: "WEIGHT", name: "وزنی", price: 800 }] } });
+      await pools.insertOne(guestPool);
+      const guestInput = { ...input, userId: undefined, guestCampaign: true,
+        checkoutAttemptKey: randomUUID(), campaignRequest: { selected: [] as string[] },
+        lines: [{ productId: String(weightedProduct), variantId: String(weightedVariant),
+          requestedQty: 250, requestedUnit: "g" }] };
+      const guestQuote = await previewInvoice(guestInput);
+      expect(guestQuote.campaign?.summary.productSavings).toBe(50);
+      const guestInvoice = await createInvoice({ ...guestInput, userId: String(user),
+        campaignRequest: { selected: [], expected: guestQuote.campaign!.summary.token } });
+      expect(guestInvoice.grandTotal).toBe(300);
+      expect(await pools.findOne({ _id: guestPool._id })).toMatchObject({ held: 50, remaining: 950 });
     } finally {
       await mongoose.disconnect();
       vi.unstubAllEnvs();

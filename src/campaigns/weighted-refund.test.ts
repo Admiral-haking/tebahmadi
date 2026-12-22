@@ -30,7 +30,7 @@ describe("weighted refund suggestions", () => {
     const client = await MongoClient.connect("mongodb://127.0.0.1:27862/weighted_" + new ObjectId() + "?replicaSet=campaignDev");
     try {
       const db = client.db(), row = invoice();
-      await db.collection("invoices").insertOne({ ...row, status: "paid" });
+      await db.collection("invoices").insertOne({ ...row, status: "paid", refundPolicySnapshot: { version: 1, method: "paid_value" } });
       expect((await readWeightedRefundQuote(db, String(row._id))).amount).toBe(103);
       await expect(readWeightedRefundQuote(db, String(row._id), "other")).rejects.toThrow("REFUND_REVIEW");
       await db.collection("refunds").insertOne({ invoiceId: row._id, amount: 5, status: "completed" });

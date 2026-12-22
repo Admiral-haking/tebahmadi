@@ -3,7 +3,9 @@ import { giftInventory, giftRules, type Gift } from "./gifts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ClientSession, Db } from "mongodb";
-import { activeFilter, reducedPrice } from "./catalog";
+import { activeFilter } from "./catalog";
+import { campaignLinePrice } from "./line-pricing";
+import { guestPriceEligible } from "./guest-pricing";
 import { evaluate } from "./evaluate";
 import { poolSchema, type Entry } from "./ledger";
 import { emptyScenario } from "./templates";
@@ -14,6 +16,9 @@ export type Pool = z.infer<typeof poolSchema>;
 type Line = {
   sku: string;
   qty?: number;
+  requestedQty?: number;
+  requestedUnit?: string;
+  unitOfMeasure?: string;
   priceModel: string;
   lineTotal: number;
   unitPriceEffective: number;
@@ -27,6 +32,7 @@ export type CartFacts = {
   lines: Line[];
   selected: string[];
   account: string;
+  guest?: boolean;
   prepareGifts?: (items: Gift[]) => Promise<number>;
   hasCoupon: boolean;
 };
@@ -62,17 +68,14 @@ export function calculate(
     return null;
   const prices = new Map(data.prices.map((l) => [l.sku, l.price!]));
   const items = cart.lines.map((l) => {
-    const price = reducedPrice(l.unitPriceEffective, prices.get(l.sku));
-    const saving =
-      price === undefined || l.priceModel !== "fixed"
-        ? 0
-        : Math.max(0, l.lineTotal - price * (l.qty ?? 1));
+    const { saving, unitPrice } = campaignLinePrice(l, prices.get(l.sku));
     return {
       variant: l.variantId.toString(),
       sku: l.sku,
       original: l.lineTotal,
       saving,
       quantity: l.qty ?? 1,
+      ...(unitPrice === undefined || l.priceModel !== "per_unit" ? {} : { unitPrice }),
     };
   });
   const original = cart.subtotal - cart.coupon;
@@ -184,7 +187,7 @@ export function calculate(
     effects: evaluation.effects,
   };
   const token = createHash("sha256")
-    .update(JSON.stringify([cart.account, summary]))
+    .update(JSON.stringify([cart.guest ? "guest" : cart.account, summary]))
     .digest("hex");
   return {
     summary: { ...summary, token },
@@ -202,14 +205,17 @@ export async function checkoutQuote(
 ) {
   const now = new Date();
   const pools = db.collection<Pool>("campaign_pools");
-  const candidates = await pools
+  if (cart.guest && cart.selected.length) throw Error("CAMPAIGN_CHANGED");
+  const rows = await pools
     .find(activeFilter(now), { session })
     .sort({ "checkout.priority": -1, _id: 1 })
     .limit(32)
     .toArray();
+  const candidates = cart.guest ? rows.filter(guestPriceEligible) : rows;
 
   const limits=await allocationLimits(db,candidates,cart.account,now,session);
-  const history=await customerFacts(db,candidates,cart.account,session);
+  const history=cart.guest ? {orders:0,spent:0,uses:new Map<string,number>()} :
+    await customerFacts(db,candidates,cart.account,session);
   const capped = candidates
     .filter((p) => p.checkout?.limit != null)
     .map((p) => p._id);
@@ -333,7 +339,7 @@ export async function checkoutQuote(
       effects: components.flatMap(c => c.effects.map(e => ({ ...e, id: scope(c.pool, e.id) }))),
       token: "",
     };
-    summary.token = createHash("sha256").update(JSON.stringify([cart.account, summary])).digest("hex");
+    summary.token = createHash("sha256").update(JSON.stringify([cart.guest ? "guest" : cart.account, summary])).digest("hex");
     options = stages.flatMap(({ pool, result }) => result.options.map(o => ({
       ...o, id: scope(pool._id, o.id), group: scope(pool._id, o.group),
       replaces: o.replaces.map(id => scope(pool._id, id)),

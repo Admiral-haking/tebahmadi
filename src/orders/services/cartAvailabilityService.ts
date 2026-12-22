@@ -43,7 +43,7 @@ export async function getCartVariantAvailability(variantIds: readonly string[], 
       const sellable = productSellable && variant.active !== false;
       rows.set(variantId, {
         variantId,
-        ...(prices.size && sellable && available>0 && variant.price?.model==="fixed" ? {campaignPrice:reducedPrice(effectiveUnitPrice(variant),prices.get(variant.sku))}:{}),
+        ...(prices.size && sellable && available>0 && ["fixed","per_unit"].includes(variant.price?.model) ? {campaignPrice:reducedPrice(effectiveUnitPrice(variant),prices.get(variant.sku)), campaignUnit:variant.price.model==="per_unit" ? variant.price.unitOfMeasure : undefined}:{}),
         available,
         sellable,
         reason: sellable ? (available > 0 ? undefined : 'insufficient_inventory') : 'not_sellable',

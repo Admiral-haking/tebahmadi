@@ -92,7 +92,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         }
 
         const ordinaryPrice = effectiveUnitPrice(leanVariant, now);
-        const finalPrice = Number(leanVariant.inventory?.quantity)>0 && leanVariant.price?.model==="fixed" ? reducedPrice(ordinaryPrice,campaignPrices.get(leanVariant.sku)) ?? ordinaryPrice : ordinaryPrice;
+        const finalPrice = Number(leanVariant.inventory?.quantity)>0 && ["fixed","per_unit"].includes(leanVariant.price?.model) ? reducedPrice(ordinaryPrice,campaignPrices.get(leanVariant.sku)) ?? ordinaryPrice : ordinaryPrice;
         if (!Number.isFinite(finalPrice)) {
           return;
         }

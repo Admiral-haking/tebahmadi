@@ -537,7 +537,7 @@ export async function loadProductDetail(slug: string): Promise<ProductDetailData
         return {
             id: variantId,
             sku: variant.sku,
-            campaignPrice: priceModel==="fixed" && inventoryQuantity>0 ? reducedPrice(finalPrice,prices.get(variant.sku)):undefined,
+            campaignPrice: ["fixed","per_unit"].includes(priceModel) && inventoryQuantity>0 ? reducedPrice(finalPrice,prices.get(variant.sku)):undefined,
             priceModel,
             unitPrice,
             unitOfMeasure: normalizeUnit(variant.price?.unitOfMeasure ?? variant.inventory?.trackingUnit),

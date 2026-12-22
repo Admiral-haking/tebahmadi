@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import RefundPolicySettings from './RefundPolicySettings';
 import WeightedRefundSuggestion from '@/components/admin/WeightedRefundSuggestion';
 import { Alert, Box, Button, Checkbox, FormControlLabel, Stack, TextField, Typography } from '@mui/material';
 
@@ -71,6 +72,7 @@ export default function ZibalRefunds({ invoiceId }: { invoiceId: string }) {
         <Button type="submit" variant="contained" disabled={busy || !config.keyReady}>ذخیره تنظیمات</Button>
       </Stack>
     </Box>}
+    <RefundPolicySettings />
     <Box component="form" onSubmit={event => {
       event.preventDefault(); const form = event.currentTarget; const data = new FormData(form);
       if (!confirm('درخواست انتقال وجه به کارت پرداخت‌کننده در زیبال ثبت شود؟')) return;

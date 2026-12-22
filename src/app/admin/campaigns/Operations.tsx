@@ -113,6 +113,7 @@ export default function Operations({
                     dailyBudget:f.get("dailyBudget")?Number(f.get("dailyBudget")):undefined,
                     budget: Number(f.get("budget")),
                     catalog: f.has("catalog"),
+                    guestPricing: f.has("guestPricing"),
                     giftFreightCap: f.get("giftFreightCap")
                       ? Number(f.get("giftFreightCap"))
                       : undefined,
@@ -161,6 +162,10 @@ export default function Operations({
                 <label>
                   <input type="checkbox" name="catalog" />
                   نمایش قیمت مشروط در فروشگاه برای نسخهٔ دارای بالاترین اولویت
+                </label>
+                <label>
+                  <input type="checkbox" name="guestPricing" />
+                  اعمال قیمت کالا برای مهمان، فقط در جشنوارهٔ بدون قوانین فردی، هدیه و ارسال
                 </label>
                 <label>
                   بازگردانی بودجه پس از بازپرداخت

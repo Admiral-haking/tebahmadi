@@ -234,7 +234,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
         slug: product.slug,
         title: product.title,
         finalPrice: variant.finalPrice,
-        campaignPrice: variant.active !== false && inventoryQty > 0 && variant.price.model === "fixed"
+        campaignPrice: variant.active !== false && inventoryQty > 0 && ["fixed","per_unit"].includes(variant.price.model)
           ? reducedPrice(variant.finalPrice, prices.get(variant.sku ?? ""))
           : undefined,
         originalPrice: variant.originalPrice,

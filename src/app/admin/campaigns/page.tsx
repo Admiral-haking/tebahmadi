@@ -451,12 +451,12 @@ export default function Studio() {
             <summary>قیمت محصولات و ارسال · {d.prices.length} کالا</summary>
             <p>
               مبلغ خالی یعنی تعیین نشده است. صفر یعنی رایگان. قیمت‌ها پس از
-              فعال‌سازی مالی روی سبد واجد شرایط اعمال می‌شوند.
+              فعال‌سازی مالی روی سبد واجد شرایط اعمال می‌شوند. برای کالای وزنی، مبلغ بر اساس واحد قیمت محصول است.
             </p>
             {optionalAmount("نرخ ارسال", d.freight, (v) =>
               update((c) => (c.freight = v)),
             )}
-            <VariantPicker
+            <VariantPicker allowMeasured
               add={(name, sku) => {
                 if (d.prices.some((l) => l.sku === sku)) {
                   say("این تنوع قبلاً اضافه شده است");

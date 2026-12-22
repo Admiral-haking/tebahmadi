@@ -11,6 +11,7 @@ import { readVersion } from "@/campaigns/store";
 import { poolSchema, type Entry } from "@/campaigns/ledger";
 import { checkScope, type Pool } from "@/campaigns/checkout";
 import { reconcileOrder, recordRefund } from "@/campaigns/reconcile";
+import { reportPoolIds } from "@/campaigns/report-pools";
 const key = z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/);
 const input = z.discriminatedUnion("operation", [
   z.strictObject({
@@ -36,6 +37,7 @@ const input = z.discriminatedUnion("operation", [
     budget: z.int().positive(),
     dailyBudget:z.int().positive().optional(),
     catalog: z.boolean().optional(),
+    guestPricing: z.boolean().optional(),
     giftFreightCap: z.int().nonnegative().optional(),
     priority: z.int(),
     coupons: z.enum(["exclude", "after"]),
@@ -81,15 +83,16 @@ async function handle(req: NextRequest, write: boolean) {
       const params=req.nextUrl.searchParams;
       if(params.has("start")||params.has("end")){
         const period=reportPeriod.parse({start:params.get("start"),end:params.get("end")});
-        const ids=rows.map(r=>r._id);
+        const ids=await reportPoolIds(db,slug);
         const cohortResult=customerCohortReport(db,ids,period).then(cohorts=>({cohorts,cohortsError:""})).catch(error=>({
           cohorts:null,cohortsError:error instanceof Error && error.message==="COHORT_REPORT_TOO_LARGE"
             ? "بازهٔ گزارش مشتریان را کوتاه‌تر کنید." : "دریافت گزارش مشتریان ممکن نشد."
         }));
         const [days,rewards,products,customers]=await Promise.all([
-          dailyReport(db,ids,period),rewardReport(db,ids,period),productReport(db,ids,period),cohortResult,
+          dailyReport(db,ids,period),rewardReport(db,ids,period,201),productReport(db,ids,period,201),cohortResult,
         ]);
-        return reply({days,rewards,products,...customers});
+        return reply({days,rewards:rewards.slice(0,200),products:products.slice(0,200),
+          rewardsTruncated:rewards.length>200,productsTruncated:products.length>200,...customers});
       }
       const recent = await ledger
         .find(
@@ -213,6 +216,9 @@ async function handle(req: NextRequest, write: boolean) {
     }
     if (Date.parse(data.end!) <= Date.now())
       return reply({ error: "زمان جشنواره پایان یافته است." }, 422);
+    if (command.guestPricing && (!command.catalog || command.limit !== null ||
+        data.groups.length || data.freight !== null || !data.prices.length))
+      return reply({ error: "قیمت مهمان فقط برای قیمت کالا، بدون قوانین شخصی، ارسال و سقف فردی مجاز است." }, 422);
     const giftSkus = [...new Set(giftRules(data).map((r) => r.sku))];
     if (giftSkus.length && command.giftFreightCap === undefined)
       return reply({ error: "سقف هزینهٔ حمل اضافهٔ هدیه را تعیین کنید." }, 422);
@@ -230,7 +236,7 @@ async function handle(req: NextRequest, write: boolean) {
             $match: {
               "variants.sku": { $in: skus },
               "variants.active": true,
-              "variants.price.model": "fixed",
+              "variants.price.model": { $in: ["fixed", "per_unit"] },
             },
           },
           { $group: { _id: "$variants.sku", count: { $sum: 1 } } },
@@ -238,7 +244,7 @@ async function handle(req: NextRequest, write: boolean) {
         .toArray();
       if (matches.length !== skus.length || matches.some((m) => m.count !== 1))
         return reply(
-          { error: "شناسه‌های کالا باید یکتا، فعال و دارای قیمت ثابت باشند." },
+          { error: "شناسه‌های کالا باید یکتا، فعال و دارای مدل قیمت معتبر باشند." },
           422,
         );
     }
@@ -267,6 +273,7 @@ async function handle(req: NextRequest, write: boolean) {
           variant: g.variantId,
         })),
         catalog: command.catalog === true,
+        guestPricing: command.guestPricing === true,
         ...(giftSkus.length ? { giftFreightCap: command.giftFreightCap } : {}),
         priority: command.priority,
         coupons: command.coupons,
@@ -279,6 +286,7 @@ async function handle(req: NextRequest, write: boolean) {
     await pools.insertOne(row, { writeConcern: { w: "majority" } });
     return reply({ result: "enabled" });
   } catch (e) {
+    if(e instanceof Error && e.message==="REPORT_TOO_LARGE")return reply({error:"تعداد نسخه‌های مالی بیش از سقف گزارش است."},422);
     if(e instanceof Error && e.message==="INVALID_ALLOCATION")return reply({error:"جمع ردیف‌ها باید با رسید برابر باشد و از مانده هر ردیف بیشتر نشود."},400);
     if (e instanceof HttpError)
       return reply({ error: "دسترسی ندارید" }, e.status);

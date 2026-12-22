@@ -123,20 +123,36 @@ export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof rep
 }
 
 export type RewardReport={_id:string;title:string;action:string;assigned:number;redeemed:number;released:number;value:number};
-export type ProductReport={_id:string;productSlug:string;sku:string;title:string;giftRule:string|null;gift:boolean;units:number;lineAmount:number;lineCount:number};
-export async function productReport(db:Db,pools:string[],period:z.infer<typeof reportPeriod>) {
+export type ProductReport={_id:string;productSlug:string;sku:string;title:string;giftRule:string|null;gift:boolean;units:number;lineAmount:number;lineCount:number;
+  allocatedRefund:number;afterAllocatedRefund:number;unallocatedOrders:number;allocationReviewOrders:number};
+export async function productReport(db:Db,pools:string[],period:z.infer<typeof reportPeriod>,limit=200) {
+  if(!Number.isSafeInteger(limit)||limit<1||limit>1001)throw Error("INVALID_REPORT_LIMIT");
   if(!pools.length)return [] as ProductReport[];
   return db.collection("campaign_ledger").aggregate<ProductReport>([
     {$match:{pool:{$in:pools},status:"redeemed",created:{$gte:period.from,$lt:period.until}}},
-    {$group:{_id:"$order",pools:{$addToSet:"$pool"}}},
+    {$group:{_id:"$order",pools:{$addToSet:"$pool"},allocated:{$first:"$allocated"},refunded:{$max:"$refunded"},
+      allocations:{$addToSet:{$ifNull:["$allocated",{}]}},refundAmounts:{$addToSet:{$ifNull:["$refunded",0]}}}},
     {$set:{invoiceId:{$convert:{input:"$_id",to:"objectId",onError:null,onNull:null}}}},
-    {$lookup:{from:"invoices",localField:"invoiceId",foreignField:"_id",pipeline:[{$project:{status:1,lines:1}}],as:"invoice"}},
+    {$lookup:{from:"invoices",localField:"invoiceId",foreignField:"_id",pipeline:[{$project:{status:1,lines:1,shippingTotal:1}}],as:"invoice"}},
     {$unwind:"$invoice"},
     {$match:{"invoice.status":{$in:["paid","refunded"]}}},
-    {$set:{"invoice.lines":{$filter:{input:{$ifNull:["$invoice.lines",[]]},as:"line",cond:reportLineInPools("$$line.giftRule","$pools")}}}},
-    {$unwind:"$invoice.lines"},
+    // Keep original line indexes, which are the keys in the refund allocation.
+    {$set:{refundParts:{$cond:[{$eq:[{$type:"$allocated"},"object"]},{$objectToArray:"$allocated"},[]]}}},
+    {$set:{allocatedTotal:{$sum:"$refundParts.v"},validParts:{$allElementsTrue:{$map:{input:"$refundParts",as:"p",in:
+      {$and:[{$or:[{$eq:["$$p.k","shipping"]},{$and:[{$regexMatch:{input:"$$p.k",regex:"^(0|[1-9][0-9]*)$"}},
+        {$gte:[{$convert:{input:"$$p.k",to:"int",onError:-1,onNull:-1}},0]},
+        {$lt:[{$convert:{input:"$$p.k",to:"int",onError:-1,onNull:-1}},{$size:{$ifNull:["$invoice.lines",[]]}}]}]}]},
+        {$cond:[{$isNumber:"$$p.v"},{$and:[{$gte:["$$p.v",0]},{$eq:["$$p.v",{$trunc:"$$p.v"}]}]},false]}]}}}}}},
+    {$set:{review:{$or:[{$not:[{$in:[{$type:"$allocated"},["object","missing","null"]]}]},
+      {$ne:[{$size:"$allocations"},1]},{$ne:[{$size:"$refundAmounts"},1]},
+      {$not:["$validParts"]},{$gt:["$allocatedTotal",{$ifNull:["$refunded",0]}]}]}}},
+    {$unwind:{path:"$invoice.lines",includeArrayIndex:"lineIndex"}},
+    {$match:{$expr:reportLineInPools("$invoice.lines.giftRule","$pools")}},
+    {$set:{lineRefund:{$ifNull:[{$first:{$map:{input:{$filter:{input:"$refundParts",as:"p",cond:{$eq:["$$p.k",{$toString:"$lineIndex"}]}}},as:"p",in:"$$p.v"}}},0]},
+      unallocated:{$gt:[{$ifNull:["$refunded",0]}, "$allocatedTotal"]}}},
+    {$set:{review:{$or:["$review",{$gt:["$lineRefund",{$ifNull:["$invoice.lines.lineTotal",0]}]}]}}},
     {$group:{
-      _id:{$concat:[{$ifNull:["$invoice.lines.productSlug","unknown"]},"|",{$ifNull:["$invoice.lines.sku","unknown"]},"|",{$ifNull:["$invoice.lines.giftRule",""]}]},
+      _id:{order:"$_id",product:{$concat:[{$ifNull:["$invoice.lines.productSlug","unknown"]},"|",{$ifNull:["$invoice.lines.sku","unknown"]},"|",{$ifNull:["$invoice.lines.giftRule",""]}]}},
       productSlug:{$first:{$ifNull:["$invoice.lines.productSlug","unknown"]}},
       sku:{$first:{$ifNull:["$invoice.lines.sku","unknown"]}},
       title:{$first:"$invoice.lines.title"},
@@ -144,13 +160,21 @@ export async function productReport(db:Db,pools:string[],period:z.infer<typeof r
       gift:{$first:{$ne:[{$ifNull:["$invoice.lines.giftRule",null]},null]}},
       units:{$sum:{$ifNull:["$invoice.lines.requestedQty",{$ifNull:["$invoice.lines.qty",1]}]}},
       lineAmount:{$sum:{$ifNull:["$invoice.lines.lineTotal",0]}},
+      allocatedRefund:{$sum:{$cond:["$review",0,"$lineRefund"]}},
+      review:{$max:{$cond:["$review",1,0]}},
+      unallocated:{$max:{$cond:[{$and:[{$not:["$review"]},"$unallocated",{$eq:[{$ifNull:["$invoice.lines.giftRule",null]},null]}]},1,0]}},
       lineCount:{$sum:1},
     }},
-    {$sort:{gift:1,lineAmount:-1,title:1}},
-    {$limit:200},
+    {$group:{_id:"$_id.product",productSlug:{$first:"$productSlug"},sku:{$first:"$sku"},title:{$first:"$title"},
+      giftRule:{$first:"$giftRule"},gift:{$first:"$gift"},units:{$sum:"$units"},lineAmount:{$sum:"$lineAmount"},
+      lineCount:{$sum:"$lineCount"},allocatedRefund:{$sum:"$allocatedRefund"},unallocatedOrders:{$sum:"$unallocated"},allocationReviewOrders:{$sum:"$review"}}},
+    {$set:{afterAllocatedRefund:{$subtract:["$lineAmount","$allocatedRefund"]}}},
+    {$sort:{gift:1,lineAmount:-1,title:1,_id:1}},
+    {$limit:limit},
   ],{maxTimeMS:4000,allowDiskUse:true}).toArray();
 }
-export async function rewardReport(db:Db,pools:string[],period:z.infer<typeof reportPeriod>) {
+export async function rewardReport(db:Db,pools:string[],period:z.infer<typeof reportPeriod>,limit=200) {
+  if(!Number.isSafeInteger(limit)||limit<1||limit>1001)throw Error("INVALID_REPORT_LIMIT");
   return db.collection("campaign_ledger").aggregate<RewardReport>([
     {$match:{pool:{$in:pools},created:{$gte:period.from,$lt:period.until}}},
     {$unwind:"$quote.effects"},
@@ -161,8 +185,8 @@ export async function rewardReport(db:Db,pools:string[],period:z.infer<typeof re
       released:{$sum:{$cond:[{$eq:["$status","released"]},1,0]}},
       value:{$sum:{$cond:[{$eq:["$status","redeemed"]},"$quote.effects.amount",0]}}
     }},
-    {$sort:{redeemed:-1,title:1}},
-    {$limit:200}
+    {$sort:{redeemed:-1,title:1,_id:1}},
+    {$limit:limit}
   ],{maxTimeMS:4000}).toArray();
 }
 

@@ -1,5 +1,6 @@
 export type CartAvailabilityRow = {
   campaignPrice?: number;
+  campaignUnit?: string;
   variantId: string;
   available: number;
   sellable: boolean;

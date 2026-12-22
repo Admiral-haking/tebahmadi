@@ -1181,7 +1181,7 @@ export default function ProductDetailClient({
                             <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1.5} flexWrap="wrap">
                                 <Stack spacing={0.35}>
                                     <Typography variant="caption" color="text.secondary">قیمت</Typography>
-                                    {effectiveVariant?.campaignPrice!==undefined && <Typography color="success.dark">قیمت جشنواره {formatPrice(effectiveVariant.campaignPrice)} · مشروط به تأیید سبد</Typography>}
+                                    {effectiveVariant?.campaignPrice!==undefined && <Typography color="success.dark">قیمت جشنواره {formatPrice(effectiveVariant.campaignPrice)} {isPerUnit && effectiveVariant.unitOfMeasure && "برای هر " + formatCommerceUnit(effectiveVariant.unitOfMeasure)} · مشروط به تأیید سبد</Typography>}
                                     <Stack direction="row" alignItems="baseline" gap={0.75} flexWrap="wrap">
                                         <Typography sx={{ fontSize: { xs: 22, sm: 26 }, fontWeight: 800, lineHeight: 1.4, color: "primary.main" }}>
                                             {formatPrice(effectiveVariant?.finalPrice ?? 0)}

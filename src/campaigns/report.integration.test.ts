@@ -27,3 +27,38 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("reports real invoice, gift 
     expect(summarizeCampaignDays(days)).toMatchObject({ orders: 1, payable: 110, giftCost: 14 });
   } finally { await client.close(); }
 });
+
+it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("attributes only recorded line refunds once for stacked orders", async () => {
+  const client = await MongoClient.connect("mongodb://127.0.0.1:27862/refundreport_" + new ObjectId() + "?replicaSet=campaignDev");
+  try {
+    const db = client.db(), order = new ObjectId(), created = new Date("2026-12-21T12:00:00Z");
+    await db.collection("invoices").insertOne({ _id: order, status: "paid", lines: [
+      { productSlug: "a", sku: "a", title: "کالا", lineTotal: 100 },
+      { productSlug: "gift", sku: "gift", title: "هدیه", lineTotal: 0, giftRule: "second~gift" },
+      { productSlug: "b", sku: "b", title: "کالای دوم", lineTotal: 80 },
+    ] });
+    await db.collection("campaign_ledger").insertMany(["first", "second"].map(pool => ({
+      pool, order: String(order), status: "redeemed", created, refunded: 60,
+      allocated: { "0": 25, "2": 15, shipping: 10 },
+    })));
+    const period = reportPeriod.parse({ start: "2026-12-21", end: "2026-12-21" });
+    const rows = await productReport(db, ["first", "second"], period);
+    expect(rows.find(r => r.sku === "a")).toMatchObject({ lineAmount: 100, allocatedRefund: 25, afterAllocatedRefund: 75, unallocatedOrders: 1 });
+    expect(rows.find(r => r.sku === "b")).toMatchObject({ lineAmount: 80, allocatedRefund: 15, afterAllocatedRefund: 65, unallocatedOrders: 1 });
+    expect(rows.find(r => r.sku === "gift")).toMatchObject({ allocatedRefund: 0, unallocatedOrders: 0 });
+    expect((await productReport(db, ["first"], period)).some(r => r.sku === "gift")).toBe(false);
+  } finally { await client.close(); }
+});
+
+it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("flags inconsistent allocations instead of reporting invented refunds", async () => {
+  const client = await MongoClient.connect("mongodb://127.0.0.1:27862/refundreview_" + new ObjectId() + "?replicaSet=campaignDev");
+  try {
+    const db = client.db(), order = new ObjectId(), created = new Date("2026-12-21T12:00:00Z");
+    await db.collection("invoices").insertOne({ _id: order, status: "paid",
+      lines: [{ productSlug: "a", sku: "a", title: "کالا", lineTotal: 100 }] });
+    await db.collection("campaign_ledger").insertOne({ pool: "first", order: String(order),
+      status: "redeemed", created, refunded: 40, allocated: { "0": 101 } });
+    const rows = await productReport(db, ["first"], reportPeriod.parse({ start: "2026-12-21", end: "2026-12-21" }));
+    expect(rows[0]).toMatchObject({ allocatedRefund: 0, afterAllocatedRefund: 100, allocationReviewOrders: 1 });
+  } finally { await client.close(); }
+});

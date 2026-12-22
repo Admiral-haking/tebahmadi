@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { convertQuantity } from '@/lib/commerce-quantity';
+import { refundPolicySnapshot, type RefundPolicySnapshot } from '@/payments/refundPolicy';
 import { statusTelegramEvents } from "@/telegram/status-events";
 import {timed} from "@/observability/store-timing";
 import { PaymentTransactionModel } from '@/models/Payment';
@@ -63,6 +65,7 @@ export type CampaignAttribution = { campaign?: string; source?: string; medium?:
 
 export interface InvoicePricingInput {
   campaignRequest?:{selected:string[],expected?:string};
+  guestCampaign?: boolean;
   userId?: string;
   lines: InvoiceLineInput[];
   transportId: string;
@@ -107,7 +110,7 @@ interface BuiltLine {
 
 type InvoiceCreatePayload = {
   telegramEvents?: Array<{id:string;kind:string;at:Date}>;
-  _id:Types.ObjectId; campaignSnapshot?:CampaignSummary;
+  _id:Types.ObjectId; campaignSnapshot?:CampaignSummary; refundPolicySnapshot: RefundPolicySnapshot;
   number: string;
   checkoutAttemptKey?: string;
   status: InvoiceStatus;
@@ -818,34 +821,6 @@ function ensureQuantityForModel(line: InvoiceLineInput, variant: VariantLean) {
   }
 }
 
-function convertQuantity(value: number, fromUnit: string | undefined, toUnit: string | undefined): number {
-  if (!fromUnit || !toUnit || fromUnit === toUnit) {
-    return value;
-  }
-
-  const weightUnits = new Set(['g', 'kg']);
-  const volumeUnits = new Set(['ml', 'l']);
-
-  if (weightUnits.has(fromUnit) && weightUnits.has(toUnit)) {
-    if (fromUnit === 'kg' && toUnit === 'g') {
-      return value * 1000;
-    }
-    if (fromUnit === 'g' && toUnit === 'kg') {
-      return value / 1000;
-    }
-  }
-
-  if (volumeUnits.has(fromUnit) && volumeUnits.has(toUnit)) {
-    if (fromUnit === 'l' && toUnit === 'ml') {
-      return value * 1000;
-    }
-    if (fromUnit === 'ml' && toUnit === 'l') {
-      return value / 1000;
-    }
-  }
-
-  throw new Error(`Unsupported unit conversion from ${fromUnit} to ${toUnit}`);
-}
 
 function buildOfferSnapshot(offer?: OfferDocument | null): OfferSnapshot | undefined {
   if (!offer) {
@@ -1083,9 +1058,9 @@ async function computePricing(
   const discountClamped = clampNonNegative(discountTotal);
   let giftLines:InvoiceLineSnapshot[]=[];
   let giftWeight=0;
-  const campaign=input.campaignRequest && input.userId && chargeNow && process.env.CAMPAIGN_CHECKOUT==="1" && supportsMongoTransactions()
+  const campaign=input.campaignRequest && (input.userId || input.guestCampaign) && chargeNow && process.env.CAMPAIGN_CHECKOUT==="1" && supportsMongoTransactions()
    ? await timed("checkout.campaign",()=>checkoutQuote(mongoose.connection.db!,{
-      account:input.userId!,subtotal,coupon:discountClamped,hasCoupon:!!input.offerCode,
+      account:input.userId ?? "guest",guest:input.guestCampaign === true,subtotal,coupon:discountClamped,hasCoupon:!!input.offerCode,
       shipping:chargedPrice,weight:totalWeightGrams,lines:builtLines.map(l=>l.invoiceLine),
       selected:input.campaignRequest!.selected,
       async prepareGifts(items){
@@ -1198,9 +1173,11 @@ async function executeInvoiceCreation(
 
   const number = await generateInvoiceNumber(session);
 
+  const refundPolicy = await refundPolicySnapshot(InvoiceModel.db.db!, session);
   const invoiceDoc: InvoiceCreatePayload = {
     _id:orderId,telegramEvents:[{id:randomUUID(),kind:"created",at:new Date()},{id:randomUUID(),kind:"pending",at:new Date()}],campaignSnapshot:pricing.campaign?.summary,
     number,
+    refundPolicySnapshot: refundPolicy,
     checkoutAttemptKey: input.checkoutAttemptKey?.trim() || undefined,
     status: 'pending' as const,
     userId: toObjectId(input.userId),

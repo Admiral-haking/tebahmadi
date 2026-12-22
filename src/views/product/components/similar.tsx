@@ -57,6 +57,7 @@ function formatSimilarProduct(
     let selectedDiscountPercent: number | undefined;
     let inventoryTotal = 0;
     let campaignPrice: number | undefined;
+    let campaignUnit: string | undefined;
 
     variants.forEach((variant) => {
         const basePrice = Number(variant?.price?.amount ?? Number.NaN);
@@ -68,10 +69,13 @@ function formatSimilarProduct(
         if (Number.isNaN(basePrice)) {
             return;
         }
-        if(quantity>0 && variant.price.model==="fixed"){
+        if(quantity>0 && ["fixed","per_unit"].includes(variant.price.model)){
           const offer=reducedPrice(finalPrice, prices.get(variant.sku));
-          if(offer!==undefined)campaignPrice=Math.min(campaignPrice??offer,offer);
-      }
+          if(offer!==undefined && (campaignPrice===undefined || offer<campaignPrice)) {
+            campaignPrice=offer;
+            campaignUnit=variant.price.model==="per_unit" ? variant.price.unitOfMeasure : undefined;
+          }
+        }
       if (finalPrice < selectedFinalPrice) {
             selectedFinalPrice = finalPrice;
             selectedBasePrice = basePrice;
@@ -126,7 +130,7 @@ function formatSimilarProduct(
         id: product._id.toString(),
         slug: product.slug,
         title: product.title,
-        campaignPrice,
+        campaignPrice, campaignUnit,
     finalPrice: selectedFinalPrice,
         originalPrice:
             selectedBasePrice && selectedFinalPrice < selectedBasePrice ? selectedBasePrice : undefined,

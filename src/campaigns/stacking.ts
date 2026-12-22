@@ -25,7 +25,9 @@ export function advanceCart(cart: CartFacts, summary: Pick<CampaignSummary, "sav
       throw Error("CAMPAIGN_CHANGED");
     const lineTotal = line.lineTotal - item.saving;
     const quantity = line.qty ?? 1;
-    return { ...line, lineTotal, unitPriceEffective: item.saving ? lineTotal / quantity : line.unitPriceEffective };
+    const unitPriceEffective = item.saving
+      ? item.unitPrice ?? lineTotal / quantity : line.unitPriceEffective;
+    return { ...line, lineTotal, unitPriceEffective };
   });
   const subtotal = cart.subtotal - summary.savings;
   if (!Number.isSafeInteger(subtotal) || subtotal < cart.coupon ||

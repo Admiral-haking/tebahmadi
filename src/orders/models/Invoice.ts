@@ -149,6 +149,10 @@ const invoiceSchema = new Schema(
     telegramEvents: { type: [new Schema({ id: String, kind: String, at: Date, amount: Number }, { _id: false })], default: undefined },
     number: { type: String, required: true, trim: true },
     campaignSnapshot:{type:Schema.Types.Mixed,immutable:true},
+    refundPolicySnapshot: { type: new Schema({
+      version: { type: Number, required: true, min: 0 },
+      method: { type: String, enum: ['manual', 'paid_value'], required: true },
+    }, { _id: false }), immutable: true },
     zibalRefundLock: { type: String },
     zibalRefundRevision: { type: Number, default: 0 },
     refundReservedAmount: { type: Number, min: 0, default: 0 },

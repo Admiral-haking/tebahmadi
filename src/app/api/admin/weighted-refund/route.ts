@@ -20,6 +20,8 @@ export async function GET(req: NextRequest) {
   } catch (error) {
     if (error instanceof HttpError) return reply({}, error.status);
     if (error instanceof z.ZodError) return reply({}, 400);
+    if (error instanceof Error && error.message === "REFUND_POLICY_MANUAL")
+      return reply({ error: "سیاست این سفارش بررسی دستی است. تنظیمات سیاست بازپرداخت را بررسی کنید." }, 409);
     return reply({ error: "اطلاعات مرجوعی نیازمند بررسی مالی است." }, 409);
   }
 }

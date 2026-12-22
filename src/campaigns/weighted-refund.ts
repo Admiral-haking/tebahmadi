@@ -1,4 +1,5 @@
 import { ObjectId, type Db } from "mongodb";
+import { policyForInvoice, readRefundPolicy } from "@/payments/refundPolicy";
 import { INVENTORY_QUANTITY_SCALE } from "@/lib/inventory-state";
 
 type Line = {
@@ -6,7 +7,7 @@ type Line = {
   requestedUnit?: string; unitOfMeasure?: string; receivedQty?: number; giftRule?: string;
 };
 type Invoice = { _id: ObjectId; lines: Line[]; grandTotal: number; shippingTotal: number;
-  campaignSnapshot?: { pool: string }; zibalRefundLock?: string };
+  campaignSnapshot?: { pool: string }; zibalRefundLock?: string; refundPolicySnapshot?: unknown };
 const review = (): never => { throw Error("REFUND_REVIEW"); };
 function units(value: number | undefined) {
   if (value === undefined || !Number.isFinite(value) || value < 0) return review();
@@ -61,6 +62,9 @@ export async function readWeightedRefundQuote(db: Db, invoiceId: string, pool?: 
     _id: id, status: "paid", ...(pool ? { "campaignSnapshot.pool": pool } : { campaignSnapshot: { $exists: false } }),
   });
   if (!invoice || invoice.zibalRefundLock) return review();
+  const current = invoice.refundPolicySnapshot == null ? await readRefundPolicy(db) : undefined;
+  if (policyForInvoice(invoice.refundPolicySnapshot, current).method !== "paid_value")
+    throw Error("REFUND_POLICY_MANUAL");
   if (pool) {
     const entry = await db.collection<{ pool: string; order: string; status: string;
       allocated?: Record<string, number>; refunded?: number }>("campaign_ledger")

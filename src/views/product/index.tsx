@@ -1,3 +1,4 @@
+import { formatCommerceUnit } from "@/lib/format";
 import { Box, Container } from "@mui/material";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
@@ -62,7 +63,7 @@ function buildOfferEntries(product: ProductDetailData, productUrl: string, campa
         if (!Number.isFinite(priceValue) || priceValue <= 0) {
             return;
         }
-        const campaignPrice=variant.inventoryQuantity>0 && variant.priceModel==="fixed" ? reducedPrice(priceValue,campaignPrices.get(variant.sku)) : undefined;
+        const campaignPrice=variant.inventoryQuantity>0 && ["fixed","per_unit"].includes(variant.priceModel) ? reducedPrice(priceValue,campaignPrices.get(variant.sku)) : undefined;
         const normalizedPrice = Math.max(0, campaignPrice ?? priceValue);
         // The catalog stores toman; schema.org IRR prices must be expressed in rial.
         const priceString = formatPriceValue(Math.round(normalizedPrice * 10));
@@ -78,6 +79,11 @@ function buildOfferEntries(product: ProductDetailData, productUrl: string, campa
             itemCondition: "https://schema.org/NewCondition",
         };
 
+        if (variant.priceModel === "per_unit" && variant.unitOfMeasure) {
+            offer.priceSpecification = { "@type": "UnitPriceSpecification", price: priceString,
+                priceCurrency: PRICE_CURRENCY, referenceQuantity: { "@type": "QuantitativeValue", value: 1,
+                    unitText: formatCommerceUnit(variant.unitOfMeasure) } };
+        }
         const sku = variant.sku?.trim();
         if (sku) {
             offer.sku = sku;

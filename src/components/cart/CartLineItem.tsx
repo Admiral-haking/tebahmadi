@@ -257,7 +257,7 @@ export default function CartLineItem({ line, mode = 'cart', availability }: Cart
           </Stack>
 
           <Stack gap={0.25} alignItems={{ xs: 'flex-start', sm: 'flex-end' }} minWidth={128}>
-            {availability?.campaignPrice!==undefined && <Typography variant="caption" color="success.dark">هر واحد جشنواره {formatToman(availability.campaignPrice)} · مشروط به تأیید سبد</Typography>}
+            {availability?.campaignPrice!==undefined && <Typography variant="caption" color="success.dark">هر واحد جشنواره {formatToman(availability.campaignPrice)} {availability.campaignUnit && "برای هر " + formatCommerceUnit(availability.campaignUnit)} · مشروط به تأیید سبد</Typography>}
             {line.variantOfferAmount ? (
               <Typography
                 variant="caption"

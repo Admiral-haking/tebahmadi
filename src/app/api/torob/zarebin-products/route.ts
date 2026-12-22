@@ -235,7 +235,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       if (!Number.isFinite(basePrice)) continue;
 
       const ordinaryPrice = effectiveUnitPrice(variant as any, now);
-      const finalPrice = Number((variant as any).inventory?.quantity)>0 && (variant as any).price?.model==="fixed" ? reducedPrice(ordinaryPrice,campaignPrices.get((variant as any).sku)) ?? ordinaryPrice : ordinaryPrice;
+      const finalPrice = Number((variant as any).inventory?.quantity)>0 && ["fixed","per_unit"].includes((variant as any).price?.model) ? reducedPrice(ordinaryPrice,campaignPrices.get((variant as any).sku)) ?? ordinaryPrice : ordinaryPrice;
       if (!Number.isFinite(finalPrice)) continue;
 
       // کمترین قیمت

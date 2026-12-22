@@ -441,7 +441,8 @@ export async function priceCartAction(rawState: CartStateInput): Promise<PriceCa
   const userId = await getAuthUserId();
 
   const invoiceInput: InvoicePricingInput = {
-    campaignRequest:userId?{selected:parsed.campaignSelected??[]}:undefined,
+    campaignRequest:{selected:userId ? parsed.campaignSelected??[] : []},
+    guestCampaign:!userId,
     userId: userId ?? undefined,
     lines: normalizedLines,
     transportId: parsed.transportId,
@@ -541,7 +542,8 @@ export async function checkoutAndPayAction(
 
   const invoiceInput: InvoicePricingInput = {
     userId,
-    campaignRequest:guest?undefined:{selected:parsed.campaignSelected??[],expected:parsed.campaignToken},
+    campaignRequest:{selected:guest ? [] : parsed.campaignSelected??[],expected:parsed.campaignToken},
+    guestCampaign:guest,
     lines: normalizedLines,
     transportId: parsed.transportId,
     address: shippingAddress.data,

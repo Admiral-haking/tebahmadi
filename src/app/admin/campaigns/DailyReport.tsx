@@ -7,6 +7,7 @@ import type {CustomerCohorts} from "@/campaigns/customer-cohorts";
 import CampaignComparison from "./CampaignComparison";
 import ScheduledReports from "./ScheduledReports";
 import CampaignOrderReport from "./CampaignOrderReport";
+import ReportChart from "./ReportChart";
 
 export default function DailyReport({slug}:{slug:string}){
  const today=DateTime.now().setZone("Asia/Tehran");
@@ -14,22 +15,25 @@ export default function DailyReport({slug}:{slug:string}){
  const [data,set]=useState<DayReport[]>(),[rewards,setRewards]=useState<RewardReport[]>([]),[products,setProducts]=useState<ProductReport[]>([]),[message,say]=useState(""),[busy,wait]=useState(false);
  const [cohorts,setCohorts]=useState<CustomerCohorts>();
  const [cohortMessage,setCohortMessage]=useState("");
+ const [range,setRange]=useState<{start:string;end:string}>();
+ const [limited,setLimited]=useState({products:false,rewards:false});
  const labels=["روز ثبت","بازدیدکننده یکتا","بازدید صفحه","خواندن فال","نمایش کمپین","نمایش هدیه","انتخاب هدیه","حذف انتخاب","شروع پرداخت","رزرو","آزاد","تسویه","مشتری تسویه‌شده","پرداختی","فروش ناخالص کالا","فروش خالص کالا","تخفیف کمپین","یارانه ارسال","ارزش خرده‌فروشی هدیه","بهای واقعی هدیه","کل برگشتی","برگشتی کالا","برگشتی ارسال","برگشتی بدون تفکیک","خالص دریافتی","مصرف خالص بودجه","میانگین پرداختی"];
  const rows=data?.map(d=>[DateTime.fromISO(d._id).reconfigure({outputCalendar:"persian",locale:"fa-IR"}).toFormat("yyyy/MM/dd"),d.uniqueVisitors,d.landingViews,d.fortuneReadings,d.campaignViews,d.rewardImpressions,d.rewardSelections,d.rewardRemovals,d.checkoutStarts,d.reserved,d.released,d.paid,d.customers,d.payable,d.grossMerchandise,d.netMerchandise,d.campaignDiscount,d.shippingSubsidy,d.giftRetail,d.giftCost===null?"نامشخص":d.giftCost,d.refunded,d.productRefund,d.shippingRefund,d.unallocatedRefund,d.payable-d.refunded,d.cost-d.restored,d.paid?Math.round(d.averageOrderValue):"—"]);
  return <section dir="rtl">
  <h3>گزارش روزانهٔ دفتر جشنواره</h3>
- <p>۲۰ نسخهٔ اخیر · گروه‌بندی روزها بر اساس زمان رزرو به وقت تهران است؛ رویدادهای مشارکت با شناسهٔ تصادفی مرورگر و بدون تلفن/شناسهٔ مشتری ثبت می‌شوند؛ شمار بازدیدکننده در هر روز تقریبی و شمار رویدادها خام است، نه تعداد افراد یکتا. فروش و تخفیف از snapshot فاکتور تسویه‌شده می‌آیند. فروش ناخالص برابر جمع مبلغ کالا پیش از تخفیف، فروش خالص برابر آن پس از کل تخفیف فاکتور، تخفیف کمپین از snapshot کمپین، یارانه ارسال از اختلاف ارسال کمپین، و میانگین پرداختی از مبلغ نهایی ledger تقسیم بر سفارش‌های تسویه‌شده است. ارزش هدیه قیمت خرده‌فروشی snapshot است؛ بهای واقعی فقط وقتی نمایش داده می‌شود که بهای ثبت‌شدهٔ همهٔ هدایا تخمینی نباشد. مبالغ به تومان‌اند. برگشت وجه در روز رزرو همان سفارش منظور می‌شود.</p>
+ <p>همهٔ نسخه‌های مالی در محدوده مجاز گزارش · گروه‌بندی روزها بر اساس زمان رزرو به وقت تهران است؛ رویدادهای مشارکت با شناسهٔ تصادفی مرورگر و بدون تلفن/شناسهٔ مشتری ثبت می‌شوند؛ شمار بازدیدکننده در هر روز تقریبی و شمار رویدادها خام است، نه تعداد افراد یکتا. فروش و تخفیف از snapshot فاکتور تسویه‌شده می‌آیند. فروش ناخالص برابر جمع مبلغ کالا پیش از تخفیف، فروش خالص برابر آن پس از کل تخفیف فاکتور، تخفیف کمپین از snapshot کمپین، یارانه ارسال از اختلاف ارسال کمپین، و میانگین پرداختی از مبلغ نهایی ledger تقسیم بر سفارش‌های تسویه‌شده است. ارزش هدیه قیمت خرده‌فروشی snapshot است؛ بهای واقعی فقط وقتی نمایش داده می‌شود که بهای ثبت‌شدهٔ همهٔ هدایا تخمینی نباشد. مبالغ به تومان‌اند. برگشت وجه در روز رزرو همان سفارش منظور می‌شود.</p>
  <form onSubmit={async e=>{
  e.preventDefault();
  const q=new URLSearchParams({slug});
  new FormData(e.currentTarget).forEach((value,k)=>q.set(k,String(value)));
- wait(true);say("");set(undefined);setProducts([]);setCohorts(undefined);setCohortMessage("");
+ wait(true);say("");set(undefined);setRange(undefined);setProducts([]);setCohorts(undefined);setCohortMessage("");
  try{
  const res=await fetch("/api/admin/campaigns/checkout?"+q,{cache:"no-store"});
  if(!res.ok){const error=await res.json().catch(()=>({}));throw Error(error.error??"");}
  const result=await res.json();
  const days=fillReportDays(String(q.get("start")),String(q.get("end")),result.days);
- set(days);setRewards(result.rewards??[]);setProducts(result.products??[]);setCohorts(result.cohorts??undefined);setCohortMessage(result.cohortsError??"");if(!result.days.length)say("در این بازه سفارشی ثبت نشده است.");
+ set(days);setRange({start:String(q.get("start")),end:String(q.get("end"))});
+ setLimited({products:!!result.productsTruncated,rewards:!!result.rewardsTruncated});setRewards(result.rewards??[]);setProducts(result.products??[]);setCohorts(result.cohorts??undefined);setCohortMessage(result.cohortsError??"");if(!result.days.length)say("در این بازه سفارشی ثبت نشده است.");
  }catch(error){say(error instanceof Error && error.message?error.message:"گزارش دریافت نشد. بازهٔ یک تا ۹۳ روزه را بررسی کنید.")}finally{wait(false)}
  }}>
  <label>از تاریخ شمسی<JalaliDateField value={start} onChange={setStart} required/></label>
@@ -38,6 +42,15 @@ export default function DailyReport({slug}:{slug:string}){
  <input type="hidden" name="end" value={end}/>
  <button disabled={busy}>دریافت گزارش</button>
  </form><p role="status">{message}</p>
+ {range && <button type="button" disabled={busy} onClick={async()=>{
+   wait(true);say("");
+   try {
+     const response=await fetch("/api/admin/campaigns/export?"+new URLSearchParams({slug,...range}),{cache:"no-store"});
+     if(!response.ok){const body=await response.json().catch(()=>({}));throw Error(body.error??"دریافت Excel ممکن نشد.");}
+     const url=URL.createObjectURL(await response.blob()), link=document.createElement("a");
+     link.href=url;link.download=slug+"-report.xlsx";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+   }catch(error){say(error instanceof Error?error.message:"دریافت Excel ممکن نشد.");}finally{wait(false);}
+ }}>دریافت گزارش کامل Excel</button>}
  {rows && rows.length>0 && <>
  {cohortMessage && <p role="status">{cohortMessage}</p>}
  {cohorts && <section>
@@ -52,24 +65,15 @@ export default function DailyReport({slug}:{slug:string}){
  const a=document.createElement("a");a.href=url;a.download=slug+"-customers.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }}>خروجی CSV مشتریان</button>
  </section>}
- <figure style={{margin:0}}>
- <figcaption>خالص دریافتی روزانه به تومان</figcaption>
- {data?.map((day,index)=>{
-   const net=day.payable-day.refunded;
-   const maximum=Math.max(1,...data.map(d=>d.payable-d.refunded));
-   return <div key={day._id} style={{display:"grid",gridTemplateColumns:"auto 1fr auto",gap:10,alignItems:"center"}}>
-     <span>{rows[index][0]}</span>
-     <meter aria-label={String(rows[index][0])} style={{width:"100%"}} min={0} max={maximum} value={net}/>
-     <span>{net.toLocaleString("fa-IR")}</span>
-   </div>
- })}
- </figure>
+ <ReportChart title="خالص دریافتی روزانه به تومان" points={(data??[]).map((day,i)=>({label:String(rows[i][0]),value:day.payable-day.refunded}))}/>
  <h4>عملکرد کالا و هدیه</h4>
- <p>مبنای گزارش، خطوط snapshot فاکتورهای تسویه‌شده است؛ فاکتورهای بازپرداخت‌شده نیز در ترکیب فروش ثبت‌شده باقی می‌مانند و مبلغ برگشت در جدول روزانه می‌آید. مبلغ خطوط، مبلغ ذخیره‌شده در فاکتور است و سود یا فروش افزایشی را نشان نمی‌دهد.</p>
- <div style={{overflowX:"auto"}}><table><thead><tr>{["شناسه کالا","عنوان","نوع","تعداد/مقدار ثبت‌شده","مبلغ خطوط فاکتور (تومان)"].map(t=><th key={t}>{t}</th>)}</tr></thead>
- <tbody>{products.map(row=><tr key={row._id}><td>{row.sku}</td><td>{row.title}</td><td>{row.gift?`هدیه · ${row.giftRule??""}`:"کالای فروشی"}</td><td>{row.units.toLocaleString("fa-IR")}</td><td>{row.lineAmount.toLocaleString("fa-IR")}</td></tr>)}</tbody></table></div>
+ {limited.products && <p>جدول فقط ۲۰۰ ردیف نخست را نشان می‌دهد. خروجی Excel تا ۱۰۰۰ ردیف را پشتیبانی می‌کند.</p>}
+ <ReportChart title="مبلغ خطوط ۸ کالای نخست به تومان" points={products.filter(p=>!p.gift).slice(0,8).map(p=>({label:p.sku,value:p.lineAmount}))}/>
+ <p>مبلغ برگشت هر کالا فقط از تفکیک ثبت‌شده در دفتر فاکتور می‌آید. مبلغ پس از برگشت تفکیکی از مبلغ خط پیش از تخفیف کسر می‌شود و فروش خالص نیست. سفارش‌های بدون تفکیک ممکن است در چند ردیف شمرده شوند. مبلغ ارسال و برگشت بدون تفکیک در جدول روزانه است.</p>
+ <div style={{overflowX:"auto"}}><table><thead><tr>{["شناسه کالا","عنوان","نوع","تعداد/مقدار ثبت‌شده","مبلغ خطوط فاکتور (تومان)","برگشت تفکیکی","پس از برگشت تفکیکی","سفارش بدون تفکیک","نیازمند بررسی"].map(t=><th key={t}>{t}</th>)}</tr></thead>
+ <tbody>{products.map(row=><tr key={row._id}><td>{row.sku}</td><td>{row.title}</td><td>{row.gift?`هدیه · ${row.giftRule??""}`:"کالای فروشی"}</td><td>{row.units.toLocaleString("fa-IR")}</td><td>{row.lineAmount.toLocaleString("fa-IR")}</td><td>{row.allocatedRefund.toLocaleString("fa-IR")}</td><td>{row.afterAllocatedRefund.toLocaleString("fa-IR")}</td><td>{row.unallocatedOrders.toLocaleString("fa-IR")}</td><td>{row.allocationReviewOrders.toLocaleString("fa-IR")}</td></tr>)}</tbody></table></div>
  <button onClick={()=>{
- const values=[ ["شناسه کالا","عنوان","نوع","تعداد/مقدار ثبت‌شده","مبلغ خطوط فاکتور (تومان)"],...products.map(p=>[p.sku,p.title,p.gift?`هدیه ${p.giftRule??""}`:"کالای فروشی",p.units,p.lineAmount]) ];
+ const values=[ ["شناسه کالا","عنوان","نوع","تعداد/مقدار ثبت‌شده","مبلغ خطوط فاکتور (تومان)","برگشت تفکیکی","پس از برگشت تفکیکی","سفارش بدون تفکیک","نیازمند بررسی"],...products.map(p=>[p.sku,p.title,p.gift?`هدیه ${p.giftRule??""}`:"کالای فروشی",p.units,p.lineAmount,p.allocatedRefund,p.afterAllocatedRefund,p.unallocatedOrders,p.allocationReviewOrders]) ];
  const url=URL.createObjectURL(new Blob(["\uFEFF"+csvRows(values)],{type:"text/csv;charset=utf-8"}));
  const a=document.createElement("a");a.href=url;a.download=slug+"-products.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }}>خروجی CSV کالا و هدیه</button>
@@ -80,6 +84,7 @@ export default function DailyReport({slug}:{slug:string}){
  const url=URL.createObjectURL(new Blob(["\uFEFF"+csvRows(csv)],{type:"text/csv;charset=utf-8"}));
  const a=document.createElement("a");a.href=url;a.download=slug+"-rewards.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }}>خروجی CSV پاداش‌ها</button>
+ {limited.rewards && <p>جدول پاداش‌ها به ۲۰۰ ردیف نخست محدود است.</p>}
  <button onClick={()=>{
  const url=URL.createObjectURL(new Blob(["\uFEFF"+csvRows([labels,...rows])],{type:"text/csv;charset=utf-8"}));
  const a=document.createElement("a");a.href=url;a.download=slug+"-daily.csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
