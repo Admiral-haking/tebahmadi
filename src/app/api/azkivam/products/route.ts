@@ -1,3 +1,4 @@
+import type { CatalogPrices } from "@/campaigns/catalog";
 import { NextRequest, NextResponse } from 'next/server';
 
 import CategoryModel from '@/catalog/models/Category';
@@ -61,7 +62,7 @@ function readFirstMediaId(product: { variants?: unknown }): string {
   return '';
 }
 
-function resolveProductPricing(product: { variants?: unknown }, now: Date, prices: ReadonlyMap<string, number>) {
+function resolveProductPricing(product: { variants?: unknown }, now: Date, prices: CatalogPrices) {
   const variants = Array.isArray(product.variants) ? product.variants : [];
   let selected:
     | {

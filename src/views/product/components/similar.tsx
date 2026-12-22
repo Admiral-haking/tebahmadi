@@ -1,3 +1,4 @@
+import type { CatalogPrices } from "@/campaigns/catalog";
 import {catalogPrices,reducedPrice} from "@/campaigns/catalog";
 import ProductCard, { type ProductCardProps } from "@/components/product";
 import ProductModel, { type ProductDocument, type VariantSchema } from "@/catalog/models/Product";
@@ -43,7 +44,7 @@ function toPlainAttrs(value: SimilarProductDoc["attrs"]): Record<string, unknown
 function formatSimilarProduct(
     product: SimilarProductDoc,
     mediaMap: Map<string, MediaProjection>,
-    now: Date, prices:Map<string,number>,
+    now: Date, prices:CatalogPrices,
 ): ProductCardProps | null {
     const variants = Array.isArray(product.variants)
         ? product.variants.filter((variant) => variant?.active)

@@ -3,8 +3,35 @@ import { describe, expect, it } from 'vitest';
 import { checkoutQuote, type CartFacts } from './checkout';
 import { poolSchema } from './ledger';
 import { blank } from './templates';
+import { publicDisplayPrices, reducedPrice } from './catalog';
 
 describe.runIf(process.env.CAMPAIGN_TEST_REPLICA === '1')('guest price reservation', () => {
+  it('matches checkout when higher-priority offers cannot apply or share a slug', async () => {
+    const client = await MongoClient.connect('mongodb://127.0.0.1:27862/guest_' + new ObjectId() + '?replicaSet=campaignDev');
+    try {
+      const db = client.db(), now = new Date();
+      const make = (id: string, slug: string, price: number, remaining: number, priority: number,
+        stacking: 'exclusive' | 'stack') => poolSchema.parse({
+        _id: id, version: 1, enabled: true, remaining, held: 0, consumed: 0, stock: {}, timeoutMs: 60000,
+        checkout: { catalog: true, guestPricing: true, limit: null, priority, stacking,
+          coupons: 'after', actor: 'test', updated: now },
+        data: { ...blank, slug, title: 'test', headline: 'test', start: '2000-01-01T00:00:00Z',
+          end: '2099-01-01T00:00:00Z', prices: [{ id: 'p', name: 'test', sku: 'a', price }] },
+      });
+      const rows = [
+        make('a', 'first', 30, 10, 3, 'exclusive'),
+        make('b', 'second', 40, 20, 2, 'stack'),
+        make('c', 'second', 20, 20, 1, 'stack'),
+      ];
+      await db.collection<ReturnType<typeof poolSchema.parse>>('campaign_pools').insertMany(rows);
+      const cart: CartFacts = { guest: true, account: 'guest', subtotal: 50, coupon: 0, shipping: 0,
+        weight: 1, hasCoupon: false, selected: [], lines: [{ sku: 'a', variantId: 'v',
+          priceModel: 'fixed', qty: 1, unitPriceEffective: 50, lineTotal: 50 }] };
+      const advertised = reducedPrice(50, publicDisplayPrices(rows, now).get('a'));
+      expect(advertised).toBe(40);
+      expect((await checkoutQuote(db, cart))?.summary.payable).toBe(advertised);
+    } finally { await client.close(); }
+  });
   it('quotes measured public prices and reserves the same quote for the actual order account', async () => {
     const client = await MongoClient.connect('mongodb://127.0.0.1:27862/guest_' + new ObjectId() + '?replicaSet=campaignDev');
     try {

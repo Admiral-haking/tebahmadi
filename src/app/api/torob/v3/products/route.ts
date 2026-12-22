@@ -1,3 +1,4 @@
+import { reducedPrice, type CatalogPrices } from "@/campaigns/catalog";
 import { NextRequest, NextResponse } from 'next/server';
 import { importSPKI, jwtVerify } from 'jose';
 import ProductModel, { type ProductDocument } from '@/catalog/models/Product';
@@ -106,7 +107,7 @@ async function validateToken(token: string): Promise<boolean> {
   }
 }
 
-async function getProductsByPage(page: number, sort: string, baseUrl?: URL, now?: Date, campaignPrices = new Map<string,number>()) {
+async function getProductsByPage(page: number, sort: string, baseUrl?: URL, now?: Date, campaignPrices: CatalogPrices = new Map()) {
   const skip = (page - 1) * PAGE_SIZE;
   const currentDate = now || new Date();
 
@@ -153,7 +154,7 @@ async function getProductsByPage(page: number, sort: string, baseUrl?: URL, now?
       const basePrice = Number(v?.price?.amount ?? NaN);
       if (!Number.isFinite(basePrice)) continue;
       const ordinaryPrice = effectiveUnitPrice(v as LeanVariant, currentDate);
-      const finalPrice = Number(v.inventory?.quantity)>0 && ["fixed","per_unit"].includes(v.price?.model) ? Math.min(ordinaryPrice,campaignPrices.get(v.sku)??ordinaryPrice) : ordinaryPrice;
+      const finalPrice = Number(v.inventory?.quantity)>0 && ["fixed","per_unit"].includes(v.price?.model) ? reducedPrice(ordinaryPrice,campaignPrices.get(v.sku))??ordinaryPrice : ordinaryPrice;
       if (!Number.isFinite(finalPrice)) continue;
 
       if (minPrice === null || finalPrice < minPrice) minPrice = finalPrice;
@@ -241,7 +242,7 @@ async function getProductsByUrls(pageUrls: string[], baseUrl?: URL, now?: Date) 
       const basePrice = Number(v?.price?.amount ?? NaN);
       if (!Number.isFinite(basePrice)) continue;
       const ordinaryPrice = effectiveUnitPrice(v as LeanVariant, currentDate);
-      const finalPrice = Number(v.inventory?.quantity)>0 && ["fixed","per_unit"].includes(v.price?.model) ? Math.min(ordinaryPrice,campaignPrices.get(v.sku)??ordinaryPrice) : ordinaryPrice;
+      const finalPrice = Number(v.inventory?.quantity)>0 && ["fixed","per_unit"].includes(v.price?.model) ? reducedPrice(ordinaryPrice,campaignPrices.get(v.sku))??ordinaryPrice : ordinaryPrice;
       if (!Number.isFinite(finalPrice)) continue;
 
       if (minPrice === null || finalPrice < minPrice) minPrice = finalPrice;

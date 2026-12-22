@@ -1,5 +1,8 @@
 "use server";
 
+import type { CatalogPrices } from "@/campaigns/catalog";
+import { catalogPriceExpression } from "@/campaigns/catalog-price-expression";
+
 import {catalogPrices,reducedPrice} from "@/campaigns/catalog";
 import ProductModel, { type ProductDocument } from "@/catalog/models/Product";
 import { effectiveUnitPrice } from "@/catalog/services/productService";
@@ -184,7 +187,7 @@ function buildQuery(
 // Compute stages: derive active variants, price range and inventory total, then
 // drop products that have no in-stock active variants so out-of-stock items
 // ("عدم موجودی") never appear in store listings.
-function buildComputeStages(prices:Map<string,number>,discountOnly=false,now=new Date()): PipelineStage[] {
+function buildComputeStages(prices:CatalogPrices,discountOnly=false,now=new Date()): PipelineStage[] {
   return [
     {
       $addFields: {
@@ -203,24 +206,7 @@ function buildComputeStages(prices:Map<string,number>,discountOnly=false,now=new
           $map: {
             input:"$activeVariants", as:"variant", in: {
               $mergeObjects:["$$variant",{
-                campaignEffectivePrice:{
-                  $let:{vars:{
-                    campaign:{$first:{$filter:{
-                      input:{$literal:Array.from(prices,([sku,price])=>({sku,price}))},
-                      as:"campaign",cond:{$eq:["$$campaign.sku","$$variant.sku"]}
-                    }}},
-                    ordinary:{$cond:[{$and:[
-                      {$gt:["$$variant.offer.amount",0]},
-                      {$lte:[{$ifNull:["$$variant.offer.startsAt",now]},now]},
-                      {$gt:[{$ifNull:["$$variant.offer.endsAt",now]},now]}
-                    ]},{$max:[0,{$subtract:["$$variant.price.amount","$$variant.offer.amount"]}]},"$$variant.price.amount"]}
-                  },in:{$cond:[{$and:[
-                    {$in:["$$variant.price.model",["fixed","per_unit"]]},
-                    {$gt:[{$ifNull:["$$variant.inventory.quantity",0]},0]},
-                    {$lt:["$$campaign.price","$$ordinary"]}
-                  ]},"$$campaign.price","$$ordinary"]}
-                  }
-                }
+                campaignEffectivePrice: catalogPriceExpression(prices, now),
               }]
             }
           }
@@ -236,7 +222,7 @@ function buildComputeStages(prices:Map<string,number>,discountOnly=false,now=new
             {$and:[
               {$gt:["$$variant.offer.amount",0]},
               {$lte:[{$ifNull:["$$variant.offer.startsAt",now]},now]},
-              {$gt:[{$ifNull:["$$variant.offer.endsAt",now]},now]}
+              {$gte:[{$ifNull:["$$variant.offer.endsAt",now]},now]}
             ]}
           ]}
         ]}
@@ -314,7 +300,7 @@ export async function formatFinalProduct(
       thumbId?: Types.ObjectId;
     }
   >,
-  prices:Map<string,number>=new Map(),
+  prices:CatalogPrices=new Map(),
 ): Promise<ProductCardProps> {
   const variants = Array.isArray(product.activeVariants)
     ? product.activeVariants

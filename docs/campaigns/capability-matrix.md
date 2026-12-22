@@ -29,7 +29,7 @@ Verified means observed locally under the conditions in [testing](testing.md). N
 | Domain engine | Verified locally for checkout subset | Shared evaluate.ts, priority ordering and explicit cross-pool stacking. Each contributing pool has its own reservation. |
 | Admin | Implemented, partially browser-verified | Operations, SKU picker, ordered workflow, typed relationships, zoom, pan, reusable blocks, draft autosave and revision history. Arbitrary executable graphs remain outside the model. |
 | Storefront | Implemented, partially browser-verified | Guest fortune, PNG, authenticated choice, gift reveal, persisted selection locks and physical gift choice in cart. Yalda appearance and featured variants can be edited in the studio. The featured catalog loader is verified against an isolated database. |
-| Pricing | Implemented, coverage not exhaustive | Shared active-campaign catalog price map feeds home, category/list/search aggregations, product details and variants, related items, favorites, cart availability/suggestions, and Torob/Zarebin feeds. Listing min/max bounds, sort order, filters and card starting price ignore out-of-stock variants. Public feeds and product structured data only claim guest-eligible prices without personal rules, shipping benefits or daily caps. The invoice service revalidates the database price and campaign quote before payment. Other catalog prices are conditional display hints; customer eligibility and final amounts remain server evaluated. Administrative and print rendering paths have not been exhaustively verified. |
+| Pricing | Implemented, coverage not exhaustive | Shared active-campaign catalog price map feeds home, category/list/search aggregations, product details and variants, related items, favorites, cart availability/suggestions, and Torob/Zarebin feeds. Listing min/max bounds, sort order, filters and card starting price ignore out-of-stock variants. Public feeds and product structured data only claim guest-eligible prices without personal rules or shipping benefits; daily caps are checked against the ledger. The invoice service revalidates the database price and campaign quote before payment. Other catalog prices are conditional display hints; customer eligibility and final amounts remain server evaluated. Administrative and print rendering paths have not been exhaustively verified. |
 | Cart | Verified locally for account sync | Server quote and selection in CartSummary. Authenticated carts and confirmed reward choices persist per account with revision checks and idempotent operations. Checkout compares choices and campaign versions with the server quote. Guest carts merge once; account changes are isolated. Checkout clears only the paid cart revision, preserving later edits and saved lines. See [testing](testing.md). Other drawer and mutation combinations remain unverified. |
 | Checkout | Verified locally for subset | Real invoice service rejects stale tokens, reuses attempt key and prevents concurrent cap overrun. History, print and admin rendering changed but unverified. |
 | Inventory | Partial | Paid stock deduction, cancellation restoration, physical gift stock checks, and cumulative warehouse receipt are integrated. `receiveLine` accepts fixed counts and per-unit quantities, converts returned weight/volume to the inventory tracking unit, and is transactionally idempotent under repeated acknowledgements. Local replica-set coverage exercises 0.125 kg returned against gram-tracked stock and concurrent duplicate receipts. Live warehouse and external stock sync remain unverified. |
@@ -133,6 +133,13 @@ public price-only campaign. Its configuration must have public catalog display,
 no personalized rules, shipping benefit or per-customer limit. The actual
 reservation still uses the order account and the normal budget transaction.
 Guest pricing and refund suggestions remain disabled by default.
+
+Public catalog prices are evaluated in priority order against each pool's
+remaining budget for one unit. An unaffordable reduction is skipped. Daily
+limits use a single batched ledger lookup for the current Tehran business day,
+shared with checkout. The cart and checkout revalidate the entire quantity,
+shipping and current budgets. Catalog callers without customer context never
+publish personalized pricing.
 
 ## Browser integration verification
 

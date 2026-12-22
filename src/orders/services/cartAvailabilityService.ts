@@ -29,7 +29,7 @@ export async function getCartVariantAvailability(variantIds: readonly string[], 
     { status: 1, variants: 1 },
   ).lean();
 
-  const prices=includePrices?await catalogPrices():new Map<string,number>();
+  const prices=includePrices?await catalogPrices():new Map();
   const rows = new Map<string, CartAvailabilityRow>();
   for (const product of products) {
     const productSellable = product.status === 'active';

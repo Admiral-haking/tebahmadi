@@ -1,4 +1,4 @@
-import {DateTime} from "luxon";
+import { dailyBudgetUsage } from "./daily-budget";
 import {randomInt} from "node:crypto";
 import {ObjectId,type Db,type ClientSession} from "mongodb";
 import type {Pool} from "./checkout";
@@ -51,20 +51,12 @@ export async function customerDraw(db:Db,pool:Pool,account:string,session?:Clien
 }
 
 export async function allocationLimits(db:Db,pools:Pool[],account:string,now:Date,session?:ClientSession){
-  const budgets=new Map<string,number>();
   const locks=new Map<string,string[]>();
   const daily=pools.filter(p=>p.checkout?.dailyBudget).map(p=>p._id);
   const locked=pools.filter(p=>p.data.groups.some(g=>g.lock)).map(p=>p._id);
   const ledger=db.collection("campaign_ledger");
   const status={$in:["reserved","redeemed"]};
-  if(daily.length){
-    const from=DateTime.fromJSDate(now,{zone:"Asia/Tehran"}).startOf("day");
-    const rows=await ledger.aggregate([
-      {$match:{pool:{$in:daily},status,created:{$gte:from.toJSDate(),$lt:from.plus({days:1}).toJSDate()}}},
-      {$group:{_id:"$pool",used:{$sum:{$subtract:["$quote.cost",{$ifNull:["$restored",0]}]}}}}
-    ],{session}).toArray();
-    for(const row of rows)budgets.set(row._id,row.used);
-  }
+  const budgets=await dailyBudgetUsage(db,daily,now,session);
   if(locked.length){
     const rows=await ledger.aggregate([
       {$match:{pool:{$in:locked},account,status}},

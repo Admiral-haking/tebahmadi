@@ -38,20 +38,28 @@ try {
     pricingRows: [{ basePrice: 100, baseWeightLimit: 1000, baseWeightUnit: 'g',
       overageStepPrice: 0, overageStepWeight: 1, overageStepUnit: 'g' }] });
   const now = Date.now();
-  await db.collection('campaign_pools').insertOne({
+  await db.collection('campaign_pools').insertMany([{
     _id: 'e2e_1', version: 1, enabled: true, remaining: 1000, held: 0, consumed: 0, stock: { 'E2E-GIFT': 5 },
-    timeoutMs: 600000, checkout: { refund: 'retain', stacking: 'exclusive', catalog: true, priority: 1, coupons: 'after',
+    timeoutMs: 600000, checkout: { refund: 'retain', stacking: 'stack', catalog: false, priority: 1, coupons: 'after',
       limit: null, actor: 'e2e', updated: new Date(), giftFreightCap: 0,
       mappings: [{ sku: 'E2E-GIFT', variant: f.giftVariant }] },
     data: { schema: 1, slug: 'e2e', title: 'جشنواره آزمایشی', headline: 'جشنواره آزمایشی',
       start: new Date(now - 86400000).toISOString(), end: new Date(now + 86400000).toISOString(),
-      prices: [{ id: 'giftprice', name: 'محصول هدیه آزمایشی', sku: 'E2E-GIFT', price: 150 }],
+      prices: [],
       freight: null, scenarios: [], groups: [{ id: 'group', title: 'گروه آزمایشی',
         policy: 'choice', limit: 1, lock: true, rules: [{ id: 'gift', title: 'هدیه آزمایشی',
           description: '', tier: 0, priority: 0, weight: 1, join: 'all', count: 0, conditions: [], branches: [],
           requires: [], excludes: [], replaces: [], action: 'gift', amount: 0, cap: 0, cost: 100,
           base: 'subtotal', sku: 'E2E-GIFT' }] }] },
-  });
+  }, {
+    _id: 'e2e_public', version: 1, enabled: true, remaining: 1000, held: 0, consumed: 0, stock: {},
+    timeoutMs: 600000, checkout: { refund: 'retain', stacking: 'stack', catalog: true, guestPricing: true,
+      priority: 2, coupons: 'after', limit: null, actor: 'e2e', updated: new Date() },
+    data: { schema: 1, slug: 'e2e-public', title: 'قیمت آزمایشی', headline: 'قیمت آزمایشی',
+      start: new Date(now - 86400000).toISOString(), end: new Date(now + 86400000).toISOString(),
+      prices: [{ id: 'giftprice', name: 'محصول آزمایشی', sku: 'E2E-GIFT', price: 150 }],
+      freight: null, scenarios: [], groups: [] },
+  }]);
 } finally { await client.close(); }
 // A loopback-only provider fixture. It cannot transfer money or contact Zibal.
 const payments = new Map();

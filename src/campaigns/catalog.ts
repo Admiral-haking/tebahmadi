@@ -4,6 +4,7 @@ import { supportsMongoTransactions } from "@/lib/mongo";
 import type { Pool } from "./checkout";
 import { guestPriceEligible } from "./guest-pricing";
 import { hasTargeting } from "./targeting";
+import { dailyBudgetUsage } from "./daily-budget";
 
 export function activeFilter(now: Date) {
   return {
@@ -14,66 +15,97 @@ export function activeFilter(now: Date) {
   };
 }
 type DisplayPool = Pick<Pool, "remaining" | "checkout"> & {
+  _id?: string;
   data: Pick<Pool["data"], "prices" | "start" | "end" | "targeting"> & { slug?: string };
 };
 type PublicDisplayPool = Omit<DisplayPool, 'data'> & {
   data: DisplayPool['data'] & { groups: unknown[]; freight: number | null };
 };
+export type CatalogOffer = {
+  price: number;
+  remaining: number;
+  stacking?: "exclusive" | "stack";
+  slug?: string;
+};
+export type CatalogPrices = ReadonlyMap<string, readonly CatalogOffer[]>;
+
 export function displayPrices(rows: DisplayPool[], now: Date) {
-  const prices = new Map<string, number>();
+  const prices = new Map<string, CatalogOffer[]>();
   // Rows are in checkout priority order. A hidden campaign can still win
   // checkout, so publishing a lower-priority price could understate the charge.
   const live = rows.filter(p => p.checkout && p.data.start && p.data.end &&
     Date.parse(p.data.start) <= +now && +now < Date.parse(p.data.end));
-  const first = live[0];
-  if (!first?.checkout?.catalog || first.remaining <= 0 || hasTargeting(first.data.targeting)) return prices;
-  const seen = new Set<string>();
-  for (const [index, pool] of live.entries()) {
-    if (index && first.checkout.stacking !== "stack") break;
-    if (index && pool.checkout?.stacking !== "stack") continue;
-    if (pool.data.slug && seen.has(pool.data.slug)) continue;
-    if (pool.data.slug) seen.add(pool.data.slug);
-    if (!pool.checkout?.catalog || pool.remaining <= 0 || hasTargeting(pool.data.targeting)) break;
-    for (const line of pool.data.prices) {
-      if (line.price !== null && (!prices.has(line.sku) || line.price < prices.get(line.sku)!))
-        prices.set(line.sku, line.price);
+  for (const pool of live) {
+    if (!pool.checkout?.catalog || hasTargeting(pool.data.targeting)) break;
+    if (!Number.isSafeInteger(pool.remaining) || pool.remaining <= 0) continue;
+    // Checkout uses the last configured price for each SKU in a pool.
+    const bySku = new Map(pool.data.prices.map(line => [line.sku, line.price]));
+    for (const [sku, price] of bySku) {
+      if (price === null || !Number.isSafeInteger(price) || price < 0) continue;
+      const offers = prices.get(sku) ?? [];
+      offers.push({
+        price, remaining: pool.remaining,
+        ...(pool.checkout.stacking ? { stacking: pool.checkout.stacking } : {}),
+        ...(pool.data.slug ? { slug: pool.data.slug } : {}),
+      });
+      prices.set(sku, offers);
     }
-    if (first.checkout.stacking !== "stack") break;
   }
   return prices;
 }
-export function reducedPrice(base: number, configured?: number) {
-  return configured !== undefined &&
-    Number.isSafeInteger(configured) &&
-    configured >= 0 &&
-    configured < base
-    ? configured
-    : undefined;
+export function reducedPrice(base: number, offers?: readonly CatalogOffer[]) {
+  if (!Number.isSafeInteger(base) || base < 0 || !offers) return undefined;
+  let current = base;
+  let applied = false;
+  let stacking = false;
+  const slugs = new Set<string>();
+  for (const { price, remaining, stacking: policy, slug } of offers) {
+    if (applied && (!stacking || policy !== "stack" || (slug && slugs.has(slug)))) continue;
+    // The same single-unit saving must fit the pool before it can be advertised.
+    if (Number.isSafeInteger(price) && price >= 0 && price < current &&
+        Number.isSafeInteger(remaining) && current - price <= remaining) {
+      current = price;
+      if (!applied) stacking = policy === "stack";
+      applied = true;
+      if (slug) slugs.add(slug);
+    }
+  }
+  return current < base ? current : undefined;
 }
 // Public feeds can advertise only available variants with a supported price.
 export function publicVariantPrice(
   variant: { sku: string; active?: boolean; price: { model: string }; inventory?: { quantity?: number } },
   ordinary: number,
-  prices: ReadonlyMap<string, number>,
+  prices: CatalogPrices,
 ) {
   if (variant.active === false || (variant.inventory?.quantity ?? 0) <= 0 ||
       !["fixed", "per_unit"].includes(variant.price.model)) return ordinary;
   return reducedPrice(ordinary, prices.get(variant.sku)) ?? ordinary;
 }
-// Public feeds and structured data cannot express a customer's eligibility.
-// A daily cap also needs ledger state, so omit these offers from public claims.
-export function publicDisplayPrices(rows: PublicDisplayPool[], now: Date) {
+// Public feeds cannot express customer eligibility. Daily limits use the same
+// ledger calculation as checkout and remain subject to revalidation there.
+export function publicDisplayPrices(
+  rows: PublicDisplayPool[], now: Date, dailyUsage?: ReadonlyMap<string, number>,
+) {
   const eligible = rows.filter(guestPriceEligible);
-  if (eligible.some(row => row.checkout?.dailyBudget !== undefined)) return new Map<string, number>();
-  return displayPrices(eligible, now);
+  if (eligible.some(row => row.checkout?.dailyBudget !== undefined && (!row._id || !dailyUsage)))
+    return new Map<string, CatalogOffer[]>();
+  return displayPrices(eligible.map(row => {
+    const daily = row.checkout?.dailyBudget;
+    if (daily === undefined || !row._id || !dailyUsage) return row;
+    const used = dailyUsage.get(row._id) ?? 0;
+    const available = Number.isSafeInteger(used) && used >= 0 ? Math.max(0, daily - used) : 0;
+    return { ...row, remaining: Math.min(row.remaining, available) };
+  }), now);
 }
 
 // Request-scoped only. No account or coupon data is queried here.
-const catalogPools = cache(async (): Promise<PublicDisplayPool[]> => {
-  if (process.env.CAMPAIGN_CHECKOUT !== "1") return [];
+const catalogPools = cache(async () => {
+  const empty = { rows: [] as PublicDisplayPool[], dailyUsage: new Map<string, number>(), now: new Date() };
+  if (process.env.CAMPAIGN_CHECKOUT !== "1") return empty;
   try {
     const mongo = await connectMongoose();
-    if (!supportsMongoTransactions()) return [];
+    if (!supportsMongoTransactions()) return empty;
     const now = new Date();
     const rows = await mongo.connection
       .db!.collection("campaign_pools")
@@ -97,12 +129,20 @@ const catalogPools = cache(async (): Promise<PublicDisplayPool[]> => {
       .sort({ "checkout.priority": -1, _id: 1 })
       .limit(32)
       .toArray();
-    return rows;
+    const daily = rows.filter(guestPriceEligible)
+      .filter(row => row.checkout?.dailyBudget !== undefined && row._id)
+      .map(row => row._id!);
+    const dailyUsage = await dailyBudgetUsage(mongo.connection.db!, daily, now);
+    return { rows, dailyUsage, now };
   } catch {
     console.warn("Campaign catalog unavailable");
-    return [];
+    return empty;
   }
 });
 
-export const catalogPrices = cache(async () => displayPrices(await catalogPools(), new Date()));
-export const publicCatalogPrices = cache(async () => publicDisplayPrices(await catalogPools(), new Date()));
+export const publicCatalogPrices = cache(async () => {
+  const { rows, dailyUsage, now } = await catalogPools();
+  return publicDisplayPrices(rows, now, dailyUsage);
+});
+// Catalog callers have no customer context. Personalized offers belong to checkout.
+export const catalogPrices = publicCatalogPrices;
