@@ -96,3 +96,17 @@ The full Vitest run passed all 356 tests with both standalone and replica-set
 fixtures enabled. ESLint, TypeScript and the production build also passed.
 Each browser journey uses a separate customer account to preserve
 selection-lock isolation.
+
+## Account cart synchronization
+
+The 2026-12-22 run passed 363 Vitest tests, ESLint, TypeScript, the production
+build and 14 browser cases at 390 and 1440 pixels. Browser tests cover guest
+cart import, restoration in a separate session, account isolation and clearing
+the purchased revision after a fixture payment. Replica-set tests cover
+concurrent writes, duplicate operations and preserving a cart edited after
+checkout. Payment verification uses the local fixture only.
+
+Account cart addresses are kept in the checkout session and excluded from
+shared cart storage. A paid invoice records the cart revision used at checkout.
+If that revision has changed, the newer cart is preserved. The existing invoice
+maintenance worker retries pending paid-cart cleanup after failures.

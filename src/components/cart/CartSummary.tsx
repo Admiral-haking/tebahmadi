@@ -62,7 +62,9 @@ export default function CartSummary({
   beforeCheckout?: () => boolean;
   campaignFocus?: string;
 }) {
-  const { lines, state } = useCart();
+  const { lines, state, flush } = useCart();
+  const [isFlushing, setIsFlushing] = useState(false);
+  const flushingRef = useRef(false);
   const {user}=useAuth()
   const [campaignSelected,selectCampaign]=useState<string[]>([])
   const [selectionPool,setSelectionPool]=useState<string>()
@@ -238,8 +240,17 @@ export default function CartSummary({
     };
   }, [pricingResult, lines]);
 
-  const handleCheckout = (gateway: PaymentGateway) => {
+  const handleCheckout = async (gateway: PaymentGateway) => {
     if (beforeCheckout && !beforeCheckout()) return;
+    if (flushingRef.current) return;
+    flushingRef.current = true;
+    setIsFlushing(true);
+    try {
+      if (!await flush()) {
+        setCheckoutError('همگام‌سازی سبد انجام نشد. اتصال را بررسی و دوباره تلاش کنید.');
+        return;
+      }
+    } finally { flushingRef.current = false; setIsFlushing(false); }
     if(promotion)for(const part of promotion.summary.components ?? [promotion.summary])
       void fetch(`/api/campaigns/${part.slug}/events`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({event:"checkout_started",pool:part.pool})}).catch(()=>{});
     setCheckoutError(null);
@@ -302,6 +313,7 @@ export default function CartSummary({
     campaignSelected.some(id=>!promotion?.summary.effects.some(e=>e.id===id)) ||
     !selectedGateway ||
     paymentGatewaysLoading ||
+    isFlushing ||
     isCheckoutPending ||
     isRedirectPending;
   const shippingInfo = pricingReady ? pricingResult.shipping : null;

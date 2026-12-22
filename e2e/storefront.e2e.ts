@@ -23,6 +23,7 @@ async function authenticate(context: BrowserContext, role: 'admin' | 'customer',
     sub: id, phone, roles: [role],
   }, process.env.E2E_JWT_SECRET!, { expiresIn: '10m' });
   await context.addCookies([{ name: 'auth_token', value: token, url: baseURL, httpOnly: true, sameSite: 'Lax' }]);
+  return id;
 }
 
 test.beforeEach(async ({ context }) => {
@@ -42,6 +43,42 @@ test('guest browses a product and adds it to the cart', async ({ page, context }
   await page.getByRole('button', { name: 'افزودن به سبد خرید' }).first().click();
   await page.goto('/cart');
   await expect(page.getByText(fixture.title, { exact: true }).first()).toBeVisible();
+});
+
+test('guest cart merges into the account and stays private across sessions', async ({ page, context, browser, baseURL }) => {
+  await page.goto('/product/' + fixture.slug);
+  await page.getByRole('button', { name: 'افزودن به سبد خرید' }).first().click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('app:cart:v1') ?? '')).toContain(fixture.title);
+  await page.evaluate(() => {
+    const cart = JSON.parse(localStorage.getItem('app:cart:v1')!);
+    cart.address = { fname: 'قدیمی', lname: 'آزمایشی', phone: '09120000000' };
+    localStorage.setItem('app:cart:v1', JSON.stringify(cart));
+  });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('app:cart:v1') ?? '{}').address)).toBeUndefined();
+  const owner = await authenticate(context, 'customer', baseURL!);
+  const merged = page.waitForResponse(response => response.url().endsWith('/api/account/cart') &&
+    response.request().method() === 'POST' && response.status() === 200);
+  await page.goto('/cart');
+  const response = await merged;
+  expect((await response.json()).cart.lines).toMatchObject([{ variantId: fixture.variant, qty: 1 }]);
+  await expect(page.getByText(fixture.title, { exact: true }).first()).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('app:cart:v1'))).toBeNull();
+  const anotherDevice = await browser.newContext({ baseURL });
+  try {
+    await anotherDevice.addCookies(await context.cookies());
+    const otherPage = await anotherDevice.newPage();
+    await otherPage.goto('/cart');
+    await expect(otherPage.getByText(fixture.title, { exact: true }).first()).toBeVisible();
+    const otherOwner = await authenticate(anotherDevice, 'customer', baseURL!);
+    expect(otherOwner).not.toBe(owner);
+    const loaded = otherPage.waitForResponse(response => response.url().endsWith('/api/account/cart') &&
+      response.request().method() === 'GET' && response.status() === 200);
+    await otherPage.reload();
+    expect((await (await loaded).json()).cart.lines).toEqual([]);
+    await expect(otherPage.getByText('سبد خرید شما خالی است', { exact: true })).toBeVisible();
+    expect((await anotherDevice.request.get('/api/account/cart', { headers: { 'x-cart-owner': owner } })).status()).toBe(401);
+  } finally { await anotherDevice.close(); }
 });
 
 test('administrator previews a fortune and downloads its image without issuing a reward', async ({ page, context, baseURL }) => {
@@ -82,7 +119,7 @@ test('customer selects and confirms a physical gift in the real cart', async ({ 
 });
 
 test('checkout verifies the local Zibal fixture once and preserves the paid gift order', async ({ page, context, baseURL }) => {
-  await authenticate(context, 'customer', baseURL!);
+  const owner = await authenticate(context, 'customer', baseURL!);
   const dbClient = await MongoClient.connect(process.env.E2E_MONGO_URI!);
   try {
     const db = dbClient.db();
@@ -112,6 +149,10 @@ test('checkout verifies the local Zibal fixture once and preserves the paid gift
     expect(payment).toMatchObject({ status: 'paid', gateway: 'zibal' });
     expect(invoice?.lines.some((line: { sku: string; unitPrice: number }) => line.sku === 'E2E-GIFT')).toBe(true);
     expect((await product())!.variants[0].inventory.quantity).toBe(before - 1);
+    await expect.poll(async () => {
+      const response = await context.request.get('/api/account/cart', { headers: { 'x-cart-owner': owner } });
+      return (await response.json()).cart.lines.length;
+    }).toBe(0);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'پرداخت موفق بود' })).toBeVisible();
     expect((await product())!.variants[0].inventory.quantity).toBe(before - 1);

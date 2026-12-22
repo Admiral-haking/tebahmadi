@@ -26,6 +26,8 @@ import {
 } from '@/payments/paymentService';
 import { getVisiblePaymentGateways } from '@/payments/paymentGatewayControls';
 import { normalizeAndValidateShippingAddress } from '@/orders/validation/shipping-address';
+import { readAccountCart } from '@/features/cart/account-cart-store';
+import { matchesCheckoutCart } from '@/features/cart/account-cart';
 
 const cartLineSchema = z.object({
   productId: z.string().min(1),
@@ -558,6 +560,13 @@ export async function checkoutAndPayAction(
     await connectMongoose();
     const pricing = await previewInvoice(invoiceInput);
     if(pricing.campaign?.summary.token!==parsed.campaignToken)throw Error('CAMPAIGN_CHANGED')
+    if (!guest) {
+      const cart = await readAccountCart(InvoiceModel.db.db!, new Types.ObjectId(userId));
+      if (!matchesCheckoutCart(cart.cart, normalizedLines)) {
+        return { ok: false, error: 'سبد خرید تغییر کرده است. سبد را بررسی و دوباره تلاش کنید.' };
+      }
+      invoiceInput.accountCartRevision = cart.revision;
+    }
     if (pricing.grandTotal <= 0) {
       return { ok: false, error: 'مبلغ سفارش نامعتبر است.' };
     }

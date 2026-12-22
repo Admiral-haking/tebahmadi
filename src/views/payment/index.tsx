@@ -10,26 +10,33 @@ import ShoppingBagOutlinedIcon from "@mui/icons-material/ShoppingBagOutlined";
 import { Box, Button, Divider, Paper, Stack, Typography } from "@mui/material";
 
 import { useCart } from "@/components/cart/useCart";
+import { useAuth } from '@/auth/auth-context';
 
 export default function PaymentVerificationView({
   invoiceNumber,
   status,
   failureReason,
   transactionId,
+  accountCartBound = false,
 }: {
   invoiceNumber?: string;
   status: boolean;
   failureReason?: "unavailable";
   transactionId?: string;
+  accountCartBound?: boolean;
 }) {
   const { clear } = useCart();
+  const { status: authStatus } = useAuth();
   const isUnavailable = !status && failureReason === "unavailable";
 
   useEffect(() => {
-    if (!status) return;
+    if (!status || accountCartBound || authStatus !== 'unauthenticated') return;
+    const key = invoiceNumber ? `app:paid-cart:${invoiceNumber}` : undefined;
+    if (key && sessionStorage.getItem(key)) return;
     window.localStorage.removeItem("offerX");
     clear();
-  }, [status, clear]);
+    if (key) sessionStorage.setItem(key, '1');
+  }, [status, clear, authStatus, accountCartBound, invoiceNumber]);
 
   const StatusIcon = status ? CheckCircleOutlineRoundedIcon : ErrorOutlineRoundedIcon;
 

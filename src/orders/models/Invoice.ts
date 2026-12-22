@@ -162,6 +162,8 @@ const invoiceSchema = new Schema(
     refundStockManagedSeparately: { type: Boolean },
     couponRestoredAt: { type: Date },
     checkoutAttemptKey: { type: String, trim: true, maxlength: 128 },
+    accountCartRevision: { type: Number, min: 0, immutable: true },
+    accountCartCleanup: { type: String, enum: ['pending', 'cleared', 'changed'] },
     attribution: {
       campaign: { type: String, trim: true, maxlength: 160 },
       source: { type: String, trim: true, maxlength: 120 },
@@ -238,6 +240,7 @@ invoiceSchema.index(
   },
 );
 invoiceSchema.index({ userId: 1, createdAt: -1 });
+invoiceSchema.index({ accountCartCleanup: 1, status: 1, createdAt: 1 }, { name: 'paid_account_cart_cleanup' });
 invoiceSchema.index({ torobClid: 1, createdAt: 1 });
 invoiceSchema.index(
   { 'tapinShipment.orderId': 1 },

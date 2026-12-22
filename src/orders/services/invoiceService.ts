@@ -66,6 +66,7 @@ export type CampaignAttribution = { campaign?: string; source?: string; medium?:
 export interface InvoicePricingInput {
   campaignRequest?:{selected:string[],expected?:string};
   guestCampaign?: boolean;
+  accountCartRevision?: number;
   userId?: string;
   lines: InvoiceLineInput[];
   transportId: string;
@@ -113,6 +114,8 @@ type InvoiceCreatePayload = {
   _id:Types.ObjectId; campaignSnapshot?:CampaignSummary; refundPolicySnapshot: RefundPolicySnapshot;
   number: string;
   checkoutAttemptKey?: string;
+  accountCartRevision?: number;
+  accountCartCleanup?: 'pending';
   status: InvoiceStatus;
   userId: Types.ObjectId;
   lines: InvoiceLineSnapshot[];
@@ -1186,6 +1189,8 @@ async function executeInvoiceCreation(
   const refundPolicy = await refundPolicySnapshot(InvoiceModel.db.db!, session);
   const invoiceDoc: InvoiceCreatePayload = {
     _id:orderId,telegramEvents:[{id:randomUUID(),kind:"created",at:new Date()},{id:randomUUID(),kind:"pending",at:new Date()}],campaignSnapshot:pricing.campaign?.summary,
+    accountCartRevision: input.accountCartRevision,
+    accountCartCleanup: input.accountCartRevision === undefined ? undefined : 'pending',
     number,
     refundPolicySnapshot: refundPolicy,
     checkoutAttemptKey: input.checkoutAttemptKey?.trim() || undefined,
@@ -1832,6 +1837,10 @@ async function runInvoiceMaintenanceSweep(): Promise<void> {
   try {
     await cancelExpiredPendingInvoicesBatch();
     await finalizeOverdueShippedInvoicesBatch();
+    if (mongoose.connection.readyState === 1) {
+      const { sweepPaidAccountCarts } = await import('@/features/cart/account-cart-checkout');
+      await sweepPaidAccountCarts(mongoose.connection.db!);
+    }
     if(process.env.CAMPAIGN_CHECKOUT==="1" && mongoose.connection.readyState===1){
       const {sweepReservations}=await import("@/campaigns/reconcile")
       await sweepReservations(mongoose.connection.getClient())

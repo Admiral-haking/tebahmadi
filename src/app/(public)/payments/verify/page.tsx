@@ -214,7 +214,8 @@ async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElem
       });
       if (result.ok) {
         const invoice = await InvoiceModel.findById(input.invoiceId).lean();
-        return <PaymentVerificationView status invoiceNumber={invoice?.number} transactionId={result.refId} />;
+        return <PaymentVerificationView status invoiceNumber={invoice?.number} transactionId={result.refId}
+          accountCartBound={typeof invoice?.accountCartRevision === 'number'} />;
       }
       return <PaymentVerificationView status={false} />;
     } catch {

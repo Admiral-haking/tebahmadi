@@ -1069,6 +1069,14 @@ async function finalizeSuccessfulPayment(
     throw error;
   }
   await reconcilePaidCampaign(invoice);
+  await reconcilePaidCart(invoice._id.toString());
+}
+
+async function reconcilePaidCart(invoiceId: string) {
+  try {
+    const { reconcilePaidAccountCart } = await import('@/features/cart/account-cart-checkout');
+    await reconcilePaidAccountCart(mongoose.connection.db!, new mongoose.Types.ObjectId(invoiceId));
+  } catch { console.warn('Paid account cart cleanup pending'); }
 }
 
 async function reconcilePaidCampaign(invoice:InvoiceDocument){
@@ -2214,6 +2222,7 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
     try {
       const paidInvoice=await InvoiceModel.findById(transaction.invoiceId).exec();
       if(paidInvoice)await reconcilePaidCampaign(paidInvoice);
+      await reconcilePaidCart(transaction.invoiceId.toString());
     } catch { console.warn("Payment replay pending reconciliation"); }
     return {
       ok: true,
