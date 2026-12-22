@@ -291,7 +291,6 @@ export default function Studio() {
       <fieldset disabled={busy}>
         <nav>
           <button onClick={() => reset(blank)}>جشنواره جدید</button>
-          <button onClick={() => reset(yalda)}>قالب یلدا</button>
           <button onClick={() => reset({ ...d, slug: "" })}>ساخت کپی</button>
           {list.map((x) => (
             <button
@@ -340,9 +339,9 @@ export default function Studio() {
               <input type="checkbox" checked={d.homeBanner === true}
                 onChange={event => update(c => {
                   c.homeBanner = event.target.checked;
-                  if (c.homeBanner && !c.bannerLabel) c.bannerLabel = yalda.bannerLabel;
+                  if (c.homeBanner && !c.bannerLabel) c.bannerLabel = "مشاهده جشنواره";
                 })} />
-              نمایش بنر یلدا در صفحه اصلی
+              نمایش بنر جشنواره در صفحه اصلی
             </label>
             {d.homeBanner && <label>عنوان پیوند بنر
               <input value={d.bannerLabel ?? ""} onChange={event =>
@@ -351,7 +350,7 @@ export default function Studio() {
             <label>
               <input type="checkbox" checked={d.floatingButton === true}
                 onChange={event => update(c => { c.floatingButton = event.target.checked; })} />
-              نمایش دکمه شناور یلدا
+              نمایش دکمه شناور هدیه
             </label>
             {d.slug === "yalda" && <label>
               <input type="checkbox" checked={d.requireFortune === true}
@@ -359,19 +358,19 @@ export default function Studio() {
               دسترسی به مزایای جشنواره پس از دریافت فال و ورود
               <small>قیمت و هدایا همچنان از قوانین جشنواره و سبد محاسبه می‌شوند. قیمت عمومی مجاز نیست.</small>
             </label>}
-            <label>
+            {d.slug === "yalda" && <label>
               سقف فال برای هر بازدیدکننده
               <input type="number" min={1} max={1000} step={1} value={d.maxReadings ?? ''}
                 placeholder="بدون محدودیت" onChange={event => update(c => {
                   if (event.target.value === '') delete c.maxReadings;
                   else c.maxReadings = Number(event.target.value);
                 })} />
-            </label>
+            </label>}
           </div>
-          <AppearanceEditor value={d.appearance} onChange={value => update(c => { c.appearance = value; })} />
+          {d.slug === "yalda" && <AppearanceEditor value={d.appearance} onChange={value => update(c => { c.appearance = value; })} />}
           <LandingInformationEditor value={d.information} onChange={value => update(c => { c.information = value; })} />
           <TargetingEditor value={d.targeting} onChange={value => update(c => { c.targeting = value; })} />
-          <details>
+          {d.slug === "yalda" && <details>
             <summary>محصولات برگزیده یلدا · {d.featuredSkus?.length ?? 0}</summary>
             <p>تا ۱۲ تنوع را به ترتیب نمایش انتخاب کنید. کالاهای ناموجود نمایش داده نمی‌شوند.</p>
             <VariantPicker add={(name, sku) => {
@@ -390,8 +389,8 @@ export default function Studio() {
               })}>جابه‌جایی به بالا</button>{" "}
               <button onClick={() => update(c => { c.featuredSkus = c.featuredSkus?.filter(item => item !== sku); })}>حذف</button>
             </div>)}
-          </details>
-          <details>
+          </details>}
+          {d.slug === "yalda" && <details>
             <summary>متن‌های فال حافظ</summary>
             {d.copy ? (
               <>
@@ -461,7 +460,7 @@ export default function Studio() {
                 افزودن متن‌های فال
               </button>
             )}
-          </details>
+          </details>}
           <details>
             <summary>قیمت محصولات و ارسال · {d.prices.length} کالا</summary>
             <p>
