@@ -83,3 +83,22 @@ routes. The local Yalda preview still measured 0.2594 CLS. This is a short
 lab observation, and the control sample is too small to establish field
 performance. The preview is not a published campaign. Mobile Lighthouse,
 field INP and production timings were not remeasured for this change.
+
+## Search form dependencies, 2026-12-22
+
+The shared search form now uses React state for its single string field.
+It no longer imports the form resolver, React Hook Form or Zod. Submission,
+query preservation and navigation remain covered by browser tests.
+
+With the same Next.js 15.5.29 production build configuration, the build
+reported first-load JavaScript for `/store/[...slug]` at 266 kB before
+and 225 kB after this change. The shared figure remained 103 kB.
+These are build estimates and do not measure browser transfer or field
+performance. The route remains above the 200 kB target.
+
+The search browser fixture also exercises published results. Before deployment,
+inspect the existing MongoDB text indexes and run
+`node scripts/search-indexes.mjs` with the intended `MONGO_URI` after
+reviewing the database load window. The script adds missing text indexes and
+leaves existing indexes intact. An incompatible existing text index stops the
+script for manual review. No production index was changed in this work.

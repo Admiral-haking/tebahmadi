@@ -20,3 +20,11 @@ the unique `_id`. No address is stored there. The index script also creates
 `paid_account_cart_cleanup` on invoices. Keep the invoice maintenance scheduler
 enabled on a worker so pending paid-cart cleanup can be retried. A cart changed
 after checkout is preserved and the invoice cleanup status is `changed`.
+
+## Search indexes
+
+Before enabling search on a new database, review the existing text indexes
+and the index-build load window. Run `node scripts/search-indexes.mjs` with
+the intended `MONGO_URI` in the environment. Repeating it preserves compatible
+indexes. An incompatible text index requires manual review. The script never
+drops indexes or modifies documents.

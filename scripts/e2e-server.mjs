@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { MongoClient, ObjectId } from 'mongodb';
+import { ensureSearchIndexes } from './search-indexes.mjs';
 
 // Refuse any non-loopback or non-disposable database. Never drop or overwrite data.
 const uri = process.env.E2E_MONGO_URI ?? '';
@@ -18,6 +19,13 @@ try {
   const db = client.db();
   if ((await db.listCollections({}, { nameOnly: true }).toArray()).length)
     throw Error('E2E database is not empty; use a fresh e2e_ database');
+  await ensureSearchIndexes(db);
+  if ((await ensureSearchIndexes(db)).some(result => result.status !== 'existing'))
+    throw Error('Search index setup must be idempotent');
+  await db.collection('blog_posts').insertOne({
+    title: 'راهنمای نعناع آزمایشی', slug: 'e2e-mint', content: 'محتوای آزمایشی نعناع',
+    status: 'published', publishedAt: new Date(), categories: [], createdAt: new Date(),
+  });
   await db.collection('users').insertMany([
     { _id: id(f.admin), phone: '00000000001', roles: ['admin'], fname: 'مدیر آزمایشی' },
     { _id: id(f.customer), phone: '09120000000', roles: ['customer'], fname: 'مشتری', lname: 'آزمایشی',

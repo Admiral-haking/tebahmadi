@@ -433,6 +433,19 @@ test('store and Yalda layouts fit the requested viewport widths with reduced mot
   }
 });
 
+test('search form preserves filters and updates the displayed query', async ({ page }) => {
+  await page.goto('/blog?sort=recent');
+  const search = page.getByRole('textbox', { name: 'جستجوی محصول' });
+  await search.fill('نعناع');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/\/blog\?.*q=.*sort=recent|\/blog\?.*sort=recent.*q=/);
+  await expect(search).toHaveValue('نعناع');
+  await expect(page.getByText('راهنمای نعناع آزمایشی', { exact: true }).first()).toBeVisible();
+  await search.fill('');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/\/blog\?sort=recent$/);
+});
+
 test('administrator previews configured terms and FAQ without publishing', async ({ page, context, baseURL }) => {
   await authenticate(context, 'admin', baseURL!);
   const slug = 'info_' + randomInt(1_000_000_000);
