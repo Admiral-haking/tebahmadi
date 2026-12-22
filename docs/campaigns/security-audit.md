@@ -32,3 +32,26 @@ checks. Retain edge rate limits as well as application limits.
 
 This review did not include live penetration testing, provider credentials or
 production infrastructure access.
+
+## Focused follow-up, 2026-12-22
+
+The campaign editor, customer event ingestion, cart/checkout boundary, Zibal
+refund adapter and refund administration routes were rechecked. Administrative
+mutations authorize against the database, campaign settlement revalidates the
+server quote, public event writes are bounded and rate limited, and the private
+generic event preview is rejected by middleware before streaming unless the
+JWT carries the administrator role; the page performs a second database-backed
+permission check. The local E2E suite passed 47 cases with one duplicate
+viewport case skipped.
+
+The skill-provided secret scanner reported zero findings in the reviewed
+campaign, payment, admin API and middleware paths. `npm audit --omit=dev
+--audit-level=high` reported zero vulnerabilities in the current production
+dependency tree. These checks do not replace a full-repository historical
+secret scan or live penetration test.
+
+ArvanCloud's read-only API showed the active CDN domain has aggregate reporting
+disabled and the account has no Edge Compute instance. The trusted ingress
+header chain and origin-level timing remain unverified. Provider refund code
+matches Zibal's published platform contract, but merchant platform credentials
+and an isolated refund sandbox were unavailable for provider-side execution.
