@@ -4,6 +4,7 @@ import WorkflowInspector from "./WorkflowInspector";
 import WorkflowSimulation from "./WorkflowSimulation";
 import WorkflowBlocks from "./WorkflowBlocks";
 import { newRule } from "@/campaigns/templates";
+import { duplicateWorkflowGroup, duplicateWorkflowRule, toggleRuleConnection, type RuleEdge } from "@/campaigns/workflow-connections";
 import {
   actions,
   policies,
@@ -11,7 +12,8 @@ import {
   type Rule,
 } from "@/campaigns/definition";
 
-type Edge = "requires" | "excludes" | "replaces";
+type Edge = RuleEdge;
+const edgeDragType = "application/x-campaign-edge";
 const labels = {
   requires: "نیازمند",
   excludes: "ناسازگار",
@@ -70,34 +72,19 @@ export default function Workflow({
       if (rule) update(rule);
     });
   }
-  function connect(r: Rule) {
+  function connect(r: Rule, from = source) {
     warn("");
-    if (!source) {
-      pick(r.id);
-      return;
-    }
-    const a = nodes.find((n) => n.r.id === source),
-      b = nodes.find((n) => n.r.id === r.id)!;
+    if (!from) { pick(r.id); return; }
     pick("");
-    if (!a || a.r.id === r.id) return;
-    if (edge !== "excludes" && a.i >= b.i) {
-      warn("مبدأ باید در گروه قبلی باشد.");
+    const result = toggleRuleConnection(data.groups, from, r.id, edge);
+    if (!result.rule) {
+      warn(result.error === "order" ? "مبدأ باید در گروه قبلی باشد." :
+        result.error === "conflict" ? "ابتدا رابطهٔ قبلی را حذف کنید." : "مبدأ و مقصد باید متفاوت باشند.");
       return;
     }
-    if (
-      !r[edge].includes(source) &&
-      (["requires", "excludes", "replaces"] as Edge[]).some(
-        (k) => k !== edge && r[k].includes(source),
-      )
-    ) {
-      warn("ابتدا رابطهٔ قبلی را حذف کنید.");
-      return;
-    }
-    edit((c) => {
-      const target = c.groups[b.i].rules[b.j];
-      target[edge] = target[edge].includes(source)
-        ? target[edge].filter((id) => id !== source)
-        : [...target[edge], source];
+    edit(draft => {
+      const target = draft.groups.flatMap(group => group.rules).find(rule => rule.id === r.id);
+      if (target) target[edge] = result.rule[edge];
     });
   }
   function move(from: number, to: number) {
@@ -145,7 +132,8 @@ export default function Workflow({
       <h3>نقشهٔ اجرا</h3>
       <p>
         عنوان گروه را بکشید تا ترتیب عوض شود. برای ایجاد یا حذف رابطه ابتدا
-        قانون مبدأ و سپس مقصد را انتخاب کنید. مقصد به مبدأ وابسته می‌شود.
+        قانون مبدأ و سپس مقصد را انتخاب کنید یا مبدأ را روی مقصد بکشید.
+        انتخاب دوبارهٔ همان رابطه آن را حذف می‌کند.
       </p>
       <nav>
         <button type="button" aria-pressed={editing} onClick={() => { setEditing(true); pick(""); }}>ویرایش گره</button>
@@ -196,6 +184,18 @@ export default function Workflow({
           edit(d => { d.groups.find(g => g.id === group.id)?.rules.push(newRule(id)); });
           selectRule(id); selectGroup(""); setEditing(true);
         }}>افزودن قانون به گروه</button>
+        <button type="button" disabled={!editing || !selectedRule || nodes.length >= 64} onClick={() => {
+          const copy = duplicateWorkflowRule(data.groups, selectedRule, () => "r" + crypto.randomUUID().slice(0, 8));
+          if (!copy) return;
+          edit(draft => { draft.groups = copy.groups; });
+          selectRule(copy.selected); selectGroup(""); warn("");
+        }}>تکثیر قانون</button>
+        <button type="button" disabled={!editing || !selectedGroup || data.groups.length >= 24} onClick={() => {
+          const copy = duplicateWorkflowGroup(data.groups, selectedGroup, () => "r" + crypto.randomUUID().slice(0, 8));
+          if (!copy) { warn("سقف تعداد گروه یا قانون پر شده است."); return; }
+          edit(draft => { draft.groups = copy.groups; });
+          selectGroup(copy.selected); selectRule(""); warn("");
+        }}>تکثیر گروه</button>
         <button disabled={!(editing ? selectedRule : source)} onClick={()=>{
           const node=nodes.find(n=>n.r.id===(editing ? selectedRule : source));
           if(node)copyRule(structuredClone(node.r));
@@ -369,8 +369,23 @@ export default function Workflow({
                 draggable
                 onDragStart={event=>{
                   const node=nodes.find(item=>item.r.id===r.id)!;
-                  event.dataTransfer.setData("application/x-rule",node.i+":"+node.j);
-                  event.dataTransfer.effectAllowed="move";
+                  if (editing) {
+                    event.dataTransfer.setData("application/x-rule",node.i+":"+node.j);
+                    event.dataTransfer.effectAllowed="move";
+                  } else {
+                    event.dataTransfer.setData(edgeDragType, r.id);
+                    event.dataTransfer.effectAllowed="link";
+                  }
+                }}
+                onDragOver={event => {
+                  if (!editing && event.dataTransfer.types.includes(edgeDragType)) {
+                    event.preventDefault(); event.dataTransfer.dropEffect = "link";
+                  }
+                }}
+                onDrop={event => {
+                  if (editing || !event.dataTransfer.types.includes(edgeDragType)) return;
+                  event.preventDefault(); event.stopPropagation();
+                  connect(r, event.dataTransfer.getData(edgeDragType));
                 }}
                 onClick={() => { if (editing) { selectRule(r.id); selectGroup(""); } else connect(r); }}
                 style={{

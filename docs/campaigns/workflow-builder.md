@@ -2,7 +2,12 @@
 
 The form and the lazy-loaded map edit the same definition. The map supports
 group and rule reordering, relationship editing, zoom, mouse panning, and
-copying a rule into a group without its old relationships. Dependencies and
+copying a rule into a group without its old relationships. In relationship
+mode, drag a source rule onto a destination to toggle a relationship. The
+same action is available by selecting both rules. Groups and rules can also
+be duplicated with new identifiers. Group copies retain internal links.
+The [desktop screenshot](screenshots/workflow-connections.png) shows a
+connection created in an isolated local browser session. Dependencies and
 replacements must point to an earlier group. The form provides keyboard
 controls for ordering and editing. Undo and redo retain 30 local changes.
 Simulation uses the same validated evaluator as checkout.
