@@ -144,6 +144,15 @@ refund credentials were available, so provider-side refund behavior remains
 unverified. The Zibal documentation says refunds require corporate banking to
 be activated.
 
+## Generic physical-gift checkout browser recheck (2026-12-22)
+
+Using a new disposable local MongoDB replica-set database and the loopback-only
+Zibal protocol fixture, Playwright passed the real-cart physical-gift selection
+and confirmation journey plus the paid gift-order journey at both 390 px and
+1440 px (4 cases). The paid-order case checked the stored order and payment
+fixture and did not contact Zibal or transfer funds. This rechecks the generic
+gift flow without enabling any production campaign.
+
 ## Account cart synchronization
 
 The 2026-12-22 run passed 363 Vitest tests, ESLint, TypeScript, the production
