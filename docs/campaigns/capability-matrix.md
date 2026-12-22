@@ -106,7 +106,11 @@ shown as unknown where the corresponding net cannot be established.
 The workflow editor now has server-side private autosaves and recovery.
 [Yalda publication](yalda.md) has configurable homepage and floating entries,
 an interactive gift reveal leading to the real cart, and a corpus fingerprint
-clearance gate. The reveal does not assign a reward. Preview requires an
+clearance gate. Opening the artwork alone does not grant a reward. When the
+admin enables the fortune gate, a server-issued reading is bound to the signed-in
+account; the shared cart and checkout evaluator then applies configured eligible
+gifts and rewards. The guest reading, account binding, repeat claim, cross-account
+rejection and checkout gate passed replica-set tests. Preview requires an
 administrator. Commercial poetry rights and live MongoDB topology still need
 verification before activation.
 
