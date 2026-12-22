@@ -15,7 +15,8 @@
     "digikala:import": "node scripts/import-from-digikala.js",
     "digikala:sync-daily": "node scripts/sync-dgk-daily.js",
     "catalog:seed:local": "node scripts/seed-natural-catalog.mjs",
-    "catalog:backfill-variant-ids": "node scripts/backfill-variant-ids.mjs"
+    "catalog:backfill-variant-ids": "node scripts/backfill-variant-ids.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@emotion/cache": "^11.14.0",
@@ -72,6 +73,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.66.0",
     "@types/formidable": "^3.4.5",
     "@types/jsonwebtoken": "^9.0.7",
     "@types/luxon": "^3.7.1",

@@ -121,3 +121,13 @@ public price-only campaign. Its configuration must have public catalog display,
 no personalized rules, shipping benefit or per-customer limit. The actual
 reservation still uses the order account and the normal budget transaction.
 Guest pricing and refund suggestions remain disabled by default.
+
+## Browser integration verification
+
+The local production build passed mobile and desktop journeys for guest
+browsing, administrator-only Yalda preview and PNG download, authorization,
+physical gift selection, checkout through a loopback Zibal fixture, repeated
+verification, and admin refund-policy saving. The browser checks confirm
+paid invoice and transaction state and no duplicate stock deduction. Official
+Zibal sandbox access, real OTP delivery and production infrastructure remain
+unverified. The test campaign exists only in an isolated local database.

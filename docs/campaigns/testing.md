@@ -72,3 +72,26 @@ The isolated tests cover measured unit conversion, rounding, stacked unit
 prices, guest quote and reservation identity, opt-out behavior, versioned
 refund policy conflicts, invoice snapshots and Excel workbook contents.
 No production campaign or payment was activated.
+
+## Browser integration suite
+
+Build with `npm run build`, then install Chromium with
+`npx playwright install chromium` or set `E2E_CHROME_PATH` to an installed
+Chromium-compatible executable. Start an isolated local MongoDB replica set
+and run `npm run test:e2e` with `E2E_MONGO_URI` set to a **new**, empty database
+such as `mongodb://127.0.0.1:27862/e2e_unique123?replicaSet=campaignDev`.
+The harness rejects non-loopback URIs and nonempty databases. It never drops
+databases or overwrites existing documents. Use a fresh name for each run.
+`E2E_PORT` can override the default local application port 3199.
+
+The suite runs the production build at mobile and desktop widths. It seeds
+synthetic products and an isolated campaign in that database, signs test
+sessions with an ephemeral key, and uses a loopback-only Zibal protocol
+fixture. It exercises cart selection, payment verification and repeated
+verification without contacting the provider or charging money. It does not
+verify the official sandbox, real OTP delivery, or production infrastructure.
+
+The 2026-12-22 run passed all 12 browser cases at 390 and 1440 pixels.
+The full Vitest run passed 353 tests with 3 skipped. ESLint, TypeScript and
+the production build also passed. Each browser journey uses a separate
+customer account to preserve selection-lock isolation.

@@ -10,3 +10,7 @@ dist/
 *.db
 tsconfig.tsbuildinfo
 
+
+# Playwright artifacts
+/test-results/
+/playwright-report/
