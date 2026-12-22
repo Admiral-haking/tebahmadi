@@ -31,7 +31,7 @@ export default function InvoiceWarehouseReceipt({ invoice, onChange }: { invoice
       <Typography variant="body2">{line.title} · {line.unit ?? 'عدد'} · دریافت {line.receivedQty} از {line.orderedQty}</Typography>
       <TextField name="target" label="مقدار تجمعی" type="number" size="small" required
         defaultValue={line.receivedQty || ''} disabled={line.receivedQty >= line.orderedQty}
-        slotProps={{ htmlInput: { min: line.receivedQty || undefined, max: line.orderedQty, step: line.priceModel === 'fixed' ? 1 : 'any' } }} />
+        slotProps={{ htmlInput: { min: line.receivedQty || undefined, max: line.orderedQty, step: line.priceModel === 'fixed' ? 1 : 0.001 } }} />
       <Button type="submit" disabled={busy !== null || line.receivedQty >= line.orderedQty}>ثبت دریافت</Button>
     </Stack>)}
     <Typography role="status" variant="body2">{message}</Typography>

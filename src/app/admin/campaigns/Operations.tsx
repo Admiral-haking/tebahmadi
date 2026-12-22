@@ -310,7 +310,7 @@ export default function Operations({
                 }}>
                   <strong>{line.giftRule?"هدیه":"کالا"} · {line.title} · {line.sku}</strong>
                   <span> تحویل انبار {received} از {ordered} {unit} </span>
-                  {received<ordered && <><label>مقدار کل تحویل‌شده<input required type="number" name="target" min={fixed?received+1:received} step={fixed?1:"any"} max={ordered}/></label>
+                  {received<ordered && <><label>مقدار کل تحویل‌شده<input required type="number" name="target" min={fixed?received+1:received} step={fixed?1:0.001} max={ordered}/></label>
                   <button disabled={busy}>ثبت تحویل انبار</button></>}
                 </form>
               })}

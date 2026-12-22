@@ -3,12 +3,17 @@ import { randomUUID } from "node:crypto";
 import { InvoiceModel } from "@/orders/models/Invoice";
 import { adjustInventoryForInvoice } from "@/orders/services/invoiceService";
 import { syncServiceStock, type SyncStockProps } from "@/sync/service-stock";
+import { INVENTORY_QUANTITY_SCALE, roundInventoryQuantity } from "@/lib/inventory-state";
 
 // Targets are cumulative quantities in the original invoice unit.
 async function receiveInvoiceLine(client: MongoClient, order: string, index: number,
   target: number, actor: string, pool?: string) {
   if (!ObjectId.isValid(order) || !Number.isSafeInteger(index) || index < 0 ||
       !Number.isFinite(target) || target <= 0) throw Error("INVALID_RETURN");
+  const normalized = roundInventoryQuantity(target);
+  if (!Number.isSafeInteger(Math.round(target * INVENTORY_QUANTITY_SCALE)) ||
+      normalized <= 0 || Math.abs(normalized - target) > 1e-8) throw Error("INVALID_RETURN");
+  target = normalized;
   const payload = await client.withSession(session => session.withTransaction(async () => {
     const invoice = await InvoiceModel.findOne({
       _id: order, status: { $in: ["paid", "refunded"] },
@@ -40,8 +45,10 @@ async function receiveInvoiceLine(client: MongoClient, order: string, index: num
     const line = invoice.lines[index];
     const previous = line?.receivedQty ?? 0;
     const ordered = line?.priceModel === "fixed" ? line.qty : line?.requestedQty;
-    if (!line || (line.priceModel === "fixed" && !Number.isSafeInteger(target)) ||
-        typeof ordered !== "number" || target > ordered || target < previous) throw Error("INVALID_RETURN");
+    if (!line || !["fixed", "per_unit"].includes(line.priceModel) ||
+        (line.priceModel === "fixed" && !Number.isSafeInteger(target)) ||
+        typeof ordered !== "number" || !Number.isFinite(ordered) ||
+        !Number.isFinite(previous) || previous < 0 || target > ordered || target < previous) throw Error("INVALID_RETURN");
     const stock: SyncStockProps = [];
     if (target === previous) return stock;
     const copy = invoice.toObject();

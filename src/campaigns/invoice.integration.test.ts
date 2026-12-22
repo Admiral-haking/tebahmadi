@@ -448,6 +448,7 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
         unitOfMeasure:"kg",unitPriceBase:1000,unitPriceEffective:0,lineTotal:0,
       }}});
       const receiveWeight=(qty:number)=>receiveLine(client,giftPool._id,returned,weightedIndex,qty,"admin");
+      await expect(receiveWeight(0.1251)).rejects.toThrow("INVALID_RETURN");
       await Promise.all([receiveWeight(0.125),receiveWeight(0.125)]);
       const weightStock=async()=>(await Product.findById(weightedProduct))?.variants[0].inventory.quantity;
       expect(await weightStock()).toBe(1625);
@@ -581,6 +582,7 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
       });
       const { receiveRegularLine } = await import("./returns");
       const receiveRegular = (qty: number) => receiveRegularLine(client, String(regularId), 0, qty, String(user));
+      await expect(receiveRegular(0.1251)).rejects.toThrow("INVALID_RETURN");
       await Promise.all([receiveRegular(0.125), receiveRegular(0.125)]);
       expect(await weightStock()).toBe(2125);
       await expect(receiveRegular(0.51)).rejects.toThrow("INVALID_RETURN");
