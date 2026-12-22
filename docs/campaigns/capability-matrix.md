@@ -1,5 +1,23 @@
 # Pre-integration audit
 
+## Latest generic event and gift verification, 2026-12-22
+
+The final isolated Vitest run passed 434 tests across 154 files (12 skipped).
+The production build, TypeScript, ESLint, and all 47 active Playwright cases
+passed; one duplicate desktop viewport sweep was skipped because the same
+eight-width check runs in the mobile project. Browser coverage includes
+catalog prices, guest/account carts, physical gift choice, local Zibal fixture
+payment, inventory persistence, refund-policy configuration, reports, and
+private generic event previews. Private previews are rejected with HTTP 404
+before streaming for unauthenticated visitors. No production campaign was
+activated. See [testing](testing.md) for exact conditions.
+
+The official Zibal refund contract is available and the local adapter matches
+its platform endpoints. Provider-side refund execution remains unverified
+because merchant platform access and an isolated refund sandbox are not
+available. Zibal requires corporate banking for refunds; no store wallet is
+implemented or used.
+
 ## Verification update, 2026-12-22
 
 The isolated suite passed 411 tests, TypeScript, ESLint, the production build

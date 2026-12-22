@@ -217,3 +217,25 @@ reservation was created; the second order received no campaign quote. The
 stored pool retained 850 Toman and held 150 Toman. The full replica-set suite
 then passed 434 tests across 154 files (12 skipped); ESLint and TypeScript
 passed. This test did not change production campaign state.
+
+## Generic event and physical-gift final verification (2026-12-22)
+
+The final isolated Vitest run passed 434 tests across 154 files (12 skipped).
+The production build, TypeScript, ESLint and `git diff --check` passed. The full
+Playwright run passed 47 cases and skipped one duplicate desktop viewport sweep;
+the eight-width responsive sweep runs in the mobile project. Both 390 px and
+1440 px projects exercised catalog prices, account and guest carts, physical
+gift selection, Zibal fixture checkout, paid-order inventory, refund policy
+settings, campaign reports, generic draft preview and authorization. The
+disposable local Zibal fixture did not contact Zibal or move funds. An
+unauthenticated request for a private event revision received HTTP 404 before
+page rendering. No production campaign was enabled.
+
+The official platform OpenAPI contract was fetched and checked for
+`POST /v1/account/refund` and `POST /v1/account/refund/inquiry`. The request
+uses the successful payment `trackId`, a corporate-bank `accountId`, optional
+Rial amount and bearer access token. Zibal's official refund guide says the
+service requires corporate banking. The adapter matches this contract and is
+covered by fixture tests; provider-side refund remains unverified because no
+merchant platform token/account or isolated refund sandbox credentials are
+available. Storefront payment remains Zibal-only; this store has no wallet.
