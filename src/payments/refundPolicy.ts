@@ -5,9 +5,11 @@ import { shippingRefundMode } from './refundShipping';
 import { giftReturnMode } from './refundGift';
 
 const method = z.enum(['manual', 'paid_value']);
+const couponRestoreMode = z.enum(['legacy', 'full_refund', 'retain']);
 const snapshotSchema = z.object({
   version: z.number().int().nonnegative(), method, shippingRefund: shippingRefundMode.optional(),
   giftReturn: giftReturnMode.optional(),
+  couponRestore: couponRestoreMode.optional(),
 });
 const inputSchema = z.strictObject({
   version: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER - 1),
@@ -15,6 +17,7 @@ const inputSchema = z.strictObject({
   legacyPreview: z.boolean(),
   shippingRefund: shippingRefundMode.optional(),
   giftReturn: giftReturnMode.optional(),
+  couponRestore: couponRestoreMode.optional(),
 });
 export type RefundPolicySnapshot = z.infer<typeof snapshotSchema>;
 export type RefundPolicy = z.infer<typeof inputSchema>;
@@ -26,7 +29,8 @@ export async function readRefundPolicy(db: Db, session?: ClientSession): Promise
   if (!row) return { version: 0, method: 'manual', legacyPreview: false };
   return inputSchema.parse({ version: row.version, method: row.method, legacyPreview: row.legacyPreview,
     ...(row.shippingRefund ? { shippingRefund: row.shippingRefund } : {}),
-    ...(row.giftReturn ? { giftReturn: row.giftReturn } : {}) });
+    ...(row.giftReturn ? { giftReturn: row.giftReturn } : {}),
+    ...(row.couponRestore ? { couponRestore: row.couponRestore } : {}) });
 }
 
 export function policyForInvoice(snapshot: unknown, current?: RefundPolicy): RefundPolicySnapshot {
@@ -41,7 +45,8 @@ export async function refundPolicySnapshot(db: Db, session?: ClientSession): Pro
   const policy = await readRefundPolicy(db, session);
   return { version: policy.version, method: policy.method,
     ...(policy.shippingRefund && policy.shippingRefund !== 'manual' ? { shippingRefund: policy.shippingRefund } : {}),
-    ...(policy.giftReturn && policy.giftReturn !== 'manual' ? { giftReturn: policy.giftReturn } : {}) };
+    ...(policy.giftReturn && policy.giftReturn !== 'manual' ? { giftReturn: policy.giftReturn } : {}),
+    ...(policy.couponRestore && policy.couponRestore !== 'legacy' ? { couponRestore: policy.couponRestore } : {}) };
 }
 
 // Legacy invoices keep manual handling. An invalid stored policy requires review.
@@ -59,11 +64,19 @@ export function giftModeForInvoice(snapshot: unknown) {
   return parsed.data.giftReturn;
 }
 
+export function couponModeForInvoice(snapshot: unknown) {
+  if (snapshot == null) return 'legacy' as const;
+  const parsed = snapshotSchema.safeParse(snapshot);
+  if (!parsed.success) throw Error('REFUND_REVIEW');
+  return parsed.data.couponRestore ?? 'legacy';
+}
+
 export async function saveRefundPolicy(db: Db, input: unknown, actor: string): Promise<RefundPolicy> {
   const value = inputSchema.parse(input);
   const collection = db.collection<Stored>('store_financial_settings');
   const next = { ...value, shippingRefund: value.shippingRefund ?? 'manual' as const,
     giftReturn: value.giftReturn ?? 'manual' as const,
+    couponRestore: value.couponRestore ?? 'legacy' as const,
     version: value.version + 1, updatedAt: new Date(), updatedBy: actor };
   if (value.version === 0) {
     try { await collection.insertOne({ _id: key, ...next }); }
@@ -77,5 +90,6 @@ export async function saveRefundPolicy(db: Db, input: unknown, actor: string): P
   }
   return { version: next.version, method: next.method, legacyPreview: next.legacyPreview,
     ...(next.shippingRefund ? { shippingRefund: next.shippingRefund } : {}),
-    ...(next.giftReturn ? { giftReturn: next.giftReturn } : {}) };
+    ...(next.giftReturn ? { giftReturn: next.giftReturn } : {}),
+    ...(next.couponRestore ? { couponRestore: next.couponRestore } : {}) };
 }

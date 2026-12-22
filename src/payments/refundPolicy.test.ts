@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MongoClient, ObjectId } from 'mongodb';
-import { giftModeForInvoice, policyForInvoice, readRefundPolicy, refundPolicySnapshot, saveRefundPolicy, shippingModeForInvoice } from './refundPolicy';
+import { couponModeForInvoice, giftModeForInvoice, policyForInvoice, readRefundPolicy, refundPolicySnapshot, saveRefundPolicy, shippingModeForInvoice } from './refundPolicy';
 
 describe('refund suggestion policy', () => {
   it('requires an explicit policy and preserves historical decisions', () => {
@@ -13,6 +13,8 @@ describe('refund suggestion policy', () => {
   it('keeps legacy restrictions manual and rejects malformed stored policies', () => {
     expect(shippingModeForInvoice({ version: 1, method: 'manual' })).toBeUndefined();
     expect(giftModeForInvoice(null)).toBeUndefined();
+    expect(couponModeForInvoice(null)).toBe('legacy');
+    expect(() => couponModeForInvoice({ version: 1, method: 'manual', couponRestore: 'invalid' })).toThrow('REFUND_REVIEW');
     expect(() => shippingModeForInvoice({ version: 1, method: 'manual', shippingRefund: 'invalid' })).toThrow('REFUND_REVIEW');
     expect(() => giftModeForInvoice({ version: 1, method: 'manual', giftReturn: 'invalid' })).toThrow('REFUND_REVIEW');
   });
@@ -27,9 +29,9 @@ describe('refund suggestion policy', () => {
       expect(await readRefundPolicy(db)).toMatchObject({ version: 1, method: 'paid_value' });
       await expect(saveRefundPolicy(db, value, 'a')).rejects.toThrow('POLICY_CONFLICT');
       await saveRefundPolicy(db, { version: 1, method: 'paid_value', legacyPreview: false,
-        shippingRefund: 'full_order_only', giftReturn: 'require_received' }, 'a');
+        shippingRefund: 'full_order_only', giftReturn: 'require_received', couponRestore: 'full_refund' }, 'a');
       expect(await refundPolicySnapshot(db)).toEqual({ version: 2, method: 'paid_value',
-        shippingRefund: 'full_order_only', giftReturn: 'require_received' });
+        shippingRefund: 'full_order_only', giftReturn: 'require_received', couponRestore: 'full_refund' });
     } finally { await client.close(); }
   });
 });

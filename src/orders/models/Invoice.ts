@@ -154,11 +154,13 @@ const invoiceSchema = new Schema(
       method: { type: String, enum: ['manual', 'paid_value'], required: true },
       shippingRefund: { type: String, enum: ['manual', 'full_order_only', 'never'] },
       giftReturn: { type: String, enum: ['manual', 'require_received'] },
+      couponRestore: { type: String, enum: ['legacy', 'full_refund', 'retain'] },
     }, { _id: false }), immutable: true },
     zibalRefundLock: { type: String },
     zibalRefundRevision: { type: Number, default: 0 },
     refundReservedAmount: { type: Number, min: 0, default: 0 },
     refundStockManagedSeparately: { type: Boolean },
+    couponRestoredAt: { type: Date },
     checkoutAttemptKey: { type: String, trim: true, maxlength: 128 },
     attribution: {
       campaign: { type: String, trim: true, maxlength: 160 },

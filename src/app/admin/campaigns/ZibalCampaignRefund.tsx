@@ -15,6 +15,7 @@ export default function ZibalCampaignRefund({ order, pool, remaining, lines, onC
   const [busy, setBusy] = useState(false);
   const [shippingPolicy, setShippingPolicy] = useState<ShippingRefundMode>();
   const [giftPolicy, setGiftPolicy] = useState<GiftReturnMode>();
+  const [couponPolicy, setCouponPolicy] = useState<'legacy' | 'full_refund' | 'retain'>();
   const [loading, setLoading] = useState(false);
   async function loadPolicy() {
     setLoading(true); setMessage('');
@@ -22,7 +23,7 @@ export default function ZibalCampaignRefund({ order, pool, remaining, lines, onC
       const response = await fetch('/api/admin/zibal-refunds?' + new URLSearchParams({ invoiceId: order, pool }), { cache: 'no-store' });
       if (!response.ok) throw Error('دریافت سیاست بازپرداخت ناموفق بود.');
       const preview = (await response.json()).preview;
-      setShippingPolicy(preview.shippingRefund); setGiftPolicy(preview.giftReturn);
+      setShippingPolicy(preview.shippingRefund); setGiftPolicy(preview.giftReturn); setCouponPolicy(preview.couponRestore);
     } catch (error) { setMessage(error instanceof Error ? error.message : 'دریافت سیاست ناموفق بود.'); }
     finally { setLoading(false); }
   }
@@ -65,6 +66,8 @@ export default function ZibalCampaignRefund({ order, pool, remaining, lines, onC
         <label>سهم ارسال<input name="shipping" type="number" min="0" step="1" /></label>}
       {shippingPolicy === 'full_order_only' && <p>ارسال فقط همراه بازپرداخت کامل مبلغ سفارش قابل بازپرداخت است.</p>}
       {giftPolicy === 'require_received' && <p>پیش از بازپرداخت کامل، تحویل همه هدایا به انبار الزامی است.</p>}
+      {couponPolicy === 'full_refund' && <p>سهم کد پس از تأیید بازپرداخت کامل بازگردانده می‌شود.</p>}
+      {couponPolicy === 'retain' && <p>سهم کد تخفیف بازگردانده نمی‌شود.</p>}
       <label><input name="returnAll" type="checkbox" /> تمام کالاها و هدایا تحویل انبار شده‌اند</label>
       <button disabled={busy || remaining <= 0}>ثبت درخواست زیبال</button>
     </form>}

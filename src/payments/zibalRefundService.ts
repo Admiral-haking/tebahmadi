@@ -5,7 +5,7 @@ import { createZibalClient, type IZibalClient, type ZibalRefundInquiry } from '.
 import { loadZibalRefundCredentials } from './zibalRefundConfig';
 import { allocateRefund, type RefundPart } from '@/campaigns/refundAllocation';
 import { hasCompleteWarehouseReceipt, recordRefund } from '@/campaigns/reconcile';
-import { giftModeForInvoice, shippingModeForInvoice } from './refundPolicy';
+import { couponModeForInvoice, giftModeForInvoice, shippingModeForInvoice } from './refundPolicy';
 import { assertShippingRefund } from './refundShipping';
 import { assertGiftReturn } from './refundGift';
 
@@ -93,6 +93,7 @@ export async function previewZibalRefund(db: Db, invoiceId: string, pool?: strin
     shipping: Math.max(0, (invoice.shippingTotal ?? 0) - (history.allocated.shipping ?? 0)),
     shippingRefund: shippingModeForInvoice(invoice.refundPolicySnapshot) ?? 'manual',
     giftReturn: giftModeForInvoice(invoice.refundPolicySnapshot) ?? 'manual',
+    couponRestore: couponModeForInvoice(invoice.refundPolicySnapshot),
   };
 }
 
@@ -247,6 +248,10 @@ export async function reconcileZibalRefund(client: MongoClient, idText: string, 
     const fullyRefunded = data.pool
       ? campaign?.refunded === invoice.grandTotal
       : data.amount + (completed[0]?.total ?? 0) === invoice.grandTotal;
+    if (fullyRefunded && couponModeForInvoice(invoice.refundPolicySnapshot) === 'full_refund') {
+      const { restoreInvoiceCouponOnce } = await import('@/orders/services/invoiceService');
+      await restoreInvoiceCouponOnce(row.invoiceId, session);
+    }
     if (fullyRefunded && invoice.status === 'paid') {
       await db.collection<TelegramInvoiceRow>('invoices').updateOne({ _id: row.invoiceId, zibalRefundLock: idText }, {
         $set: { status: 'refunded', refundedAt: new Date(), updatedAt:new Date(), refundStockManagedSeparately: true }, $unset: update,

@@ -38,6 +38,12 @@ export default function RefundPolicySettings() {
           <MenuItem value="manual">بررسی دستی</MenuItem>
           <MenuItem value="require_received">تحویل همه هدایا به انبار پیش از بازپرداخت کامل</MenuItem>
         </TextField>
+        <TextField select label="بازگرداندن سهم استفاده از کد تخفیف" value={policy.couponRestore ?? 'legacy'}
+          onChange={event => setPolicy({ ...policy, couponRestore: event.target.value as RefundPolicy['couponRestore'] })}>
+          <MenuItem value="legacy">رفتار فعلی هنگام مرجوعی کامل</MenuItem>
+          <MenuItem value="full_refund">پس از تأیید بازپرداخت کامل وجه</MenuItem>
+          <MenuItem value="retain">بدون بازگرداندن سهم</MenuItem>
+        </TextField>
         <TextField select label="سیاست بازپرداخت هزینه ارسال" value={policy.shippingRefund ?? 'manual'}
           onChange={event => setPolicy({ ...policy, shippingRefund: event.target.value as RefundPolicy['shippingRefund'] })}>
           <MenuItem value="manual">بررسی دستی</MenuItem>

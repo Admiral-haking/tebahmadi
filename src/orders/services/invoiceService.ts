@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { convertQuantity } from '@/lib/commerce-quantity';
-import { refundPolicySnapshot, type RefundPolicySnapshot } from '@/payments/refundPolicy';
+import { couponModeForInvoice, refundPolicySnapshot, type RefundPolicySnapshot } from '@/payments/refundPolicy';
 import { statusTelegramEvents } from "@/telegram/status-events";
 import {timed} from "@/observability/store-timing";
 import { PaymentTransactionModel } from '@/models/Payment';
@@ -704,6 +704,16 @@ async function releaseInvoiceOffer(invoice: InvoiceDocument, session?: ClientSes
 
 
 
+}
+
+// Called in the verified-refund transaction. The marker and redemption
+// counters commit together, including when an inquiry is retried.
+export async function restoreInvoiceCouponOnce(id: Types.ObjectId, session: ClientSession) {
+  const invoice = await InvoiceModel.findById(id).session(session);
+  if (!invoice?.appliedOfferCode) return;
+  const claimed = await InvoiceModel.updateOne({ _id: id, couponRestoredAt: { $exists: false } },
+    { $set: { couponRestoredAt: new Date() } }, { session });
+  if (claimed.matchedCount) await releaseInvoiceOffer(invoice, session);
 }
 
 function normalizeNumeric(value: unknown): number | undefined {
@@ -1678,7 +1688,7 @@ async function applyInvoiceStatusTransition(
 
   if (currentStatus === 'paid' && (nextStatus === 'refunded' || nextStatus === 'canceled')) {
     await adjustInventorySafely(invoice, 'restore', session, 'status_transition_paid_to_refunded');
-    await releaseInvoiceOffer(invoice, session);
+    if (couponModeForInvoice(invoice.refundPolicySnapshot) === 'legacy') await releaseInvoiceOffer(invoice, session);
   }
 
   const now = new Date();

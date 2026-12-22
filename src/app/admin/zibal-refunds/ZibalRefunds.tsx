@@ -9,7 +9,7 @@ import { Alert, Box, Button, Checkbox, FormControlLabel, Stack, TextField, Typog
 
 type Config = { enabled: boolean; accountId: string; tokenConfigured: boolean; keyReady: boolean };
 type Row = { _id: string; invoiceId: string; amount: number; status: string; meta: { zibal: { phase: string; pool?: string } } };
-type Preview = { remaining: number; allocationAvailable: boolean; shipping: number; shippingRefund: ShippingRefundMode; giftReturn: GiftReturnMode; lines: { title: string; sku: string; remaining: number }[] };
+type Preview = { remaining: number; allocationAvailable: boolean; shipping: number; shippingRefund: ShippingRefundMode; giftReturn: GiftReturnMode; couponRestore: 'legacy' | 'full_refund' | 'retain'; lines: { title: string; sku: string; remaining: number }[] };
 const url = '/api/admin/zibal-refunds';
 const phases: Record<string, string> = { sending: 'در حال ارسال', accepted: 'در انتظار تأیید زیبال', review: 'نیازمند بررسی', completed: 'تأییدشده', failed: 'ناموفق' };
 
@@ -103,6 +103,8 @@ export default function ZibalRefunds({ invoiceId }: { invoiceId: string }) {
             ? 'هزینه ارسال این سفارش قابل بازپرداخت نیست.'
             : 'هزینه ارسال فقط همراه بازپرداخت کامل مبلغ سفارش قابل بازپرداخت است.'}</Alert>}
           {preview.giftReturn === 'require_received' && <Alert severity="info">پیش از بازپرداخت کامل، همه هدایا باید در انبار تحویل شوند.</Alert>}
+          {preview.couponRestore !== 'legacy' && <Typography variant="body2">{preview.couponRestore === 'full_refund'
+            ? 'سهم کد پس از تأیید بازپرداخت کامل بازگردانده می‌شود.' : 'سهم کد تخفیف بازگردانده نمی‌شود.'}</Typography>}
           {preview.allocationAvailable && preview.lines.map((line, index) => <TextField key={index}
             name={'line' + index} label={line.title + ' · ' + line.sku} type="number"
             helperText={'سقف قلم ' + line.remaining.toLocaleString('fa-IR')}
