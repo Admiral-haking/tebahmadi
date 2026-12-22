@@ -92,6 +92,7 @@ verification without contacting the provider or charging money. It does not
 verify the official sandbox, real OTP delivery, or production infrastructure.
 
 The 2026-12-22 run passed all 12 browser cases at 390 and 1440 pixels.
-The full Vitest run passed 353 tests with 3 skipped. ESLint, TypeScript and
-the production build also passed. Each browser journey uses a separate
-customer account to preserve selection-lock isolation.
+The full Vitest run passed all 356 tests with both standalone and replica-set
+fixtures enabled. ESLint, TypeScript and the production build also passed.
+Each browser journey uses a separate customer account to preserve
+selection-lock isolation.
