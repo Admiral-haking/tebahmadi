@@ -4,6 +4,7 @@ import { targetingSchema } from "./targeting";
 import { landingInformationSchema } from "./landing-information";
 import { fields } from "./scenario-fields";
 import { formulaSchema } from "./formula";
+import { transitionsSchema, transitionErrors } from "./workflow-transitions";
 export { fields } from "./scenario-fields";
 export const policies = {
   cumulative: "تجمیعی",
@@ -224,6 +225,7 @@ export const definition = z
     start: z.iso.datetime().nullable(),
     end: z.iso.datetime().nullable(),
     groups: z.array(group).max(24),
+    transitions: transitionsSchema.optional(),
     scenarios: z.array(z.strictObject({ title, input: scenario })).max(12),
   })
   .superRefine((d, ctx) => {
@@ -242,6 +244,7 @@ export const definition = z
     )
       fail("کالا تکراری است");
     const rules = d.groups.flatMap((g) => g.rules);
+    for (const error of transitionErrors(d.groups, d.transitions)) fail(error);
     const all = new Set(rules.map((r) => r.id));
     if (
       rules.length > 64 ||

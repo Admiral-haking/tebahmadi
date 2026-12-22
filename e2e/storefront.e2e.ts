@@ -413,6 +413,38 @@ test('administrator saves a nested formula without publishing', async ({ page, c
   });
 });
 
+test('administrator saves conditional workflow routes from the map', async ({ page, context, baseURL }) => {
+  await authenticate(context, 'admin', baseURL!);
+  await page.goto('/admin/campaigns');
+  await page.getByLabel('نام', { exact: true }).fill('آزمون مسیر');
+  await page.getByLabel('شناسه لاتین').fill('route_' + randomInt(1_000_000_000));
+  await page.getByLabel('پیام اصلی').fill('آزمون مسیر');
+  await page.getByLabel('روش انتخاب گروه جدید').selectOption('first');
+  await page.getByRole('button', { name: 'افزودن گروه' }).click();
+  await page.getByLabel('نام گروه').first().fill('گروه اول');
+  await page.getByRole('button', { name: 'افزودن گروه' }).click();
+  await page.getByLabel('نام گروه').last().fill('گروه دوم');
+  await page.getByRole('button', { name: 'افزودن قانون' }).first().click();
+  await page.getByLabel('عنوان یا پیام').fill('قانون اول');
+  await page.getByRole('button', { name: 'نمایش نقشه' }).click();
+  await page.getByRole('button', { name: 'اتصال مسیر گروه‌ها' }).click();
+  await page.getByRole('button', { name: /1 · گروه اول/ }).click();
+  await page.getByRole('button', { name: /2 · گروه دوم/ }).click();
+  const routes = page.getByRole('region', { name: 'مسیرهای گردش کار' });
+  await routes.getByRole('button', { name: 'افزودن شرط مسیر' }).click();
+  await routes.getByRole('combobox', { name: 'مقصد مسیر' }).first().selectOption('');
+  const saved = page.waitForResponse(r => r.url().endsWith('/api/admin/campaigns') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'ذخیره پیش‌نویس' }).click();
+  const response = await saved;
+  expect(response.status()).toBe(200);
+  const { result } = await response.json();
+  const [first, second] = result.data.groups;
+  expect(result.data.transitions).toEqual([
+    { from: first.id, to: null, when: 'selected', rule: first.rules[0].id },
+    { from: first.id, to: second.id, when: 'always' },
+  ]);
+});
+
 test('store and Yalda layouts fit the requested viewport widths with reduced motion', async ({ page, context, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile', 'The width sweep runs once.');
   test.setTimeout(120_000);

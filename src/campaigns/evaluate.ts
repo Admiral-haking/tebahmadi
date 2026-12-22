@@ -7,6 +7,7 @@ import {
 } from "./definition";
 import { matchesTargeting } from "./targeting";
 import { evaluateFormula } from "./formula";
+import { nextWorkflowGroup } from "./workflow-transitions";
 function safe(n: bigint) {
   const v = Number(n);
   if (!Number.isSafeInteger(v)) throw Error("مقدار خارج از محدوده");
@@ -143,7 +144,14 @@ export function evaluate(raw: Definition, input: Scenario) {
     checks: { pass: boolean; result: number | null }[];
     reason: string;
   }[];
-  for (const g of d.groups) {
+  let nextGroup = 0;
+  for (const [groupIndex, g] of d.groups.entries()) {
+    if (groupIndex !== nextGroup) {
+      if (active && g.lock && g.rules.some(rule => s.confirmed.includes(rule.id)))
+        throw Error("انتخاب قطعی دیگر معتبر نیست؛ ابتدا قفل باید بررسی شود");
+      for (const rule of g.rules) trace.push({ id: rule.id, checks: [], reason: "مسیر اجرا نشده" });
+      continue;
+    }
     const before = chosen;
     const locked =
       active && g.lock ? g.rules.filter((r) => s.confirmed.includes(r.id)) : [];
@@ -241,6 +249,9 @@ export function evaluate(raw: Definition, input: Scenario) {
     if ((p === "minimum" || p === "exact") && n < g.limit) chosen = before;
     if (locked.some((r) => !chosen.includes(r)))
       throw Error("انتخاب قطعی دیگر معتبر نیست؛ ابتدا قفل باید بررسی شود");
+    const destination = active ? nextWorkflowGroup(d.transitions ?? [], g.id, new Set(chosen.map(rule => rule.id))) : undefined;
+    nextGroup = destination === null ? d.groups.length : destination === undefined
+      ? groupIndex + 1 : d.groups.findIndex(group => group.id === destination);
   }
   for (const row of trace)
     if (row.reason === "انتخاب شد" && !chosen.some((r) => r.id === row.id))

@@ -131,6 +131,26 @@ describe.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
         settle(client, request.pool, request.order, { release: true }),
       ).rejects.toThrow("RECONCILIATION_REQUIRED");
     });
+    it("persists routed decisions and holds only the benefits on that route", async () => {
+      const { request, facts, read } = await fixture();
+      const pool = (await read())!;
+      pool.data.groups.push({
+        id: "later", title: "گروه بعدی", policy: "cumulative", limit: 1, lock: false,
+        rules: [{ ...newRule("later_discount"), title: "تخفیف", action: "fixed", amount: 10 }],
+      });
+      pool.data.transitions = [
+        { from: "one", to: null, when: "selected", rule: "sample" },
+        { from: "one", to: "later", when: "always" },
+      ];
+      await db.collection<{ _id: string }>("campaign_pools").replaceOne({ _id: request.pool }, pool);
+      const entry = await reserve(client, request, facts);
+      expect(entry.quote.effects.map(effect => effect.id)).toEqual(["sample"]);
+      expect(entry.quote.trace.find(row => row.id === "later_discount")?.reason).toBe("مسیر اجرا نشده");
+      expect(await reserve(client, request, facts)).toMatchObject({ _id: entry._id, quote: entry.quote });
+      expect(await read()).toMatchObject({ remaining: 0, held: 50, stock: { test: 0 } });
+      await settle(client, request.pool, request.order, { release: true });
+      expect(await read()).toMatchObject({ remaining: 50, held: 0, stock: { test: 1 } });
+    });
     it("only one customer can take the last unit and a failed order releases once", async () => {
       const { request, facts, read } = await fixture();
       const results = await Promise.allSettled(

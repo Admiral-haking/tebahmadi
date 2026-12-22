@@ -3,6 +3,8 @@ import { useState, useRef } from "react";
 import WorkflowInspector from "./WorkflowInspector";
 import WorkflowSimulation from "./WorkflowSimulation";
 import WorkflowBlocks from "./WorkflowBlocks";
+import WorkflowTransitionsEditor from "./WorkflowTransitionsEditor";
+import { copyGroupTransitions, setDefaultTransition, transitionErrors } from "@/campaigns/workflow-transitions";
 import { newRule } from "@/campaigns/templates";
 import { duplicateWorkflowGroup, duplicateWorkflowRule, toggleRuleConnection, type RuleEdge } from "@/campaigns/workflow-connections";
 import {
@@ -38,6 +40,7 @@ export default function Workflow({
   const [clipboard,copyRule]=useState<Rule>();
   const [editing,setEditing]=useState(true), [selectedRule,selectRule]=useState(""), [selectedGroup,selectGroup]=useState("");
   const [newPolicy,setNewPolicy]=useState<keyof typeof policies | "">("");
+  const [flowLink, setFlowLink] = useState(false), [flowSource, setFlowSource] = useState("");
   const pan=useRef<{x:number;y:number;left:number;top:number}|null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const nodes = data.groups.flatMap((g, i) =>
@@ -87,6 +90,13 @@ export default function Workflow({
       if (target) target[edge] = result.rule[edge];
     });
   }
+  function connectGroups(from: string, to: string) {
+    const updated = setDefaultTransition(data.groups, data.transitions ?? [], from, to);
+    setFlowSource("");
+    if (!updated) { warn("مسیر باید به گروه بعدی اشاره کند."); return; }
+    edit(draft => { draft.transitions = updated; });
+    warn("مسیر پیش‌فرض متصل شد.");
+  }
   function move(from: number, to: number) {
     if (!Number.isInteger(from) || !data.groups[from] || from === to) return;
     const groups = [...data.groups];
@@ -102,6 +112,10 @@ export default function Workflow({
         return;
       }
       g.rules.forEach((r) => prior.add(r.id));
+    }
+    if (transitionErrors(groups, data.transitions).length) {
+      warn("این جابه‌جایی مسیرهای گردش کار را نامعتبر می‌کند.");
+      return;
     }
     warn("");
     edit((c) => c.groups.splice(to, 0, ...c.groups.splice(from, 1)));
@@ -121,6 +135,10 @@ export default function Workflow({
         prior.add(candidate.id);
       }
     }
+    if (transitionErrors(draft.groups, draft.transitions).length) {
+      warn("این جابه‌جایی قانون، شرط مسیر را نامعتبر می‌کند.");
+      return;
+    }
     warn("");
     edit(current=>{
       const [moved]=current.groups[fromGroup].rules.splice(fromRule,1);
@@ -133,19 +151,23 @@ export default function Workflow({
       <p>
         عنوان گروه را بکشید تا ترتیب عوض شود. برای ایجاد یا حذف رابطه ابتدا
         قانون مبدأ و سپس مقصد را انتخاب کنید یا مبدأ را روی مقصد بکشید.
-        انتخاب دوبارهٔ همان رابطه آن را حذف می‌کند.
+        انتخاب دوبارهٔ همان رابطه آن را حذف می‌کند. برای اتصال مسیر پیش‌فرض گروه‌ها
+        حالت اتصال مسیر را انتخاب کنید.
       </p>
       <nav>
-        <button type="button" aria-pressed={editing} onClick={() => { setEditing(true); pick(""); }}>ویرایش گره</button>
+        <button type="button" aria-pressed={editing} onClick={() => { setEditing(true); setFlowLink(false); setFlowSource(""); pick(""); }}>ویرایش گره</button>
+        <button type="button" aria-pressed={flowLink} onClick={() => {
+          setFlowLink(!flowLink); setFlowSource(""); setEditing(false); pick(""); warn("");
+        }}>اتصال مسیر گروه‌ها</button>
         {(Object.keys(labels) as Edge[]).map((k) => (
           <button
             key={k}
-            aria-pressed={!editing && k === edge}
+            aria-pressed={!editing && !flowLink && k === edge}
             style={{
               background: colors[k],
               outline: !editing && edge === k ? "3px solid #d5af56" : "",
             }}
-            onClick={() => { mode(k); setEditing(false); pick(""); }}
+            onClick={() => { mode(k); setEditing(false); setFlowLink(false); setFlowSource(""); pick(""); }}
           >
             {labels[k]}
           </button>
@@ -176,13 +198,13 @@ export default function Workflow({
           if (!newPolicy) return;
           const id = freshId();
           edit(d => { d.groups.push({ id, title: "گروه جدید", policy: newPolicy, limit: 1, lock: false, rules: [] }); });
-          selectGroup(id); selectRule(""); setEditing(true); setNewPolicy("");
+          selectGroup(id); selectRule(""); setEditing(true); setFlowLink(false); setFlowSource(""); setNewPolicy("");
         }}>افزودن گروه</button>
         <button type="button" disabled={!group || nodes.length >= 64} onClick={() => {
           if (!group) return;
           const id = freshId();
           edit(d => { d.groups.find(g => g.id === group.id)?.rules.push(newRule(id)); });
-          selectRule(id); selectGroup(""); setEditing(true);
+          selectRule(id); selectGroup(""); setEditing(true); setFlowLink(false); setFlowSource("");
         }}>افزودن قانون به گروه</button>
         <button type="button" disabled={!editing || !selectedRule || nodes.length >= 64} onClick={() => {
           const copy = duplicateWorkflowRule(data.groups, selectedRule, () => "r" + crypto.randomUUID().slice(0, 8));
@@ -193,7 +215,12 @@ export default function Workflow({
         <button type="button" disabled={!editing || !selectedGroup || data.groups.length >= 24} onClick={() => {
           const copy = duplicateWorkflowGroup(data.groups, selectedGroup, () => "r" + crypto.randomUUID().slice(0, 8));
           if (!copy) { warn("سقف تعداد گروه یا قانون پر شده است."); return; }
-          edit(draft => { draft.groups = copy.groups; });
+          const original = data.groups.find(item => item.id === selectedGroup)!;
+          const duplicate = copy.groups.find(item => item.id === copy.selected)!;
+          const ids = new Map(original.rules.map((rule, index) => [rule.id, duplicate.rules[index].id]));
+          const transitions = copyGroupTransitions(data.transitions ?? [], original.id, duplicate.id, ids);
+          if (!transitions) { warn("سقف مسیرهای گردش کار پر شده است."); return; }
+          edit(draft => { draft.groups = copy.groups; if (draft.transitions) draft.transitions = transitions; });
           selectGroup(copy.selected); selectRule(""); warn("");
         }}>تکثیر گروه</button>
         <button disabled={!(editing ? selectedRule : source)} onClick={()=>{
@@ -269,6 +296,20 @@ export default function Workflow({
               style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
               aria-hidden
             >
+              <defs><marker id="workflow-flow-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                <path d="M0 0 L6 3 L0 6 Z" fill="#3159a5" />
+              </marker></defs>
+              {(data.transitions ?? []).map((edge, index) => {
+                const from = data.groups.findIndex(group => group.id === edge.from);
+                const to = edge.to === null ? data.groups.length : data.groups.findIndex(group => group.id === edge.to);
+                if (from < 0 || to <= from) return null;
+                const x = 24 + 314 * (data.groups.length - from - 1) + 112;
+                const target = edge.to === null ? 4 : 24 + 314 * (data.groups.length - to - 1) + 112;
+                const rail = 84 + (index % 3) * 3;
+                return <path key={index} d={`M ${x} 78 V ${rail} H ${target} V 79`}
+                  stroke="#3159a5" strokeWidth="2" fill="none" strokeDasharray={edge.when === "always" ? undefined : "5 3"}
+                  markerEnd="url(#workflow-flow-arrow)" />;
+              })}
               {nodes.flatMap((n) =>
                 (Object.keys(labels) as Edge[]).flatMap((k) =>
                   n.r[k].map((id) => {
@@ -332,12 +373,22 @@ export default function Workflow({
                 dir="rtl"
                 draggable
                 onDragStart={(e) => {
+                  if (flowLink) {
+                    e.dataTransfer.setData("application/x-campaign-flow", g.id);
+                    e.dataTransfer.effectAllowed = "link";
+                    return;
+                  }
                   e.dataTransfer.setData("application/x-group", String(i));
                   e.dataTransfer.effectAllowed="move";
                 }}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault();
+                  if (flowLink) {
+                    const from = e.dataTransfer.getData("application/x-campaign-flow");
+                    if (from) connectGroups(from, g.id);
+                    return;
+                  }
                   const id = e.dataTransfer.getData("application/x-group");
                   if(id)move(Number(id),i);
                   const rule=e.dataTransfer.getData("application/x-rule");
@@ -354,7 +405,13 @@ export default function Workflow({
                   height: 70,
                   overflow: "hidden",
                 }}
-                onClick={() => { if (editing) { selectGroup(g.id); selectRule(""); } else document.getElementById(g.id)?.scrollIntoView(); }}
+                onClick={() => {
+                  if (flowLink) {
+                    if (flowSource) connectGroups(flowSource, g.id);
+                    else { setFlowSource(g.id); warn("گروه مقصد را انتخاب کنید."); }
+                  } else if (editing) { selectGroup(g.id); selectRule(""); }
+                  else document.getElementById(g.id)?.scrollIntoView();
+                }}
               >
                 {i + 1} · {g.title}
                 <br />
@@ -368,6 +425,7 @@ export default function Workflow({
                 aria-pressed={(editing ? selectedRule : source) === r.id}
                 draggable
                 onDragStart={event=>{
+                  if (flowLink) { event.preventDefault(); return; }
                   const node=nodes.find(item=>item.r.id===r.id)!;
                   if (editing) {
                     event.dataTransfer.setData("application/x-rule",node.i+":"+node.j);
@@ -378,16 +436,16 @@ export default function Workflow({
                   }
                 }}
                 onDragOver={event => {
-                  if (!editing && event.dataTransfer.types.includes(edgeDragType)) {
+                  if (!editing && !flowLink && event.dataTransfer.types.includes(edgeDragType)) {
                     event.preventDefault(); event.dataTransfer.dropEffect = "link";
                   }
                 }}
                 onDrop={event => {
-                  if (editing || !event.dataTransfer.types.includes(edgeDragType)) return;
+                  if (editing || flowLink || !event.dataTransfer.types.includes(edgeDragType)) return;
                   event.preventDefault(); event.stopPropagation();
                   connect(r, event.dataTransfer.getData(edgeDragType));
                 }}
-                onClick={() => { if (editing) { selectRule(r.id); selectGroup(""); } else connect(r); }}
+                onClick={() => { if (flowLink) return; if (editing) { selectRule(r.id); selectGroup(""); } else connect(r); }}
                 style={{
                   position: "absolute",
                   left: x,
@@ -421,6 +479,7 @@ export default function Workflow({
         <label><input type="checkbox" checked={group.lock} onChange={event => changeGroup(g => { g.lock = event.target.checked; })} /> قفل انتخاب</label>
       </section>}
       {editing && inspected && <WorkflowInspector key={inspected.id} rule={inspected} change={changeInspected} />}
+      <WorkflowTransitionsEditor data={data} edit={edit} />
       <WorkflowSimulation data={data} edit={edit} />
       <WorkflowBlocks data={data} selected={editing ? inspected : undefined} edit={edit} />
     </section>

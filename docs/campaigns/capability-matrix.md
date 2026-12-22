@@ -13,6 +13,18 @@ Official Zibal sandbox access, production topology and commercial poetry rights
 remain unverified. No production campaign was activated.
 Inspection of the working tree before checkout changes, 2026-12-21.
 
+## Verification update, 2026-12-22, workflow routes
+
+The isolated suite passed 440 tests, TypeScript, ESLint, the production build,
+and 47 browser cases. One desktop-only duplicate viewport sweep is skipped
+because the same eight-width sweep runs in the mobile project. The map now
+creates and displays forward-only group routes. Administrators can set ordered
+conditions on earlier rule selection and a final default route in either the
+map or form. Checkout evaluation and replica-set reservation tests confirm the
+selected route is the route persisted and reserved. No production campaign was
+activated. Zibal's official merchant sandbox, production database topology,
+and production-origin telemetry remain unverified.
+
 | Capability | Initial status | Evidence |
 |---|---|---|
 | Persistence | Verified locally in prior suite | store.ts appends revision IDs and tracks live pointers |
@@ -39,7 +51,7 @@ Verified means observed locally under the conditions in [testing](testing.md). N
 |---|---|---|
 | Persistence | Verified locally | Invoice snapshot, pool, ledger and refund adjustments exercised on replica set. Index script ran twice. |
 | Domain engine | Verified locally for checkout subset | Shared evaluate.ts, priority ordering and explicit cross-pool stacking. Each contributing pool has its own reservation. |
-| Admin | Implemented, partially browser-verified | Operations, SKU picker, ordered workflow, typed relationships, zoom, pan, reusable blocks, draft autosave and revision history. Arbitrary executable graphs remain outside the model. |
+| Admin | Implemented, partially browser-verified | Operations, SKU picker, ordered workflow, typed relationships, forward-only conditional group routes, zoom, pan, reusable blocks, draft autosave and revision history. The shared form and map save the same route configuration. |
 | Storefront | Implemented, partially browser-verified | Guest fortune, PNG, authenticated choice, gift reveal, persisted selection locks and physical gift choice in cart. Yalda appearance and featured variants can be edited in the studio. The featured catalog loader is verified against an isolated database. |
 | Pricing | Implemented, coverage not exhaustive | Shared active-campaign catalog price map feeds home, category/list/search aggregations, product details and variants, related items, favorites, cart availability/suggestions, and Torob/Zarebin feeds. Listing min/max bounds, sort order, filters and card starting price ignore out-of-stock variants. Public feeds and product structured data only claim guest-eligible prices without personal rules or shipping benefits; daily caps are checked against the ledger. The invoice service revalidates the database price and campaign quote before payment. Other catalog prices are conditional display hints; customer eligibility and final amounts remain server evaluated. Administrative and print rendering paths have not been exhaustively verified. |
 | Cart | Verified locally for account sync | Server quote and selection in CartSummary. Authenticated carts and confirmed reward choices persist per account with revision checks and idempotent operations. Checkout compares choices and campaign versions with the server quote. Guest carts merge once; account changes are isolated. Checkout clears only the paid cart revision, preserving later edits and saved lines. See [testing](testing.md). Other drawer and mutation combinations remain unverified. |
@@ -132,8 +144,9 @@ and the invoice keeps component snapshots. The local replica-set test covers
 stacked pricing, settlement, partial refunds, report attribution and missing
 reservation detection. Reports deduplicate orders across selected pools.
 Public prices remain conditional display hints. Run the index script before
-deployment. Arbitrary executable workflow graphs and production origin
-telemetry remain unverified. No campaign was activated.
+deployment. Production origin telemetry remains unverified. The workflow is a
+bounded forward-only graph and does not run arbitrary code. No campaign was
+activated.
 
 ## Measured and guest catalog prices
 

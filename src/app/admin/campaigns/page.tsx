@@ -10,6 +10,7 @@ import AppearanceEditor from "./AppearanceEditor";
 import LandingInformationEditor from "./LandingInformationEditor";
 import TargetingEditor from "./TargetingEditor";
 import FormulaEditor from "./FormulaEditor";
+import WorkflowTransitionsEditor from "./WorkflowTransitionsEditor";
 import { hasTargeting } from "@/campaigns/targeting";
 import { useEditorDrafts, type Draft } from "./useEditorDrafts";
 import { useEffect, useState } from "react";
@@ -607,6 +608,7 @@ export default function Studio() {
           {graph ? "بستن نقشه" : "نمایش نقشه"}
         </button>
         {graph && <Workflow data={d} edit={update} />}
+        {!graph && <WorkflowTransitionsEditor data={d} edit={update} />}
         <p>
           ترتیب از بالا به پایین است. هر وابستگی یا جایگزینی باید به گروه قبلی
           اشاره کند.
