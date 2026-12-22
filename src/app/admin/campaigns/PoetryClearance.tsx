@@ -7,19 +7,25 @@ export default function PoetryClearance() {
   const [config, setConfig] = useState<Clearance>();
   const [fingerprint, setFingerprint] = useState('');
   const [count, setCount] = useState(0);
+  const [source, setSource] = useState<{ attribution: string; sourceUrl: string }>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   async function load() {
     const response = await fetch(url, { cache: 'no-store' });
     if (!response.ok) throw new Error('دریافت وضعیت حقوق استفاده ممکن نشد.');
     const data = await response.json();
-    setConfig(data.config); setFingerprint(data.fingerprint); setCount(data.count);
+    setConfig(data.config); setFingerprint(data.fingerprint); setCount(data.count); setSource(data);
   }
-  useEffect(() => { void load().catch(error => setMessage(error.message)); }, []);
+  useEffect(() => {
+    const refresh = () => { void load().catch(error => setMessage(error.message)); };
+    refresh();
+    window.addEventListener('poetry-clearance-changed', refresh);
+    return () => window.removeEventListener('poetry-clearance-changed', refresh);
+  }, []);
   return <details>
     <summary>تأیید حقوق انتشار اشعار</summary>
     <p>پیش از نمایش عمومی، مجوز استفاده تجاری از همین مجموعه و مشخصات نسخه را بررسی و ثبت کنید. تغییر مجموعه نیازمند تأیید تازه است.</p>
-    <p>منبع <a href="https://ganjoor.net/hafez/ghazal">گنجور</a> · {count.toLocaleString('fa-IR')} غزل</p>
+    <p>منبع {source && <a href={source.sourceUrl} rel="noopener noreferrer">{source.attribution}</a>} · {count.toLocaleString('fa-IR')} غزل</p>
     <p dir="ltr" style={{ overflowWrap: 'anywhere' }}>{fingerprint}</p>
     {config && <form onSubmit={async event => {
       event.preventDefault();

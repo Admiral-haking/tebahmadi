@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Db, MongoClient } from 'mongodb';
 import { z } from 'zod';
 import { cache } from 'react';
-import poems from './hafez.json';
+import { builtinFingerprint, readCorpusInfo } from './poetry-corpus';
 import type { Definition } from './definition';
 import { activeFilter } from './catalog';
 import { connectMongoose, isMongoConfigured } from '@/lib/mongoose';
@@ -11,15 +11,15 @@ import { appearanceReadable } from './appearance';
 import { appearanceSchema } from './appearance-schema';
 import { landingInformationSchema } from './landing-information';
 
-export const poetryFingerprint = createHash('sha256').update(JSON.stringify(poems)).digest('hex');
+export const poetryFingerprint = builtinFingerprint;
 export type PoetryClearance = { approved: boolean; fingerprint: string; edition: string; reference: string };
 const clearanceInput = z.strictObject({
   approved: z.boolean(), edition: z.string().trim().max(200), reference: z.string().trim().max(500),
   version: z.int().nonnegative(),
 }).refine(value => !value.approved || Boolean(value.edition && value.reference));
 export type StoredPoetryClearance = PoetryClearance & { _id: string; version: number };
-export function isCurrentPoetryClearance(row: PoetryClearance | null | undefined) {
-  return Boolean(row?.approved && row.fingerprint === poetryFingerprint &&
+export function isCurrentPoetryClearance(row: PoetryClearance | null | undefined, fingerprint = poetryFingerprint) {
+  return Boolean(row?.approved && row.fingerprint === fingerprint &&
     row.edition?.trim() && row.reference?.trim());
 }
 export type YaldaPool = {
@@ -62,10 +62,11 @@ export async function savePoetryClearance(client: MongoClient, input: unknown, a
   const db = client.db();
   try {
     return await client.withSession(session => session.withTransaction(async () => {
+      const { fingerprint } = await readCorpusInfo(db, session);
       const saved = await db.collection<StoredPoetryClearance>('campaign_publication_settings').findOneAndUpdate(
         { _id: 'hafez', version: value.version },
         { $set: { approved: value.approved, edition: value.edition, reference: value.reference,
-          fingerprint: poetryFingerprint }, $inc: { version: 1 } },
+          fingerprint }, $inc: { version: 1 } },
         { session, upsert: value.version === 0, returnDocument: 'after' },
       );
       if (!saved) throw new Error('VERSION_CONFLICT');
@@ -87,7 +88,8 @@ export const publicYaldaLanding = cache(async function publicYaldaLanding() {
     const mongo = await connectMongoose();
     if (!supportsMongoTransactions()) return null;
     const db = mongo.connection.db!;
-    if (!isCurrentPoetryClearance(await readPoetryClearance(db))) return null;
+    const [clearance, corpus] = await Promise.all([readPoetryClearance(db), readCorpusInfo(db)]);
+    if (!isCurrentPoetryClearance(clearance, corpus.fingerprint)) return null;
     const now = new Date();
     const pools = await db.collection<YaldaPool>('campaign_pools')
       .find({ ...activeFilter(now), 'data.slug': 'yalda' }, {

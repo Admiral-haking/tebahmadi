@@ -7,6 +7,8 @@ import { publicYaldaLanding, reserveFortuneRead } from "@/campaigns/yalda-public
 import { requirePermission } from "@/lib/auth";
 import { randomBytes } from "node:crypto";
 import { issueFortuneReading } from "@/campaigns/fortune-gate";
+import { builtinFingerprint, readActiveCorpus } from "@/campaigns/poetry-corpus";
+import { readPoemSettings } from "@/campaigns/poemSettings";
 export async function POST(request:import("next/server").NextRequest) {
   if (!isAllowedPublicOrigin(request)) return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });
   const preview = request.nextUrl.searchParams.get("preview") === "1";
@@ -32,10 +34,19 @@ export async function POST(request:import("next/server").NextRequest) {
     const blocked=guardPublicWrite(request,preview ? "yalda-preview" : "yalda-fortune",20);
     if(blocked)return blocked;
   }
-  const settings=isMongoConfigured()?await (await connectMongoose()).connection.db!
-    .collection<{_id:number;enabled:boolean;reflection:string}>("campaign_poems")
-    .find({},{projection:{enabled:1,reflection:1}}).limit(495).toArray():[];
-  const result=pickFortune(settings);
+  let result;
+  if (isMongoConfigured()) {
+    try {
+      const db = (await connectMongoose()).connection.db!;
+      const { corpus, fingerprint } = await readActiveCorpus(db);
+      const rows = await readPoemSettings(db, fingerprint);
+      const settings = rows.map(row => ({ _id: typeof row._id === "number" ? row._id : row.number!,
+        enabled: row.enabled, reflection: row.reflection }));
+      result = pickFortune(settings, fingerprint === builtinFingerprint ? undefined : corpus);
+    } catch {
+      return Response.json({error:"مجموعه غزل موقتاً در دسترس نیست."},{status:503,headers:{"Cache-Control":"no-store"}});
+    }
+  } else result = pickFortune([]);
   if(!result)return Response.json({error:"غزلی برای نمایش فعال نیست."},{status:503});
   let newVisitor: string | undefined;
   if (live?.maxReadings) {

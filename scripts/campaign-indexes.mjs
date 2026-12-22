@@ -19,6 +19,8 @@ try {
   await readings.createIndex({ pool: 1, claimedBy: 1 }, { name: "fortune_account_once", unique: true,
     partialFilterExpression: { claimedBy: { $type: "string" } } });
   await readings.createIndex({ expiresAt: 1 }, { name: "fortune_reading_expiry", expireAfterSeconds: 0 });
+  await client.db().collection("campaign_poetry_editions").createIndex(
+    { publishedAt: -1, _id: 1 }, { name: "campaign_poetry_edition_history" });
   const drafts = client.db().collection("campaign_editor_drafts");
   await drafts.createIndex({ owner: 1, updated: -1 }, { name: "campaign_editor_draft_owner" });
   await drafts.createIndex({ expires: 1 }, { expireAfterSeconds: 0, name: "campaign_editor_draft_expiry" });

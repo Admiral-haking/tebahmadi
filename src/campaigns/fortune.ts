@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
 import poems from "./hafez.json";
+import type { PoetryCorpus } from "./poetry-corpus";
 
 const themes = [
   [
@@ -23,14 +24,16 @@ const themes = [
 export function readFortune() {
   return pickFortune([])!;
 }
-export function pickFortune(settings: { _id:number;enabled:boolean;reflection:string }[]) {
+export function pickFortune(settings: { _id:number;enabled:boolean;reflection:string }[], corpus?: PoetryCorpus) {
   const config=new Map(settings.map(row=>[row._id,row]));
-  const available=poems.map((_,i)=>i).filter(i=>config.get(i+1)?.enabled!==false);
+  const collection = corpus ? corpus.poems.map(poem => poem.lines) : poems;
+  const available=collection.map((_,i)=>i).filter(i=>config.get(i+1)?.enabled!==false);
   if(!available.length)return null;
   const index=available[randomInt(available.length)];
-  const lines = poems[index];
+  const lines = collection[index];
   const reflection =
     themes.find(([pattern]) => pattern.test(lines.join(" ")))?.[1] ??
     "این غزل را یک بار دیگر آهسته بخوان. آن بیتی که در ذهنت می‌ماند شاید راهی برای روشن‌تر دیدن آرزویت باشد.";
-  return { number: index + 1, lines, reflection:config.get(index+1)?.reflection || reflection };
+  return { number: index + 1, lines, reflection:config.get(index+1)?.reflection || reflection,
+    ...(corpus ? { attribution: corpus.attribution, sourceUrl: corpus.sourceUrl, edition: corpus.edition } : {}) };
 }

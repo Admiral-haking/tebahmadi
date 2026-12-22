@@ -2,8 +2,8 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { HttpError, requirePermission } from '@/lib/auth';
 import { connectMongoose } from '@/lib/mongoose';
-import { poetryFingerprint, readPoetryClearance, savePoetryClearance } from '@/campaigns/yalda-publication';
-import poems from '@/campaigns/hafez.json';
+import { readPoetryClearance, savePoetryClearance } from '@/campaigns/yalda-publication';
+import { readCorpusInfo } from '@/campaigns/poetry-corpus';
 
 const reply = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } });
@@ -22,9 +22,9 @@ export async function GET(req: NextRequest) {
   try {
     await admin(req);
     const mongo = await connectMongoose();
-    const row = await readPoetryClearance(mongo.connection.db!);
+    const [row, corpus] = await Promise.all([readPoetryClearance(mongo.connection.db!), readCorpusInfo(mongo.connection.db!)]);
     return reply({ config: row ?? { approved: false, edition: '', reference: '', version: 0 },
-      fingerprint: poetryFingerprint, count: poems.length });
+      fingerprint: corpus.fingerprint, count: corpus.count, attribution: corpus.attribution, sourceUrl: corpus.sourceUrl });
   } catch (error) { return failure(error); }
 }
 export async function POST(req: NextRequest) {

@@ -78,3 +78,13 @@ Built-in image generation prompts
 
 1. Create an original high-end Persian Yalda Night campaign illustration for an Iranian herbal wellness e-commerce website, landscape 3:2. A closed luxurious deep burgundy and antique gold gift box with elaborate restrained Persian floral illumination and miniature-painting-inspired gold arabesques on its lid, tied with emerald silk ribbon, resting on rich woven Persian textiles. Surround with a few natural ruby pomegranate seeds, delicate dried medicinal herbs and warm candlelight. Cinematic chiaroscuro, tactile realistic paper and silk, dark midnight navy and pomegranate burgundy surroundings, warm antique gold highlights, refined sophisticated Iranian art direction. Composition centered, box fully visible with breathing room, richly detailed yet uncluttered, striking photographic realism with subtle traditional Persian miniature ornamentation. No lettering, no text, no logos, no people. Designed as a standalone decorative product image for a gift reveal.
 2. Edit this exact Persian Yalda gift box photograph into a matching second frame. Keep the camera, composition, tablecloth, candlelight, herbs, pomegranates and lighting as close as possible to the original. The ornate burgundy and gold box is now open, its lid lifted and tilted gently behind the box, the emerald ribbon loosened on the textile. Inside is soft warm golden light reflecting off pale parchment tissue paper with a tiny scattering of fine gold dust. Do not include products, writing, letters, logos, people, or extra boxes. Retain premium photographic realism and detailed Persian floral ornamentation. Landscape 3:2.
+
+## Managed editions
+
+Administrators can edit and import a sourced poetry corpus as a private draft.
+Publishing requires an explicit commercial-rights assertion and reference for
+that exact version. The active corpus and its clearance are updated atomically.
+This does not enable a campaign. Per-poem settings are scoped to the corpus
+fingerprint, so a changed edition does not inherit unrelated interpretations.
+The bundled Ganjoor edition remains the default until an administrator publishes
+a managed edition. Rights and textual authenticity still require human review.

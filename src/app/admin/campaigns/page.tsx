@@ -1,5 +1,6 @@
 "use client";
 import Poems from "./Poems";
+import PoetryCorpusEditor from "./PoetryCorpusEditor";
 import PoetryClearance from "./PoetryClearance";
 import dynamic from "next/dynamic";
 import VariantPicker from "./VariantPicker";
@@ -264,6 +265,7 @@ export default function Studio() {
   return (
     <main className={css.studio} dir="rtl">
       <h1>مرکز مدیریت جشنواره‌ها</h1>
+      <PoetryCorpusEditor />
       <Poems />
       <PoetryClearance />
       <p>

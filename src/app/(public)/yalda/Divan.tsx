@@ -87,7 +87,7 @@ export default function Divan({
     const rows = [
       "غزل شمارهٔ " + poem.number.toLocaleString("fa-IR") + " حافظ",
       ...poem.lines,
-      "گنجور · ویکی‌درج",
+      poem.attribution ?? "گنجور · ویکی‌درج",
     ];
     const text = rows.join("\n");
     try {
@@ -181,8 +181,8 @@ export default function Divan({
           {poem.lines.map((line, i) => (
             <div key={i}>{line}</div>
           ))}
-          <a href={"https://ganjoor.net/hafez/ghazal/sh" + poem.number}>
-            گنجور • ویکی‌درج
+          <a href={poem.sourceUrl ?? ("https://ganjoor.net/hafez/ghazal/sh" + poem.number)} rel="noopener noreferrer">
+            {poem.attribution ?? "گنجور • ویکی‌درج"}
           </a>
           <h3>{copy.reflection}</h3>
           <p>{poem.reflection}</p>
