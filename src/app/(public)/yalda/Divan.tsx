@@ -196,11 +196,11 @@ export default function Divan({
       <button disabled={busy} onClick={read}>
         {busy ? "در حال گشودن دیوان…" : poem ? copy.again : copy.read}
       </button>
-      {poem && copy.gift && <section className={s.giftSection}>
+      {poem && copy.gift && <section className={s.giftSection} aria-label={copy.gift.title}>
         <p>{copy.gift.intro}</p>
         <GiftArtwork key={[appearance.giftClosedArtworkId, appearance.giftOpenArtworkId].join(":")}
           open={giftOpen} appearance={appearance} />
-        {!giftOpen && <button aria-expanded={false} aria-controls="yalda-gift-result"
+        {!giftOpen && <button aria-controls="yalda-gift-result"
           onClick={() => setGiftOpen(true)}>{copy.gift.open}</button>}
         <div id="yalda-gift-result" hidden={!giftOpen} className={s.giftResult}>
           <h2 tabIndex={-1} ref={giftHeading}>{copy.gift.title}</h2>

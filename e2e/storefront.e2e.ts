@@ -211,6 +211,9 @@ test('administrator previews a fortune and downloads its image without issuing a
   expect(download.suggestedFilename()).toMatch(/^hafez-\d+\.png$/);
   await page.getByRole('button', { name: 'هدیه‌ام را باز کن' }).click();
   await expect(page.getByText('در پیش‌نمایش هدیه واقعی صادر نمی‌شود.')).toBeVisible();
+  const giftHeading = page.locator('#yalda-gift-result h2');
+  await expect(giftHeading).toBeFocused();
+  await expect(page.getByRole('region', { name: (await giftHeading.textContent())! })).toBeVisible();
   const opened = page.locator('img[src*="yalda-gift-open"]');
   await expect.poll(() => opened.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   if (process.env.E2E_CAPTURE_DIR) {
