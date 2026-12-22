@@ -97,3 +97,16 @@ This low-impact sample did not reproduce a 6.54-second delay. It observed a
 establishes a tail distribution nor identifies server, database, CDN or
 network responsibility. Production origin spans, cache observations, and
 host CPU/memory/event-loop telemetry are still unavailable from this client.
+
+## 2026-12-22 · ArvanCloud configuration inspection
+
+Read-only ArvanCloud API inspection found `tebahmadi.ir` active with DNS cloud
+enabled and the current nameservers `g.ns.arvancdn.ir` and `v.ns.arvancdn.ir`.
+The apex and `www` A records are proxied with a configured TTL of 120 seconds.
+The domain's aggregated report flag is off, and the account has no Edge
+Compute instances. A live `dig` query from the development host returned the
+same nameserver pair and ArvanCloud addresses. No DNS, CDN, firewall, cache or
+routing settings were changed. These facts explain why this inspection cannot
+provide request-level CDN timing or origin CPU/database telemetry; origin
+instrumentation or an approved reporting configuration is still needed for
+the 6.54-second tail diagnosis.
