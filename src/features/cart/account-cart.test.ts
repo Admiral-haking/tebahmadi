@@ -28,6 +28,16 @@ describe('account cart merging', () => {
 });
 
 describe('account cart operations', () => {
+  it('persists confirmed reward choices for the account without importing guest choices', () => {
+    const initial = { cart: emptyAccountCart(), revision: 0, receipts: [], guestImports: [] };
+    const selection = { context: 'pool_1:1', ids: ['gift'] };
+    const result = applyAccountCartOperation(initial, { id: 'choose', revision: 0,
+      action: { type: 'SET_CAMPAIGN_SELECTION', selection } });
+    expect(result.document.cart.campaignSelection).toEqual(selection);
+    const merged = mergeGuestCart(result.document.cart, { ...emptyAccountCart(),
+      campaignSelection: { context: 'other:1', ids: ['other'] } });
+    expect(merged.campaignSelection).toEqual(selection);
+  });
   it('binds checkout only to the same purchased quantities and units', () => {
     const cart = { ...emptyAccountCart(), lines: [line] };
     expect(matchesCheckoutCart(cart, [{ productId: line.productId, variantId: line.variantId, qty: 2 }])).toBe(true);

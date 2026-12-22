@@ -115,3 +115,7 @@ The public catalog projection was also checked against an isolated replica set.
 The subsequent full run passed 365 tests, ESLint, TypeScript, the production
 build and all 14 browser cases. Public feeds and product structured data omit
 personalized, shipping-dependent and daily-capped campaign prices.
+
+The account cart also persists confirmed reward choices and their campaign
+versions. The browser gift journey checks the saved choice and restores it
+after reload. Checkout rejects a different saved selection or campaign version.

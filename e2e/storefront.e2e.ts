@@ -101,7 +101,7 @@ test('customer cannot read policy settings', async ({ context, baseURL }) => {
 });
 
 test('customer selects and confirms a physical gift in the real cart', async ({ page, context, baseURL }) => {
-  await authenticate(context, 'customer', baseURL!);
+  const owner = await authenticate(context, 'customer', baseURL!);
   await page.goto('/product/' + fixture.slug);
   await page.getByRole('button', { name: 'افزودن به سبد خرید' }).first().click();
   await page.goto('/cart?campaign=e2e');
@@ -116,6 +116,17 @@ test('customer selects and confirms a physical gift in the real cart', async ({ 
   await dialog.getByRole('button', { name: 'تأیید', exact: true }).click();
   await dialog.getByRole('button', { name: 'بستن', exact: true }).click();
   await expect(page.getByText(/هدیه · محصول هدیه آزمایشی/)).toBeVisible();
+  await expect.poll(async () => {
+    const response = await context.request.get('/api/account/cart', { headers: { 'x-cart-owner': owner } });
+    return (await response.json()).cart.campaignSelection?.ids ?? [];
+  }).toHaveLength(1);
+  await page.reload();
+  await page.getByRole('button', { name: 'ثبت نشانی و ادامه' }).first().click();
+  await page.getByLabel('کد پستی *').fill('1234567890');
+  await page.getByRole('radio', { name: /ارسال آزمایشی/ }).or(
+    page.getByRole('button', { name: /ارسال آزمایشی/ }),
+  ).first().click();
+  await expect(page.getByText(/هدیه · محصول هدیه آزمایشی/)).toBeVisible({ timeout: 20_000 });
 });
 
 test('checkout verifies the local Zibal fixture once and preserves the paid gift order', async ({ page, context, baseURL }) => {

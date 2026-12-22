@@ -192,7 +192,9 @@ export function useAccountCartSync(
   useEffect(() => {
     if (!hydrated || !guestWritable || status !== 'unauthenticated' || current.current) return;
     try {
-      const serialized = JSON.stringify(withoutCartAddress(state));
+      const { campaignSelection: _selection, ...guest } = withoutCartAddress(state);
+      void _selection;
+      const serialized = JSON.stringify(guest);
       if (localStorage.getItem(storageKey) !== serialized) {
         localStorage.setItem(storageKey, serialized);
         localStorage.setItem(updatedKey, String(Date.now()));

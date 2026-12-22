@@ -127,6 +127,7 @@ type CartContextValue = {
   setTransportId: (transportId: string | null) => void;
   setAddress: (address: CartAddress | null) => void;
   setAttribution: (attribution: CartAttribution | undefined) => void;
+  setCampaignSelection: (selection: CartState['campaignSelection']) => void;
   syncLineConstraints: (
     variantId: string,
     constraints: { minimumOrderQuantity?: number; maximumOrderQuantity?: number },
@@ -199,6 +200,8 @@ export function CartProvider({
   const setOfferCode = useCallback((code: string | null) => dispatchCart({ type: 'SET_OFFER_CODE', code }), [dispatchCart]);
   const setTransportId = useCallback((transportId: string | null) => dispatchCart({ type: 'SET_TRANSPORT_ID', transportId }), [dispatchCart]);
   const setAddress = useCallback((address: CartAddress | null) => dispatchCart({ type: 'SET_ADDRESS', address }), [dispatchCart]);
+  const setCampaignSelection = useCallback((selection: CartState['campaignSelection']) =>
+    dispatchCart({ type: 'SET_CAMPAIGN_SELECTION', selection }), [dispatchCart]);
   const setAttribution = useCallback(
     (attribution: CartAttribution | undefined) => dispatchCart({ type: 'SET_ATTRIBUTION', attribution: normalizeAttribution(attribution) }),
     [dispatchCart],
@@ -248,6 +251,7 @@ export function CartProvider({
       setTransportId,
       setAddress,
       setAttribution,
+      setCampaignSelection,
       syncLineConstraints,
     }),
     [
@@ -266,6 +270,7 @@ export function CartProvider({
       setTransportId,
       setAddress,
       setAttribution,
+      setCampaignSelection,
       syncLineConstraints,
     ],
   );

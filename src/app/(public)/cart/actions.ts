@@ -28,6 +28,7 @@ import { getVisiblePaymentGateways } from '@/payments/paymentGatewayControls';
 import { normalizeAndValidateShippingAddress } from '@/orders/validation/shipping-address';
 import { readAccountCart } from '@/features/cart/account-cart-store';
 import { matchesCheckoutCart } from '@/features/cart/account-cart';
+import { matchesCheckoutSelection } from '@/features/cart/campaign-selection';
 
 const cartLineSchema = z.object({
   productId: z.string().min(1),
@@ -562,7 +563,8 @@ export async function checkoutAndPayAction(
     if(pricing.campaign?.summary.token!==parsed.campaignToken)throw Error('CAMPAIGN_CHANGED')
     if (!guest) {
       const cart = await readAccountCart(InvoiceModel.db.db!, new Types.ObjectId(userId));
-      if (!matchesCheckoutCart(cart.cart, normalizedLines)) {
+      if (!matchesCheckoutCart(cart.cart, normalizedLines) ||
+          !matchesCheckoutSelection(cart.cart, parsed.campaignSelected ?? [], pricing.campaign?.summary)) {
         return { ok: false, error: 'سبد خرید تغییر کرده است. سبد را بررسی و دوباره تلاش کنید.' };
       }
       invoiceInput.accountCartRevision = cart.revision;

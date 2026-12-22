@@ -13,7 +13,7 @@ export async function reconcilePaidAccountCart(db: Db, invoiceId: ObjectId) {
   const carts = db.collection('account_carts');
   const result = await carts.updateOne({ _id: invoice.userId, revision: invoice.accountCartRevision }, {
     $set: { 'cart.lines': [], 'cart.offerCode': null, 'cart.transportId': null, lastClearedInvoice: invoiceId },
-    $unset: { 'cart.attribution': '' }, $inc: { revision: 1 },
+    $unset: { 'cart.attribution': '', 'cart.campaignSelection': '' }, $inc: { revision: 1 },
   });
   const alreadyCleared = result.modifiedCount === 1 || !!await carts.findOne({
     _id: invoice.userId, lastClearedInvoice: invoiceId,

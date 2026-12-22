@@ -1,6 +1,6 @@
 import {
   applyQuantityConstraints, STOREFRONT_SHIPPING_PAYMENT_METHOD,
-  type CartAddress, type CartAttribution, type CartLine, type CartState,
+  type CartAddress, type CartAttribution, type CartLine, type CartState, type CampaignSelection,
 } from './cart-domain';
 
 export const normalizeOfferCode = (code: string | null | undefined): string | null => {
@@ -36,6 +36,7 @@ export type CartAction =
   | { type: 'SET_OFFER_CODE'; code: string | null }
   | { type: 'SET_TRANSPORT_ID'; transportId: string | null }
   | { type: 'SET_ADDRESS'; address: CartAddress | null }
+  | { type: 'SET_CAMPAIGN_SELECTION'; selection?: CampaignSelection }
   | { type: 'SET_ATTRIBUTION'; attribution: CartAttribution | undefined };
 
 const isPerUnit = (line: CartLine) => line.priceModel === 'per_unit';
@@ -206,6 +207,14 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
     case 'SET_ADDRESS': {
       if (JSON.stringify(state.address) === JSON.stringify(action.address)) return state;
       return { ...state, address: action.address };
+    }
+    case 'SET_CAMPAIGN_SELECTION': {
+      if (!action.selection) {
+        const { campaignSelection: _selection, ...next } = state;
+        void _selection;
+        return next;
+      }
+      return { ...state, campaignSelection: action.selection };
     }
     case 'SET_ATTRIBUTION': {
       return { ...state, attribution: action.attribution };

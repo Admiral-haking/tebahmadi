@@ -7,6 +7,11 @@ const quantity = z.number().finite().min(0).max(1_000_000);
 const constraint = z.number().finite().positive().max(1_000_000).optional();
 const attribution = z.object({ campaign: z.string().max(120).optional(),
   source: z.string().max(120).optional(), medium: z.string().max(120).optional() });
+const selection = z.object({
+  context: z.string().max(3000).regex(/^[a-zA-Z0-9_-]{1,80}:[1-9]\d*(?:,[a-zA-Z0-9_-]{1,80}:[1-9]\d*){0,31}$/),
+  ids: z.array(z.string().regex(/^(?:[a-z][a-z0-9_-]{0,47}|[a-zA-Z0-9_-]{1,80}~[a-z][a-z0-9_-]{0,47})$/)).min(1).max(2048)
+    .refine(ids => new Set(ids).size === ids.length),
+});
 const line = z.object({
   productId: id, variantId: id, productSlug: z.string().max(200), title: z.string().max(300), sku: z.string().min(1).max(120),
   priceModel: z.enum(['fixed', 'per_unit']), unitOfMeasure: unit.optional(),
@@ -35,6 +40,7 @@ const action = z.discriminatedUnion('type', [
   z.object({ type: z.literal('SET_OFFER_CODE'), code: z.string().max(40).nullable() }),
   z.object({ type: z.literal('SET_TRANSPORT_ID'), transportId: id.nullable() }),
   z.object({ type: z.literal('SET_ATTRIBUTION'), attribution: attribution.optional() }),
+  z.object({ type: z.literal('SET_CAMPAIGN_SELECTION'), selection: selection.optional() }),
   z.object({ type: z.literal('MERGE_GUEST'), guestId: z.string().uuid(), cart }),
 ]);
 export const accountCartOperationSchema = z.object({ id: z.string().uuid(),

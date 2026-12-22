@@ -14,6 +14,7 @@ import { useTransportOptions } from './useTransportOptions';
 
 import {useAuth} from '@/auth/auth-context';
 import { useCart } from './useCart';
+import { campaignSelectionContext } from '@/features/cart/campaign-selection';
 import {
   CHECKOUT_ATTEMPT_STORAGE_KEY,
   CHECKOUT_GATEWAY_STORAGE_KEY,
@@ -24,6 +25,7 @@ import type { PaymentGateway } from '@/payments/paymentTypes';
 
 const formatToman = (value: number) =>
   `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 }).format(Math.max(0, Math.floor(value)))} تومان`;
+const NO_SELECTIONS: string[] = [];
 
 
 const computeLocalEstimate = (lines: ReturnType<typeof useCart>['lines']) => {
@@ -62,15 +64,17 @@ export default function CartSummary({
   beforeCheckout?: () => boolean;
   campaignFocus?: string;
 }) {
-  const { lines, state, flush } = useCart();
+  const { lines, state, flush, setCampaignSelection } = useCart();
   const [isFlushing, setIsFlushing] = useState(false);
   const flushingRef = useRef(false);
   const {user}=useAuth()
-  const [campaignSelected,selectCampaign]=useState<string[]>([])
-  const [selectionPool,setSelectionPool]=useState<string>()
+  const campaignSelected = state.campaignSelection?.ids ?? NO_SELECTIONS;
+  const selectionPool = state.campaignSelection?.context;
+  const selectionKey = JSON.stringify([user?.id, state.campaignSelection]);
+  const [quotedSelectionKey,setQuotedSelectionKey]=useState("")
   const [selectionNotice,setSelectionNotice]=useState("")
   const [refresh,requote]=useState(0)
-  useEffect(()=>{selectCampaign([]);setSelectionPool(undefined);setSelectionNotice("")},[user?.id])
+  useEffect(()=>{setSelectionNotice("")},[user?.id])
 
   useTransportOptions();
 
@@ -153,6 +157,7 @@ export default function CartSummary({
           .then((result) => {
             if(stale)return;
             setPricingResult(result);
+            setQuotedSelectionKey(selectionKey);
             if (result.status === 'error' || result.status === 'incomplete') {
               setPricingMessage(result.message ?? null);
             } else {
@@ -173,15 +178,14 @@ export default function CartSummary({
     }, 400);
 
     return () => {stale=true;clearTimeout(timer)};
-  }, [lines, state,campaignSelected,user?.id,selectedGateway,refresh]);
+  }, [lines, state,campaignSelected,user?.id,selectedGateway,refresh,selectionKey]);
   const promotion=pricingResult.status==="success"?pricingResult.campaign:null
-  const selectionContext = promotion?.summary.components ? "stack" : promotion?.summary.pool
+  const selectionContext = campaignSelectionContext(promotion?.summary);
   useEffect(()=>{
-    if(pricingResult.status!=="success" || !selectionPool || selectionContext===selectionPool)return
-    selectCampaign([])
-    setSelectionPool(undefined)
+    if(pricingResult.status!=="success" || quotedSelectionKey!==selectionKey || !selectionPool || selectionContext===selectionPool)return
+    setCampaignSelection(undefined)
     setSelectionNotice("شرایط جشنواره تغییر کرده است. هدایا را دوباره بررسی کنید.")
-  },[pricingResult,selectionContext,selectionPool])
+  },[pricingResult,selectionContext,selectionPool,quotedSelectionKey,selectionKey,setCampaignSelection])
   const sendCampaignEvent=(event:string,id?:string)=>{
     if(!promotion)return
     const parts=promotion.summary.components ?? [promotion.summary]
@@ -193,11 +197,12 @@ export default function CartSummary({
   }
   const changeCampaignSelection=(id:string,checked:boolean,conflicts:string[])=>{
     if(!promotion)return
-    setSelectionPool(!checked && campaignSelected.every(value=>value===id) ? undefined : selectionContext)
     setSelectionNotice("")
     for(const removed of conflicts)sendCampaignEvent("reward_removed",removed)
     sendCampaignEvent(checked?"reward_selected":"reward_removed",id)
-    selectCampaign(prev=>checked?[...prev.filter(value=>value!==id&&!conflicts.includes(value)),id]:prev.filter(value=>value!==id))
+    const ids = checked ? [...campaignSelected.filter(value=>value!==id&&!conflicts.includes(value)),id]
+      : campaignSelected.filter(value=>value!==id);
+    setCampaignSelection(ids.length && selectionContext ? { context: selectionContext, ids } : undefined);
   }
   useEffect(()=>{
     if(!promotion)return;
@@ -393,7 +398,7 @@ export default function CartSummary({
           {!!promotion.summary.shippingSavings&&<Line label="کاهش هزینه ارسال" value={formatToman(promotion.summary.shippingSavings)}/>}
           <Typography variant="caption">تا {new Date(promotion.summary.end).toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</Typography>
         </Box>}
-        {!!campaignSelected.length&&<Button onClick={()=>{selectCampaign([]);setSelectionPool(undefined)}}>لغو انتخاب‌های جشنواره</Button>}
+        {!!campaignSelected.length&&<Button onClick={()=>setCampaignSelection(undefined)}>لغو انتخاب‌های جشنواره</Button>}
         <Line label="جمع جزء" value={formatToman(pricingReady?totals.subtotal:totals.subtotal+totals.discountTotal)} />
         <Line
           label="تخفیف"
