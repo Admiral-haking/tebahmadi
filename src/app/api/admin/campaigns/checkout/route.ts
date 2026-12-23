@@ -1,7 +1,7 @@
 import {ObjectId} from "mongodb";
 import {dailyReport,paymentDayReport,rewardReport,productReport,reportPeriod} from "@/campaigns/report";
 import {customerCohortReport} from "@/campaigns/customer-cohorts";
-import { giftRules, giftInventory } from "@/campaigns/gifts";
+import { giftRules, giftInventoryForRules } from "@/campaigns/gifts";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { HttpError, requirePermission } from "@/lib/auth";
@@ -215,10 +215,12 @@ async function handle(req: NextRequest, write: boolean) {
         data.freight !== null || !data.prices.length ||
         (data.groups.length > 0 && !guestRewardsEligible(guestPool))))
       return reply({ error: "قیمت عمومی مهمان فقط با قیمت کالا و قواعد هدیه/ارسال امن، بدون شرط شخصی یا سقف هر مشتری مجاز است." }, 422);
-    const giftSkus = [...new Set(giftRules(data).map((r) => r.sku))];
+    const campaignGiftRules = giftRules(data);
+    const giftSkus = [...new Set(campaignGiftRules.map((r) => r.sku))];
     if (giftSkus.length && command.giftFreightCap === undefined)
       return reply({ error: "سقف هزینهٔ حمل اضافهٔ هدیه را تعیین کنید." }, 422);
-    const gifts = await giftInventory(db, giftSkus, undefined, { includeUnavailable: command.guestRewards === true });
+    const gifts = await giftInventoryForRules(db, campaignGiftRules, undefined,
+      { includeUnavailable: command.guestRewards === true });
     if (gifts.size !== giftSkus.length)
       return reply({ error: "موجودی یا شناسهٔ تنوع هدیه معتبر نیست." }, 422);
     if (command.guestRewards) {
@@ -277,9 +279,9 @@ async function handle(req: NextRequest, write: boolean) {
       checkout: {
         refund: command.refund,
         stacking: command.stacking ?? "exclusive",
-        mappings: [...gifts.values()].map((g) => ({
+        mappings: [...gifts.values()].filter((g) => g.source === "catalog" && g.variantId).map((g) => ({
           sku: g.sku,
-          variant: g.variantId,
+          variant: g.variantId!,
         })),
         catalog: command.catalog === true,
         guestPricing: command.guestPricing === true,

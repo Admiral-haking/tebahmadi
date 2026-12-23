@@ -83,6 +83,7 @@ export interface InvoicePricingInput {
 
 interface InvoiceLineSnapshot {
   giftRule?:string;
+  customGift?:boolean;
   productId: Types.ObjectId;
   productSlug: string;
   variantId: Types.ObjectId;
@@ -245,7 +246,7 @@ function buildInvoiceTrackerPayload(invoice: InvoiceDocument) {
       title: item.variantSummary || item.title || "xxx",
       quantity: item.qty ?? item.requestedQty ?? 0,
       src: item.mediaId ? `/api/media/${item.mediaId}` : '/product-placeholder.svg',
-      url: `/product/${item.productSlug}`,
+      url: item.customGift ? "/" : `/product/${item.productSlug}`,
       trackingCode,
       city: invoice.addressSnapshot?.city,
       state: invoice.addressSnapshot?.state
@@ -574,7 +575,7 @@ export async function adjustInventoryForInvoice(
   session?: ClientSession,
   deferredStock?: SyncStockProps,
 ) {
-  const lines = invoice.lines ?? [];
+  const lines = (invoice.lines ?? []).filter((line) => !line.customGift);
   if (lines.length === 0) {
     return;
   }
@@ -1079,13 +1080,39 @@ async function computePricing(
       lines:builtLines.map(l=>({...l.invoiceLine,categoryIds:l.offerLine.categoryIds})),
       selected:input.campaignRequest!.selected,
       async prepareGifts(items){
-        const gifts=await buildLines(items.map(({productId,variantId})=>({productId,variantId,qty:1})),now,options.session);
-        giftLines=gifts.builtLines.map(({invoiceLine},i)=>{
-          if(invoiceLine.sku!==items[i].sku || invoiceLine.priceModel!=="fixed" || invoiceLine.unitPriceBase!==items[i].retail)throw Error("GIFT_UNAVAILABLE");
-          return {...invoiceLine,title:"هدیه · "+invoiceLine.title,unitPriceEffective:0,variantOfferAmount:invoiceLine.unitPriceBase,lineTotal:0};
+        const catalogItems = items.filter((item) => item.source === "catalog");
+        const customItems = items.filter((item) => item.source === "custom");
+        if (catalogItems.some((item) => !item.productId || !item.variantId)) throw Error("GIFT_UNAVAILABLE");
+        const catalogGifts = catalogItems.length
+          ? await buildLines(catalogItems.map((item) => ({ productId: item.productId!, variantId: item.variantId!, qty: 1 })), now, options.session)
+          : undefined;
+        const catalogLines = catalogGifts?.builtLines.map(({ invoiceLine }, index) => {
+          const item = catalogItems[index];
+          if (invoiceLine.sku !== item.sku || invoiceLine.priceModel !== "fixed" || invoiceLine.unitPriceBase !== item.retail)
+            throw Error("GIFT_UNAVAILABLE");
+          return { ...invoiceLine, title: "هدیه · " + invoiceLine.title,
+            unitPriceEffective: 0, variantOfferAmount: invoiceLine.unitPriceBase, lineTotal: 0 };
+        }) ?? [];
+        let catalogIndex = 0;
+        const customLines = new Map(customItems.map((item) => [item.sku, item]));
+        giftLines = items.map((item) => {
+          if (item.source === "catalog") return catalogLines[catalogIndex++];
+          const custom = customLines.get(item.sku);
+          if (!custom || !Number.isSafeInteger(custom.retail) || custom.retail < 0 ||
+              !Number.isSafeInteger(custom.weightGrams) || custom.weightGrams! < 1)
+            throw Error("GIFT_UNAVAILABLE");
+          customLines.delete(item.sku);
+          return {
+            productId: new Types.ObjectId(), productSlug: "custom-gift", variantId: new Types.ObjectId(),
+            sku: custom.sku, title: "هدیه · " + custom.title, variantSummary: "هدیهٔ سفارشی",
+            priceModel: "fixed" as const, qty: 1, unitPriceBase: custom.retail,
+            variantOfferAmount: custom.retail, unitPriceEffective: 0, lineTotal: 0,
+            weightGrams: custom.weightGrams, customGift: true,
+          };
         });
-        Object.assign(productTypeVersions,gifts.productTypeVersions);
-        giftWeight=gifts.totalWeightGrams;
+        if (giftLines.some((line) => !line)) throw Error("GIFT_UNAVAILABLE");
+        if (catalogGifts) Object.assign(productTypeVersions,catalogGifts.productTypeVersions);
+        giftWeight=(catalogGifts?.totalWeightGrams ?? 0) + customItems.reduce((sum, item) => sum + (item.weightGrams ?? 0), 0);
         if(!giftWeight)return 0;
         const packed=await quoteShipping({carrierId:input.transportId,totalWeightGrams:totalWeightGrams+giftWeight,
           destinationState:input.address?.state,destinationCity:input.address?.city,destinationRegion:input.address?.city??input.address?.state});

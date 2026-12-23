@@ -15,6 +15,7 @@ type Card = RewardChoice & {
   groupTitle: string;
   minimum: number;
   gift?: string;
+  giftSource?: "catalog" | "custom";
   giftSku?: string;
   giftProductId?: string;
   giftMediaId?: string;
@@ -36,6 +37,7 @@ function GiftDetails({ card }: { card: Card }) {
       loading="lazy" transparentBackground containerStyle={{ borderRadius: 8 }} />}
     <Box sx={{ minWidth: 0 }}>
       {card.gift && <Typography variant="body2">{card.gift}</Typography>}
+      {card.giftSource === "custom" && <Typography variant="caption" color="success.main">گیفت ویژهٔ جشنواره</Typography>}
       {variantLabel(card) && <Typography variant="body2">{variantLabel(card)}</Typography>}
       {card.giftSku && <Typography variant="caption" component="div">کد تنوع <bdi>{card.giftSku}</bdi></Typography>}
     </Box>
@@ -59,7 +61,7 @@ function RewardCard({ cards, selected, choose }: {
         sx={{ display: "block", width: "100%", minHeight: 40, mt: 0.5, px: 1, border: "1px solid",
           borderColor: "divider", borderRadius: 1, bgcolor: "background.paper", color: "text.primary" }}>
         {cards.map(item => <option key={item.id} value={item.id}>
-          {[variantLabel(item), item.giftSku, item.reason === "موجودی کافی نیست" ? "ناموجود" : ""].filter(Boolean).join(" · ")}
+          {[item.gift, variantLabel(item), item.giftSku, item.reason === "موجودی کافی نیست" ? "ناموجود" : ""].filter(Boolean).join(" · ")}
         </option>)}
       </Box>
     </Box>}

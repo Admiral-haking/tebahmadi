@@ -8,6 +8,7 @@ const lineSchema = new Schema(
   {
     productId: { type: Schema.Types.ObjectId, required: true },
     giftRule: {type:String,immutable:true},
+    customGift: { type: Boolean, default: false },
     productSlug: { type: String, required: true, trim: true },
     variantId: { type: Schema.Types.ObjectId, required: true },
     sku: { type: String, required: true, trim: true },

@@ -114,6 +114,9 @@ export const rule = z
     amount: money,
     cap: money,
     cost: money,
+    giftSource: z.enum(["catalog", "custom"]).optional(),
+    giftRetail: money.optional(),
+    giftWeightGrams: z.int().min(1).max(50000).optional(),
     base: field,
     sku: z.string().max(80),
   })
@@ -122,6 +125,12 @@ export const rule = z
     "درصد یا سقف نامعتبر",
   )
   .superRefine((r, ctx) => {
+    if (r.action === "gift" && r.giftSource === "custom" &&
+        (!r.sku.startsWith("MANUAL-GIFT-") || r.cost <= 0 || r.giftWeightGrams === undefined))
+      ctx.addIssue({ code: "custom", message: "عنوان، هزینهٔ تأمین و وزن هدیهٔ دستی را کامل کنید." });
+    if ((r.action !== "gift" || r.giftSource !== "custom") &&
+        (r.giftRetail !== undefined || r.giftWeightGrams !== undefined))
+      ctx.addIssue({ code: "custom", message: "ارزش و وزن فقط برای گیفت دستی مجاز است." });
     const seen = new Set<string>();
     const fail = () =>
       ctx.addIssue({
@@ -249,6 +258,10 @@ export const definition = z
     )
       fail("کالا تکراری است");
     const rules = d.groups.flatMap((g) => g.rules);
+    const manualGiftSkus = rules.filter((r) => r.action === "gift" && r.giftSource === "custom")
+      .map((r) => r.sku);
+    if (new Set(manualGiftSkus).size !== manualGiftSkus.length)
+      fail("شناسهٔ گیفت دستی تکراری است");
     for (const error of transitionErrors(d.groups, d.transitions)) fail(error);
     const all = new Set(rules.map((r) => r.id));
     if (

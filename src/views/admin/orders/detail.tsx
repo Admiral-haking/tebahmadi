@@ -268,6 +268,7 @@ function serializeInvoice(invoice: any): InvoiceView {
       lineTotal: line?.lineTotal ?? 0,
       campaignPaidAmount: invoice?.campaignLineAmounts?.[index] ?? undefined,
       giftRule: line?.giftRule ?? undefined,
+      customGift: line?.customGift === true,
       offerAmount: line?.variantOfferAmount ?? undefined,
       priceModel: line?.priceModel,
       mediaId:

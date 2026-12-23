@@ -5,16 +5,18 @@ export function giftRules(data: Definition) {
   return data.groups.flatMap((g) => g.rules.filter((r) => r.action === "gift"));
 }
 export type Gift = {
-  productId: string;
-  variantId: string;
+  productId?: string;
+  variantId?: string;
   sku: string;
   title: string;
   retail: number;
   available: number;
+  source: "catalog" | "custom";
+  weightGrams?: number;
   mediaId?: string;
   variantAttributes?: { label: string; value: string }[];
 };
-type GiftRow = Omit<Gift, "variantAttributes"> & {
+type GiftRow = Omit<Gift, "variantAttributes" | "source" | "weightGrams"> & {
   attributes?: { key: string; value: unknown }[];
   definitions?: { key: string; label: string; unit?: string; variant?: boolean }[];
   colorName?: string;
@@ -56,7 +58,7 @@ function describeVariant(row: GiftRow): Gift {
   }
   return {
     productId: row.productId, variantId: row.variantId, sku: row.sku, title: row.title,
-    retail: row.retail, available: row.available,
+    retail: row.retail, available: row.available, source: "catalog",
     ...(row.mediaId && /^[a-f0-9]{24}$/.test(row.mediaId) ? { mediaId: row.mediaId } : {}),
     ...(variantAttributes.length ? { variantAttributes } : {}),
   };
@@ -118,6 +120,31 @@ export async function giftInventory(
       row.retail >= 0
     )
       stock.set(row.sku, describeVariant(row));
+  }
+  return stock;
+}
+
+type GiftRule = ReturnType<typeof giftRules>[number];
+
+/** Resolve both inventory-backed product variants and campaign-defined gifts. */
+export async function giftInventoryForRules(
+  db: Db,
+  rules: readonly GiftRule[],
+  session?: ClientSession,
+  options: { includeUnavailable?: boolean } = {},
+) {
+  const catalogSkus = [...new Set(rules.filter(rule => rule.giftSource !== "custom").map(rule => rule.sku))];
+  const stock = await giftInventory(db, catalogSkus, session, options);
+  for (const rule of rules) {
+    if (rule.giftSource !== "custom") continue;
+    stock.set(rule.sku, {
+      sku: rule.sku,
+      title: rule.title,
+      retail: rule.giftRetail ?? rule.cost,
+      available: Number.MAX_SAFE_INTEGER,
+      source: "custom",
+      weightGrams: rule.giftWeightGrams ?? 200,
+    });
   }
   return stock;
 }

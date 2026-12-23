@@ -123,15 +123,18 @@ function select<T extends string>(
     </label>
   );
 }
-function num(label: string, v: number, set: (n: number) => void) {
+function num(label: string, v: number, set: (n: number) => void, min = 0) {
   return (
     <label>
       {label}
       <input
         type="number"
-        min="0"
+        min={min}
         value={v}
-        onChange={(e) => set(Number(e.target.value))}
+        onChange={(e) => {
+          const value = Number(e.target.value);
+          if (Number.isSafeInteger(value) && value >= min) set(value);
+        }}
       />
     </label>
   );
@@ -328,12 +331,13 @@ export default function Studio() {
           </aside>}
           {d.slug === "yalda-rewards" && <aside role="note">
             <h3>پیش‌نیاز هدیه‌ها</h3>
-            <p>برای رژ و رژگونهٔ قرمز اناری، SKU فعال و موجودی جداگانه ثبت کنید. قالب برای سطح بیش از چهار میلیون ۴ جایگاه انتخاب و برای سطح بیش از شش میلیون ۶ جایگاه دارد؛ حداقل انتخاب به‌ترتیب ۱ و ۲ محصول است. SKU همهٔ گزینه‌هایی را که می‌خواهید مشتری ببیند تکمیل کنید.</p>
-            <p>قالب کامل «yalda-festival» همهٔ قیمت‌ها و مزایا را با هم نگه می‌دارد. بهای تأمین، سقف اضافهٔ ارسال، بودجه و بازهٔ زمانی باید پیش از فعال‌سازی تکمیل شوند.</p>
+            <p>برای جایزهٔ کاتالوگی، تنوع فعال، شناسه و موجودی کالا را انتخاب کنید. برای گیفت دستی، نام، هزینهٔ تأمین و وزن را ثبت کنید؛ این گیفت از موجودی کاتالوگ کم نمی‌شود.</p>
+            <p>در سازندهٔ شرط و جایزه، شرط واجدشدن را تنظیم کنید و تعداد انتخاب لازم مشتری را مشخص کنید. بودجه و بازهٔ زمانی جشنواره را هم پیش از انتشار بررسی کنید.</p>
           </aside>}
           {d.slug === "yalda-festival" && <aside role="note">
             <h3>پیش‌نیازهای اجرای کامل یلدا</h3>
-            <p>۲۱ قیمت جشنواره در یک کمپین قرار دارد. SKU رژ اناری و رژگونهٔ اناری را ثبت کنید؛ ۴ گزینه برای سطح بیش از ۴ میلیون و ۶ گزینه برای سطح بیش از ۶ میلیون آماده کنید. مشتری در این دو سطح به‌ترتیب باید ۱ و ۲ هدیه از گزینه‌های موجود انتخاب کند.</p>
+            <p>برای جایزهٔ کاتالوگی، تنوع فعال، شناسه و موجودی کالا را انتخاب کنید. برای گیفت دستی، نام، هزینهٔ تأمین و وزن را ثبت کنید؛ این گیفت از موجودی کاتالوگ کم نمی‌شود.</p>
+            <p>سازندهٔ شرط و جایزه امکان ترکیب شرط‌ها و تعیین تعداد انتخاب لازم مشتری را می‌دهد. بودجهٔ کل، بودجهٔ روزانه و تاریخ معتبر را پیش از انتشار بررسی کنید.</p>
             <p>بهای تأمین همهٔ هدایا باید مثبت و سقف هزینهٔ اضافهٔ ارسال جداگانه تعیین شود. بودجهٔ کل، بودجهٔ روزانه و تاریخ معتبر را ثبت کنید. اگر کالایی فروخته یا بودجه تمام شود، سبد به‌جای حذف خاموش وعده، خطای روشن نشان می‌دهد.</p>
             <p>قیمت پایهٔ فعلی کاتالوگ ریمل ۸۰۰٬۰۰۰ تومان است، اما پیام یلدا ۶۹۰٬۰۰۰ تومان را قیمت پیشین می‌داند؛ قیمت نهایی ۶۵۹٬۰۰۰ تومان در قالب هست و اختلاف باید پیش از نمایش عمومی تأیید شود. مداد سرمه به دلیل نداشتن SKU وارد نشده است.</p>
           </aside>}
@@ -643,11 +647,21 @@ export default function Studio() {
           disabled={d.groups.length >= 24}
           maxOptions={Math.max(0, 64 - rules.length)}
           onAdd={(group) => {
-            const firstCondition = group.rules[0]?.conditions.find((condition) => condition.op === "gte");
-            if (!firstCondition) return "شرط خرید معتبر نیست.";
+            const appendGroup = () => update((c) => {
+              const previousLastGroup = c.groups.at(-1)?.id;
+              c.groups.push(group);
+              if (previousLastGroup && c.transitions?.length) {
+                c.transitions = c.transitions.map((edge) => edge.from === previousLastGroup && edge.to === null
+                  ? { ...edge, to: group.id } : edge);
+              }
+            });
+            if (!group.id.startsWith("gift-tier-")) {
+              appendGroup();
+              return undefined;
+            }
+            const firstCondition = group.rules[0]?.conditions[0];
+            if (!firstCondition) return "شرط جایزه معتبر نیست.";
             const tierPrefix = `gift-tier-${firstCondition.field}-`;
-            if (d.groups.some((candidate) => candidate.id.startsWith("gift-tier-") && !candidate.id.startsWith(tierPrefix)))
-              return "در سازندهٔ ساده، همهٔ سطح‌ها باید بر اساس مبلغ خرید یا تعداد کالا با هم باشند؛ برای ترکیب هر دو معیار، تنظیمات کامل را باز کنید.";
             const existingTiers = d.groups.filter((candidate) => candidate.id.startsWith(tierPrefix));
             const floorOf = (candidate: typeof group) => candidate.rules[0]?.conditions.find((condition) =>
               condition.field === firstCondition.field && condition.op === "gte" &&
@@ -683,13 +697,9 @@ export default function Studio() {
             }
             const previousLastGroup = c.groups.at(-1)?.id;
             c.groups.push(group);
-            if (previousLastGroup && c.transitions?.length) {
-              c.transitions = c.transitions.map((edge) =>
-                edge.from === previousLastGroup && edge.to === null
-                  ? { ...edge, to: group.id }
-                  : edge,
-              );
-            }
+            if (previousLastGroup && c.transitions?.length)
+              c.transitions = c.transitions.map((edge) => edge.from === previousLastGroup && edge.to === null
+                ? { ...edge, to: group.id } : edge);
             });
             return undefined;
           }}
@@ -809,26 +819,31 @@ export default function Studio() {
                       )}
                       {r.action === "gift" && (
                         <>
-                          <VariantPicker
-                            add={(_, sku) =>
-                              edit((x) => {
-                                x.sku = sku;
-                              })
-                            }
-                          />
-                          <label>
-                            شناسهٔ تنوع هدیه
-                            <input
-                              value={r.sku}
-                              onChange={(e) =>
-                                edit((x) => (x.sku = e.target.value))
+                          {select("نوع جایزه", { catalog: "کالای فروشگاه", custom: "گیفت دستی" }, r.giftSource ?? "catalog", (value) =>
+                            edit((x) => {
+                              if (value === "custom") {
+                                x.giftSource = "custom";
+                                x.sku = x.sku.startsWith("MANUAL-GIFT-") ? x.sku : `MANUAL-GIFT-${crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;
+                                x.giftWeightGrams ??= 200;
+                              } else {
+                                delete x.giftSource;
+                                delete x.giftWeightGrams;
+                                if (x.sku.startsWith("MANUAL-GIFT-")) x.sku = "";
                               }
-                            />
-                          </label>
+                            }))}
+                          {r.giftSource === "custom" ? <>
+                            <small>عنوان بالای این قانون، نام گیفتی است که در سفارش مشتری نمایش داده می‌شود.</small>
+                            <label>وزن تقریبی هر گیفت (گرم)<input type="number" min="1" max="50000" value={r.giftWeightGrams ?? 200}
+                              onChange={(event) => edit((x) => { x.giftWeightGrams = Number(event.target.value); })} /></label>
+                            <label>شناسهٔ داخلی گیفت<input value={r.sku} readOnly /></label>
+                          </> : <>
+                            <VariantPicker add={(_, sku) => edit((x) => { x.sku = sku; })} />
+                            <label>شناسهٔ تنوع هدیه<input value={r.sku} onChange={(e) => edit((x) => (x.sku = e.target.value))} /></label>
+                          </>}
                           <small>
-                            هر انتخاب یک واحد از موجودی واقعی کسر می‌کند. هزینهٔ
-                            اضافی حمل از بودجه کسر می‌شود. بهای تأمین هر واحد را
-                            وارد کنید.
+                            {r.giftSource === "custom"
+                              ? "گیفت دستی از کاتالوگ کالا کم نمی‌شود؛ هزینهٔ تأمین و وزن آن برای بودجه و ارسال ثبت می‌شود."
+                              : "هر انتخاب یک واحد از موجودی واقعی کالا کسر می‌کند."} هزینهٔ اضافهٔ حمل از بودجه کسر می‌شود.
                           </small>
                         </>
                       )}
@@ -838,6 +853,7 @@ export default function Studio() {
                           : "هزینه اضافه",
                         r.cost,
                         (v) => edit((x) => (x.cost = v)),
+                        r.action === "gift" && r.giftSource === "custom" ? 1 : 0,
                       )}
                       {num("سطح", r.tier, (v) => edit((x) => (x.tier = v)))}
                       {num("اولویت", r.priority, (v) =>

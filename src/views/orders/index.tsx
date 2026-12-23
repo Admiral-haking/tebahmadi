@@ -58,6 +58,7 @@ interface InvoiceLine {
   unitPriceEffective: number;
   lineTotal: number;
   giftRule?: string;
+  customGift?: boolean;
 }
 
 interface Invoice {
@@ -628,7 +629,7 @@ function PrintableInvoice({ order, siteInfo }: { order: Invoice | null; siteInfo
                   </td>
                   <td style={cellStyle}>
                     <div style={{ fontWeight: 800, fontSize: 13 }}>{line.title}</div>
-                    {line.giftRule && <small>هدیه</small>}
+                    {line.customGift ? <small>گیفت دستی</small> : line.giftRule && <small>هدیه</small>}
                     {specs ? (
                       <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>{specs}</div>
                     ) : null}
@@ -1236,7 +1237,8 @@ export default function OrdersView() {
                               <Typography variant="body2" fontWeight={750} sx={{ overflowWrap: 'anywhere' }}>
                                 {line.title}
                               </Typography>
-                              {line.giftRule && <Chip size="small" label="هدیه" color="success" />}
+                              {line.customGift ? <Chip size="small" label="گیفت دستی" color="success" />
+                                : line.giftRule && <Chip size="small" label="هدیه" color="success" />}
                               {line.variantSummary ? (
                                 <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
                                   {cleanVariantSummary(line.variantSummary)

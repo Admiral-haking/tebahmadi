@@ -107,6 +107,43 @@
   width: 100%;
   margin: 0;
 }
+.giftBuilderConditionBox {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #d5e0dc;
+  border-radius: 12px;
+  margin: 8px 0 16px;
+  padding: 12px;
+}
+.giftBuilderConditionBox > legend {
+  color: #214f3e;
+  font-weight: 750;
+  padding: 0 6px;
+}
+.giftBuilderConditions {
+  display: grid !important;
+  gap: 8px !important;
+  margin: 8px 0 !important;
+}
+.giftBuilderConditionRow {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  align-items: end !important;
+  gap: 8px !important;
+  padding: 8px;
+  border: 1px solid #e0e8e2;
+  border-radius: 10px;
+  background: #f7faf7;
+}
+.giftBuilderManualFields {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: end !important;
+  gap: 8px !important;
+}
+.giftBuilderManualFields .giftBuilderHint {
+  grid-column: 1 / -1;
+}
 .giftBuilderHint {
   display: block;
   color: #536d62;

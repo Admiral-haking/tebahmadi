@@ -12,10 +12,10 @@ function Choice<T extends string>({ label, options, value, set }: {
     {Object.entries(options).map(([key, title]) => <option key={key} value={key}>{String(title)}</option>)}
   </select></label>;
 }
-function Amount({ label, value, set }: { label: string; value: number; set: (value: number) => void }) {
-  return <label>{label}<input type="number" min="0" step="1" value={value} onChange={event => {
+function Amount({ label, value, set, min = 0 }: { label: string; value: number; set: (value: number) => void; min?: number }) {
+  return <label>{label}<input type="number" min={min} step="1" value={value} onChange={event => {
     const n = Number(event.target.value);
-    if (Number.isSafeInteger(n) && n >= 0) set(n);
+    if (Number.isSafeInteger(n) && n >= min) set(n);
   }} /></label>;
 }
 type Item = { kind: "branch"; id: string } | { kind: "condition"; index: number };
@@ -98,8 +98,28 @@ export default function WorkflowInspector({ rule, change }: {
       <Choice label="مبنای درصد" options={fields} value={rule.base} set={value => change(d => { d.base = value; })} />
       <Amount label="سقف تخفیف" value={rule.cap} set={value => change(d => { d.cap = value; })} />
     </>}
-    {rule.action === "gift" && <label>شناسه کالای هدیه<input value={rule.sku} onChange={event => change(d => { d.sku = event.target.value; })} /></label>}
-    <Amount label="هزینه اضافه" value={rule.cost} set={value => change(d => { d.cost = value; })} />
+    {rule.action === "gift" && <>
+      <Choice label="نوع جایزه" options={{ catalog: "کالای فروشگاه", custom: "گیفت دستی" }} value={rule.giftSource ?? "catalog"}
+        set={value => change(d => {
+          if (value === "custom") {
+            d.giftSource = value;
+            d.sku = d.sku.startsWith("MANUAL-GIFT-") ? d.sku : `MANUAL-GIFT-${crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;
+            d.giftWeightGrams ??= 200;
+          } else {
+            delete d.giftSource;
+            delete d.giftWeightGrams;
+            if (d.sku.startsWith("MANUAL-GIFT-")) d.sku = "";
+          }
+        })} />
+      {rule.giftSource === "custom" ? <>
+      <Amount label="وزن تقریبی هر گیفت (گرم)" min={1} value={rule.giftWeightGrams ?? 200} set={value => change(d => { d.giftWeightGrams = value; })} />
+        <label>شناسهٔ داخلی<input value={rule.sku} readOnly /></label>
+        <small>عنوان قانون نام گیفت است. موجودی آن بیرون از کاتالوگ کالا مدیریت می‌شود.</small>
+      </> : <label>شناسه کالای هدیه<input value={rule.sku} onChange={event => change(d => { d.sku = event.target.value; })} /></label>}
+    </>}
+    <Amount label={rule.action === "gift" ? "هزینه تأمین هر هدیه (تومان)" : "هزینه اضافه"}
+      min={rule.action === "gift" && rule.giftSource === "custom" ? 1 : 0}
+      value={rule.cost} set={value => change(d => { d.cost = value; })} />
     <fieldset style={box} {...dropProps()}><legend>شرط‌های قانون</legend>
       <Choice label="ترکیب شرط‌ها" options={joins} value={rule.join} set={value => change(d => { d.join = value; })} />
       {["min", "max", "exact"].includes(rule.join) && <Amount label="تعداد شرط" value={rule.count} set={value => change(d => { d.count = value; })} />}

@@ -1,5 +1,5 @@
 import {allocationLimits,customerFacts,customerDraw} from "./customerFacts";
-import { giftInventory, giftRules, type Gift } from "./gifts";
+import { giftInventoryForRules, giftRules, type Gift } from "./gifts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ClientSession, Db } from "mongodb";
@@ -107,10 +107,10 @@ export function calculate(
   for (const r of rules) {
     const gift = inventory.get(r.sku);
     if (
-      pool.checkout.mappings &&
+      !gift || (gift.source === "catalog" && pool.checkout.mappings &&
       !pool.checkout.mappings.some(
         (m) => m.sku === r.sku && m.variant === gift?.variantId,
-      )
+      ))
     ) {
       input.stock[r.id] = 0;
       continue;
@@ -146,6 +146,7 @@ export function calculate(
         cap: r.cap,
         description: r.description,
         gift: r.action === "gift" ? inventory.get(r.sku)?.title : undefined,
+        giftSource: r.action === "gift" ? inventory.get(r.sku)?.source : undefined,
         locked:g.lock && g.rules.some(rule=>confirmed.includes(rule.id)),
         confirmed:g.lock && confirmed.includes(r.id),
         group: g.id,
@@ -154,7 +155,7 @@ export function calculate(
         replaces:r.replaces,
         requires:r.requires,
         requirements:r.requires.map(id=>data.groups.flatMap(group=>group.rules).find(rule=>rule.id===id)?.title).filter(Boolean),
-        giftSku:r.action==="gift"?r.sku:undefined,
+        giftSku:r.action==="gift" && inventory.get(r.sku)?.source === "catalog" ? r.sku : undefined,
         giftProductId:r.action==="gift"?inventory.get(r.sku)?.productId:undefined,
         giftMediaId:r.action==="gift"?inventory.get(r.sku)?.mediaId:undefined,
         giftAttributes:r.action==="gift"?inventory.get(r.sku)?.variantAttributes:undefined,
@@ -179,9 +180,11 @@ export function calculate(
         rule: r.id,
         sku: r.sku,
         title: item.title,
-        productId: item.productId,
-        variantId: item.variantId,
+        ...(item.productId ? { productId: item.productId } : {}),
+        ...(item.variantId ? { variantId: item.variantId } : {}),
+        source: item.source,
         retail: item.retail,
+        ...(item.weightGrams !== undefined ? { weightGrams: item.weightGrams } : {}),
       };
     });
   const summary = {
@@ -265,13 +268,9 @@ export async function checkoutQuote(
         )
         .toArray()
     : [];
-  const inventory = await giftInventory(
+  const inventory = await giftInventoryForRules(
     db,
-    [
-      ...new Set(
-        candidates.flatMap((p) => giftRules(p.data).map((r) => r.sku)),
-      ),
-    ],
+    candidates.flatMap((p) => giftRules(p.data)),
     session,
     { includeUnavailable: true },
   );
