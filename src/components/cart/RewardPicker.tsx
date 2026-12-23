@@ -13,6 +13,7 @@ type Card = RewardChoice & {
   title: string;
   description: string;
   groupTitle: string;
+  minimum: number;
   gift?: string;
   giftSku?: string;
   giftProductId?: string;
@@ -159,7 +160,11 @@ export default function RewardPicker({ options, selected, onChange, loading, foc
               const limit = cards[0].limit;
               return <Box key={group}>
                 <Typography variant="h6">{cards[0].groupTitle}</Typography>
-                <Typography variant="body2">{count.toLocaleString("fa-IR")} از {limit.toLocaleString("fa-IR")} انتخاب</Typography>
+                <Typography variant="body2">
+                  {cards[0].minimum > 0
+                    ? `حداقل ${cards[0].minimum.toLocaleString("fa-IR")} و حداکثر ${limit.toLocaleString("fa-IR")} انتخاب`
+                    : `حداکثر ${limit.toLocaleString("fa-IR")} انتخاب`} · {count.toLocaleString("fa-IR")} انتخاب شده
+                </Typography>
                 <LinearProgress variant="determinate" value={Math.min(100, count / limit * 100)}
                   aria-label="پیشرفت انتخاب هدایا" sx={{ my: 1 }} />
                 <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" }, gap: 1.5 }}>

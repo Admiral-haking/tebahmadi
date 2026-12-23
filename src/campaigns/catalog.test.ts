@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { displayPrices, publicDisplayPrices, publicVariantPrice, reducedPrice } from "./catalog";
+import { displayPrices, publicDisplayPrices, publicVariantPrice, reducedPrice, reducedPriceSources } from "./catalog";
 const now = new Date("2026-01-01T00:00:00Z");
 const row = {
   remaining: 100,
@@ -41,6 +41,22 @@ it("tries the next campaign when an exclusive offer cannot apply to the unit", (
     prices: [{ id: "q", name: "test", sku: "a", price: 40 }] } };
   expect(reducedPrice(50, displayPrices([first, second], now).get("a"))).toBe(40);
   expect(reducedPrice(35, displayPrices([first, second], now).get("a"))).toBe(30);
+});
+it("tracks only the campaign whose price is actually displayed and hides source ids from public feeds", () => {
+  const first = { ...row, _id: "first", remaining: 10, data: { ...row.data, slug: "first" } };
+  const second = { ...row, _id: "second", remaining: 20, data: { ...row.data, slug: "second",
+    prices: [{ id: "q", name: "test", sku: "a", price: 40 }] } };
+  const offers = displayPrices([first, second], now).get("a");
+  expect(reducedPrice(50, offers)).toBe(40);
+  expect(reducedPriceSources(50, offers)).toEqual(["second"]);
+  expect(publicDisplayPrices([{ ...first, checkout: { ...first.checkout, guestPricing: true },
+    data: { ...first.data, groups: [], freight: null } },
+  { ...second, checkout: { ...second.checkout, guestPricing: true },
+    data: { ...second.data, groups: [], freight: null } }], now).get("a"))
+    .toEqual([
+      { price: 30, remaining: 10, slug: "first" },
+      { price: 40, remaining: 20, slug: "second" },
+    ]);
 });
 it("publishes a campaign feed price only for an available priced variant", () => {
   const variant = { sku: "a", price: { model: "fixed" }, inventory: { quantity: 1 } };

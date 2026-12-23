@@ -43,6 +43,10 @@ export default function Operations({
   const [report, set] = useState<Report>(),
     [message, say] = useState(""),
     [busy, wait] = useState(false);
+  const isYaldaSale = slug === "yalda-sale";
+  const isYaldaRewards = slug === "yalda-rewards";
+  const isYaldaFestival = slug === "yalda-festival";
+  const defaultPriority = isYaldaSale || isYaldaFestival ? 100 : isYaldaRewards ? 90 : undefined;
   const url = "/api/admin/campaigns/checkout";
   async function run(body?: Record<string, unknown>) {
     wait(true);
@@ -81,6 +85,9 @@ export default function Operations({
         تنظیمات مالی فقط روی نسخهٔ ذخیره‌شده اعمال می‌شوند. توقف اطلاعیه، بودجه
         را متوقف نمی‌کند.
       </p>
+      {isYaldaSale && <p role="note">این قالب فقط قیمت‌های عمومی کالا را فعال می‌کند. برای قیمت، هدیه و انتخاب مشتری در یک بازه و یک بودجه، قالب کامل «yalda-festival» را بسازید.</p>}
+      {isYaldaRewards && <p role="note">این قالب هدیه و ارسال را برای مهمان و عضو پشتیبانی می‌کند، اگر «هدیه‌های امن برای مهمان» فعال و SKU، موجودی، هزینه و گزینه‌ها تکمیل شوند.</p>}
+      {isYaldaFestival && <p role="note">قیمت‌ها، هدایا، انتخاب یک/دو هدیه و ارسال در یک نسخه و دفتر مالی محاسبه می‌شوند. قیمت عمومی و هدیهٔ مهمان فقط برای قواعد غیرشخصیِ هدیه/ارسال فعال است؛ نسخه تا تکمیل پیش‌نیازها و تعیین تاریخ قابل فعال‌سازی نیست.</p>}
       <p><Link href="/admin/zibal-refunds">تنظیمات و استعلام بازپرداخت زیبال</Link></p>
       <HealthPanel slug={slug} />
       <button disabled={busy} onClick={() => run()}>
@@ -116,6 +123,7 @@ export default function Operations({
                     budget: Number(f.get("budget")),
                     catalog: f.has("catalog"),
                     guestPricing: f.has("guestPricing"),
+                    guestRewards: f.has("guestRewards"),
                     giftFreightCap: f.get("giftFreightCap")
                       ? Number(f.get("giftFreightCap"))
                       : undefined,
@@ -143,31 +151,37 @@ export default function Operations({
                       name={k}
                       required={k !== "limit" && k !== "dailyBudget"}
                       min={k === "priority" ? undefined : 1}
+                      defaultValue={k === "priority" ? defaultPriority : undefined}
                       type="number"
                     />
                   </label>
                 ))}
                 <label>
                   سقف هزینهٔ حمل اضافهٔ هدیه در هر سفارش (تومان)
-                  <input name="giftFreightCap" type="number" min="0" />
+                  <input name="giftFreightCap" type="number" min="0" required={isYaldaRewards || isYaldaFestival} />
                   <small>
                     برای هدیهٔ فیزیکی الزامی است. صفر یعنی فقط بدون افزایش هزینهٔ
                     حمل.
                   </small>
                 </label>
                 <label>ترکیب با جشنواره‌های دیگر
-                  <select name="stacking" defaultValue="exclusive">
+                  <select name="stacking" defaultValue={isYaldaSale || isYaldaRewards ? "stack" : "exclusive"}>
                     <option value="exclusive">انحصاری بر اساس اولویت</option>
                     <option value="stack">ترکیب با جشنواره‌های مجاز به ترتیب اولویت</option>
                   </select>
                 </label>
                 <label>
-                  <input type="checkbox" name="catalog" disabled={targeted} />
-                  نمایش قیمت مشروط در فروشگاه برای نسخهٔ دارای بالاترین اولویت
+                  <input type="checkbox" name="catalog" defaultChecked={isYaldaSale || isYaldaFestival} disabled={targeted || isYaldaRewards} />
+                  نمایش قیمت جشنواره در فروشگاه
                 </label>
                 <label>
-                  <input type="checkbox" name="guestPricing" disabled={targeted} />
-                  اعمال قیمت کالا برای مهمان، فقط در جشنوارهٔ بدون قوانین فردی، هدیه و ارسال
+                  <input type="checkbox" name="guestPricing" defaultChecked={isYaldaSale || isYaldaFestival} disabled={targeted || isYaldaRewards} />
+                  اعمال قیمت عمومی برای مهمان
+                </label>
+                <label>
+                  <input type="checkbox" name="guestRewards" defaultChecked={isYaldaRewards || isYaldaFestival} disabled={targeted || (!isYaldaRewards && !isYaldaFestival)} />
+                  هدیه‌های امن و انتخاب هدیه برای مهمان
+                  <small>شرط‌ها فقط می‌توانند مبلغ سبد، تعداد، وزن و هزینهٔ ارسال را بررسی کنند؛ سابقهٔ خرید مجاز نیست. SKU، بهای تأمین و موجودی هدیه هم باید ثبت شده باشد.</small>
                 </label>
                 {targeted && <small>قیمت دارای شرط مشتری یا سبد فقط هنگام ارزیابی سبد اعمال می‌شود.</small>}
                 <label>

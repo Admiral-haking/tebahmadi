@@ -15,6 +15,7 @@ import { reportPoolIds } from "@/campaigns/report-pools";
 import { hasTargeting } from "@/campaigns/targeting";
 import { validateTargetReferences } from "@/campaigns/target-references";
 import { hasFortuneGateIndexes } from "@/campaigns/fortune-gate";
+import { guestRewardsEligible } from "@/campaigns/guest-pricing";
 const key = z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/);
 const input = z.discriminatedUnion("operation", [
   z.strictObject({
@@ -31,6 +32,7 @@ const input = z.discriminatedUnion("operation", [
     dailyBudget:z.int().positive().optional(),
     catalog: z.boolean().optional(),
     guestPricing: z.boolean().optional(),
+    guestRewards: z.boolean().optional(),
     giftFreightCap: z.int().nonnegative().optional(),
     priority: z.int(),
     coupons: z.enum(["exclude", "after"]),
@@ -202,15 +204,36 @@ async function handle(req: NextRequest, write: boolean) {
     }
     if (Date.parse(data.end!) <= Date.now())
       return reply({ error: "زمان جشنواره پایان یافته است." }, 422);
+    const guestPool = {
+      checkout: { catalog: command.catalog, guestPricing: command.guestPricing,
+        guestRewards: command.guestRewards, limit: command.limit },
+      data,
+    };
+    if (command.guestRewards && !guestRewardsEligible(guestPool))
+      return reply({ error: "قوانین مهمان فقط می‌توانند هدیه و ارسال غیرشخصی باشند؛ بهای هدیه، SKU، انتخاب‌ها و تنظیم قیمت عمومی را بررسی کنید." }, 422);
     if (command.guestPricing && (!command.catalog || command.limit !== null ||
-        data.groups.length || data.freight !== null || !data.prices.length))
-      return reply({ error: "قیمت مهمان فقط برای قیمت کالا، بدون قوانین شخصی، ارسال و سقف فردی مجاز است." }, 422);
+        data.freight !== null || !data.prices.length ||
+        (data.groups.length > 0 && !guestRewardsEligible(guestPool))))
+      return reply({ error: "قیمت عمومی مهمان فقط با قیمت کالا و قواعد هدیه/ارسال امن، بدون شرط شخصی یا سقف هر مشتری مجاز است." }, 422);
     const giftSkus = [...new Set(giftRules(data).map((r) => r.sku))];
     if (giftSkus.length && command.giftFreightCap === undefined)
       return reply({ error: "سقف هزینهٔ حمل اضافهٔ هدیه را تعیین کنید." }, 422);
-    const gifts = await giftInventory(db, giftSkus);
+    const gifts = await giftInventory(db, giftSkus, undefined, { includeUnavailable: command.guestRewards === true });
     if (gifts.size !== giftSkus.length)
       return reply({ error: "موجودی یا شناسهٔ تنوع هدیه معتبر نیست." }, 422);
+    if (command.guestRewards) {
+      for (const group of data.groups) {
+        const bySku = new Map<string, number>();
+        for (const rule of group.rules) if (rule.action === "gift")
+          bySku.set(rule.sku, (bySku.get(rule.sku) ?? 0) + 1);
+        const capacity = [...bySku].reduce((sum, [sku, count]) =>
+          sum + Math.min(gifts.get(sku)?.available ?? 0, count), 0);
+        const required = group.policy === "choice" ? group.minSelections ?? 0
+          : group.policy === "cumulative" ? group.rules.filter(rule => rule.action === "gift").length : 0;
+        if (capacity < required)
+          return reply({ error: `موجودی هدیه‌های گروه «${group.title}» برای اجرای وعده کافی نیست.` }, 422);
+      }
+    }
     const skus = data.prices.map((line) => line.sku);
     if (skus.length) {
       const matches = await db
@@ -260,6 +283,7 @@ async function handle(req: NextRequest, write: boolean) {
         })),
         catalog: command.catalog === true,
         guestPricing: command.guestPricing === true,
+        guestRewards: command.guestRewards === true,
         ...(giftSkus.length ? { giftFreightCap: command.giftFreightCap } : {}),
         priority: command.priority,
         coupons: command.coupons,

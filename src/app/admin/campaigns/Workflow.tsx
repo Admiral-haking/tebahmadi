@@ -469,13 +469,25 @@ export default function Workflow({
       {editing && group && <section dir="rtl" aria-label="ویرایش گروه">
         <h4>ویرایش گروه</h4>
         <label>عنوان<input value={group.title} onChange={event => changeGroup(g => { g.title = event.target.value; })} /></label>
-        <label>سیاست انتخاب<select value={group.policy} onChange={event => changeGroup(g => { g.policy = event.target.value as typeof g.policy; })}>
+        <label>سیاست انتخاب<select value={group.policy} onChange={event => changeGroup(g => {
+          g.policy = event.target.value as typeof g.policy;
+          if (g.policy !== "choice") delete g.minSelections;
+        })}>
           {Object.entries(policies).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
         </select></label>
         <label>حد انتخاب<input type="number" min="1" max="64" value={group.limit} onChange={event => {
           const value = Number(event.target.value);
-          if (Number.isInteger(value) && value >= 1 && value <= 64) changeGroup(g => { g.limit = value; });
+          if (Number.isInteger(value) && value >= 1 && value <= 64) changeGroup(g => {
+            g.limit = value;
+            if (g.minSelections !== undefined && g.minSelections > value) g.minSelections = value;
+          });
         }} /></label>
+        {group.policy === "choice" && <label>حداقل انتخاب لازم<input type="number" min="0" max={group.limit}
+          value={group.minSelections ?? 0} onChange={event => {
+            const value = Number(event.target.value);
+            if (Number.isInteger(value) && value >= 0 && value <= group.limit)
+              changeGroup(g => { if (value) g.minSelections = value; else delete g.minSelections; });
+          }} /></label>}
         <label><input type="checkbox" checked={group.lock} onChange={event => changeGroup(g => { g.lock = event.target.checked; })} /> قفل انتخاب</label>
       </section>}
       {editing && inspected && <WorkflowInspector key={inspected.id} rule={inspected} change={changeInspected} />}

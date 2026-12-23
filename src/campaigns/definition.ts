@@ -153,8 +153,13 @@ export const group = z.strictObject({
   title,
   policy: z.enum(Object.keys(policies) as [keyof typeof policies]),
   limit: z.int().min(1).max(64),
+  minSelections: z.int().min(1).max(64).optional(),
   lock: z.boolean(),
   rules: z.array(rule).max(64),
+}).superRefine((value, ctx) => {
+  if (value.minSelections !== undefined &&
+      (value.policy !== "choice" || value.minSelections > value.limit || value.minSelections > value.rules.length))
+    ctx.addIssue({ code: "custom", message: "حداقل انتخاب باید در گروه انتخاب مشتری و حداکثر برابر سقف و تعداد گزینه‌ها باشد." });
 });
 export const scenario = z.strictObject({
   values: z.strictObject(

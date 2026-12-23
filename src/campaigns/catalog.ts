@@ -26,6 +26,7 @@ export type CatalogOffer = {
   remaining: number;
   stacking?: "exclusive" | "stack";
   slug?: string;
+  sourcePool?: string;
 };
 export type CatalogPrices = ReadonlyMap<string, readonly CatalogOffer[]>;
 
@@ -47,19 +48,22 @@ export function displayPrices(rows: DisplayPool[], now: Date) {
         price, remaining: pool.remaining,
         ...(pool.checkout.stacking ? { stacking: pool.checkout.stacking } : {}),
         ...(pool.data.slug ? { slug: pool.data.slug } : {}),
+        ...(pool._id ? { sourcePool: pool._id } : {}),
       });
       prices.set(sku, offers);
     }
   }
   return prices;
 }
-export function reducedPrice(base: number, offers?: readonly CatalogOffer[]) {
+function appliedOffers(base: number, offers?: readonly CatalogOffer[]) {
   if (!Number.isSafeInteger(base) || base < 0 || !offers) return undefined;
   let current = base;
   let applied = false;
   let stacking = false;
   const slugs = new Set<string>();
-  for (const { price, remaining, stacking: policy, slug } of offers) {
+  const selected: CatalogOffer[] = [];
+  for (const offer of offers) {
+    const { price, remaining, stacking: policy, slug } = offer;
     if (applied && (!stacking || policy !== "stack" || (slug && slugs.has(slug)))) continue;
     // The same single-unit saving must fit the pool before it can be advertised.
     if (Number.isSafeInteger(price) && price >= 0 && price < current &&
@@ -67,10 +71,18 @@ export function reducedPrice(base: number, offers?: readonly CatalogOffer[]) {
       current = price;
       if (!applied) stacking = policy === "stack";
       applied = true;
+      selected.push(offer);
       if (slug) slugs.add(slug);
     }
   }
-  return current < base ? current : undefined;
+  return current < base ? selected : undefined;
+}
+export function reducedPrice(base: number, offers?: readonly CatalogOffer[]) {
+  const selected = appliedOffers(base, offers);
+  return selected?.at(-1)?.price;
+}
+export function reducedPriceSources(base: number, offers?: readonly CatalogOffer[]) {
+  return appliedOffers(base, offers)?.flatMap(offer => offer.sourcePool ? [offer.sourcePool] : []) ?? [];
 }
 // Public feeds can advertise only available variants with a supported price.
 export function publicVariantPrice(
@@ -90,13 +102,18 @@ export function publicDisplayPrices(
   const eligible = rows.filter(guestPriceEligible);
   if (eligible.some(row => row.checkout?.dailyBudget !== undefined && (!row._id || !dailyUsage)))
     return new Map<string, CatalogOffer[]>();
-  return displayPrices(eligible.map(row => {
+  const prices = displayPrices(eligible.map(row => {
     const daily = row.checkout?.dailyBudget;
     if (daily === undefined || !row._id || !dailyUsage) return row;
     const used = dailyUsage.get(row._id) ?? 0;
     const available = Number.isSafeInteger(used) && used >= 0 ? Math.max(0, daily - used) : 0;
     return { ...row, remaining: Math.min(row.remaining, available) };
   }), now);
+  return new Map([...prices].map(([sku, offers]) => [sku, offers.map(offer => {
+    const publicOffer = { ...offer };
+    delete publicOffer.sourcePool;
+    return publicOffer;
+  })]));
 }
 
 // Request-scoped only. No account or coupon data is queried here.
@@ -114,12 +131,13 @@ const catalogPools = cache(async () => {
           "data.prices": 1,
           "data.start": 1,
           "data.end": 1,
-          "data.groups": { $slice: 1 },
+          "data.groups": 1,
           "data.freight": 1,
           "data.targeting": 1,
           "data.requireFortune": 1,
           "checkout.catalog": 1,
           "checkout.guestPricing": 1,
+          "checkout.guestRewards": 1,
           "checkout.limit": 1,
           "checkout.dailyBudget": 1,
           "checkout.stacking": 1,

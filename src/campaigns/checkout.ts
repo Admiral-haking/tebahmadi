@@ -3,9 +3,9 @@ import { giftInventory, giftRules, type Gift } from "./gifts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ClientSession, Db } from "mongodb";
-import { activeFilter } from "./catalog";
+import { activeFilter, displayPrices, reducedPriceSources } from "./catalog";
 import { campaignLinePrice } from "./line-pricing";
-import { guestPriceEligible } from "./guest-pricing";
+import { guestCampaignEligible, guestPriceEligible } from "./guest-pricing";
 import { fortuneClaims } from "./fortune-gate";
 import { evaluate } from "./evaluate";
 import { poolSchema, type Entry } from "./ledger";
@@ -150,6 +150,7 @@ export function calculate(
         confirmed:g.lock && confirmed.includes(r.id),
         group: g.id,
         groupTitle:g.title,
+        minimum: g.minSelections ?? 0,
         replaces:r.replaces,
         requires:r.requires,
         requirements:r.requires.map(id=>data.groups.flatMap(group=>group.rules).find(rule=>rule.id===id)?.title).filter(Boolean),
@@ -165,6 +166,8 @@ export function calculate(
   if (
     !cost &&
     !evaluation.effects.length &&
+    !evaluation.selectionRequirements.length &&
+    !evaluation.unavailableRequirements.length &&
     !options.some((o) => o.reason === "در انتظار انتخاب")
   )
     return null;
@@ -200,6 +203,8 @@ export function calculate(
     payable: evaluation.payable,
     selected: cart.selected,
     effects: evaluation.effects,
+    selectionRequirements: evaluation.selectionRequirements,
+    unavailableRequirements: evaluation.unavailableRequirements,
   };
   const token = createHash("sha256")
     .update(JSON.stringify([cart.guest ? "guest" : cart.account, summary]))
@@ -220,18 +225,23 @@ export async function checkoutQuote(
 ) {
   const now = new Date();
   const pools = db.collection<Pool>("campaign_pools");
-  if (cart.guest && cart.selected.length) throw Error("CAMPAIGN_CHANGED");
   const rows = await pools
     .find(activeFilter(now), { session })
     .sort({ "checkout.priority": -1, _id: 1 })
     .limit(32)
     .toArray();
-  const eligible = cart.guest ? rows.filter(guestPriceEligible) : rows;
+  const eligible = cart.guest ? rows.filter(guestCampaignEligible) : rows;
   const gated = eligible.filter(row => row.data.requireFortune).map(row => row._id);
   const unlocked = cart.guest ? new Set<string>() : await fortuneClaims(db, gated, cart.account, now, session);
   const candidates = eligible.filter(row => !row.data.requireFortune || unlocked.has(row._id));
 
   const limits=await allocationLimits(db,candidates,cart.account,now,session);
+  const publicOffers = displayPrices(candidates.filter(guestPriceEligible).map(pool => {
+    const dailyBudget = pool.checkout?.dailyBudget;
+    if (dailyBudget === undefined) return pool;
+    const available = dailyBudget - (limits.budgets.get(pool._id) ?? 0);
+    return { ...pool, remaining: Math.min(pool.remaining, Math.max(0, available)) };
+  }), now);
   const history=cart.guest ? {orders:0,spent:0,uses:new Map<string,number>()} :
     await customerFacts(db,candidates,cart.account,session);
   const capped = candidates
@@ -292,7 +302,12 @@ export async function checkoutQuote(
     const result = calculate(p, { ...current, selected }, now, stock, limits.locks.get(p._id) ?? [],
       { orders: history.orders, spent: history.spent, participations: history.uses.get(p._id) ?? 0, draw,
         cohort: "cohort" in history ? history.cohort : undefined });
-    if (!result) continue;
+    if (!result) {
+      const publicPriceInCart = p.checkout?.catalog && p.checkout.guestPricing &&
+        cart.lines.some(line => reducedPriceSources(line.unitPriceEffective, publicOffers.get(line.sku)).includes(p._id));
+      if (publicPriceInCart && p.checkout?.coupons === "after") throw Error("CAMPAIGN_PRICE_UNAVAILABLE");
+      continue;
+    }
     const { summary, quote } = result;
     if (summary.gifts.length) {
       if (!cart.prepareGifts) throw Error("GIFT_UNAVAILABLE");
@@ -301,7 +316,8 @@ export async function checkoutQuote(
       const extra = totalFreight - giftFreight;
       if (!Number.isSafeInteger(extra) || extra < 0 || extra > quote.remaining ||
           extra > (p.checkout?.giftFreightCap ?? 0)) {
-        if (summary.gifts.some(g => selected.includes(g.rule))) throw Error("GIFT_UNAVAILABLE");
+        if (p.checkout?.guestRewards || summary.gifts.some(g => selected.includes(g.rule)))
+          throw Error("CAMPAIGN_REWARD_UNAVAILABLE");
         continue;
       }
       summary.giftFreight = extra;
@@ -357,6 +373,8 @@ export async function checkoutQuote(
       selected: cart.selected,
       gifts: components.flatMap(c => c.gifts.map(g => ({ ...g, rule: scope(c.pool, g.rule) }))),
       effects: components.flatMap(c => c.effects.map(e => ({ ...e, id: scope(c.pool, e.id) }))),
+      selectionRequirements: components.flatMap(c => c.selectionRequirements),
+      unavailableRequirements: components.flatMap(c => c.unavailableRequirements),
       token: "",
     };
     summary.token = createHash("sha256").update(JSON.stringify([cart.guest ? "guest" : cart.account, summary])).digest("hex");
@@ -367,8 +385,14 @@ export async function checkoutQuote(
       excludes: o.excludes.map(id => scope(pool._id, id)),
     })));
   }
+  const selectableIds = new Set(options.map(option => option.id));
+  const appliedIds = new Set(summary.effects.map(effect => effect.id));
+  if (cart.selected.some(id => !selectableIds.has(id) && !appliedIds.has(id)))
+    throw Error("CAMPAIGN_CHANGED");
   if (order) {
     if (!session?.inTransaction()) throw Error("TRANSACTIONS_REQUIRED");
+    if (summary.unavailableRequirements.length) throw Error("CAMPAIGN_REWARD_UNAVAILABLE");
+    if (summary.selectionRequirements.length) throw Error("CAMPAIGN_SELECTION_REQUIRED");
     if (summary.payable <= 0 || cart.selected.some(id => !summary.effects.some(e => e.id === id)))
       throw Error("CAMPAIGN_CHANGED");
     for (const { pool: p, draw, result: { quote, summary: part } } of committed) {

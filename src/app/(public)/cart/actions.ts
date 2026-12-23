@@ -131,6 +131,9 @@ function translateCartError(raw: string | null | undefined, fallback: string): s
 
   if(message==='GIFT_UNAVAILABLE')return 'موجودی یا شرایط حمل هدیه تغییر کرده است. انتخاب خود را بررسی کنید.'
   if(message==='CAMPAIGN_CHANGED')return 'شرایط جشنواره تغییر کرده است. سبد را دوباره بررسی کنید.'
+  if(message==='CAMPAIGN_SELECTION_REQUIRED')return 'برای دریافت هدیهٔ انتخابی، تعداد گزینهٔ لازم را در سبد خرید انتخاب کنید.'
+  if(message==='CAMPAIGN_REWARD_UNAVAILABLE')return 'یکی از مزایای هدیه یا ارسال جشنواره موجود نیست یا بودجهٔ لازم را ندارد. لطفاً سبد را تازه‌سازی کنید یا با پشتیبانی تماس بگیرید.'
+  if(message==='CAMPAIGN_PRICE_UNAVAILABLE')return 'قیمت جشنواره برای این تعداد یا ترکیب کد تخفیف قابل تأمین نیست. سبد را بررسی کنید یا از پشتیبانی راهنمایی بگیرید.'
   const lower = message.toLowerCase();
 
   if (lower === 'auth_required' || lower.includes('authentication required')) {
@@ -434,7 +437,7 @@ export async function priceCartAction(rawState: CartStateInput): Promise<PriceCa
   const userId = await getAuthUserId();
 
   const invoiceInput: InvoicePricingInput = {
-    campaignRequest:{selected:userId ? parsed.campaignSelected??[] : []},
+    campaignRequest:{selected:parsed.campaignSelected??[]},
     guestCampaign:!userId,
     userId: userId ?? undefined,
     lines: normalizedLines,
@@ -536,7 +539,7 @@ export async function checkoutAndPayAction(
 
   const invoiceInput: InvoicePricingInput = {
     userId,
-    campaignRequest:{selected:guest ? [] : parsed.campaignSelected??[],expected:parsed.campaignToken},
+    campaignRequest:{selected:parsed.campaignSelected??[],expected:parsed.campaignToken},
     guestCampaign:guest,
     lines: normalizedLines,
     transportId: parsed.transportId,

@@ -304,6 +304,8 @@ export default function CartSummary({
   const checkoutDisabled =
     !hasLines ||
     !pricingReady ||
+    Boolean(pricingResult.status === 'success' && pricingResult.campaign?.summary.unavailableRequirements.length) ||
+    Boolean(pricingResult.status === 'success' && pricingResult.campaign?.summary.selectionRequirements.length) ||
     (campaignSelected.length>0 && selectionPool!==selectionContext) ||
     campaignSelected.some(id=>!promotion?.summary.effects.some(e=>e.id===id)) ||
     !selectedGateway ||
@@ -375,6 +377,16 @@ export default function CartSummary({
 
       <Stack spacing={1.5}>
         {selectionNotice&&<Typography role="status">{selectionNotice}</Typography>}
+        {pricingReady && promotion?.summary.selectionRequirements.map(requirement =>
+          <Typography key={requirement.groupId} role="status" color="warning.dark" fontWeight={700}>
+            برای دریافت «{requirement.title}»، {requirement.minimum - requirement.selected} انتخاب دیگر لازم است.
+          </Typography>
+        )}
+        {pricingReady && promotion?.summary.unavailableRequirements.map(requirement =>
+          <Typography key={`${requirement.groupId}-${requirement.ruleId}`} role="alert" color="error.main" fontWeight={700}>
+            مزیت «{requirement.ruleTitle}» فعلاً موجود نیست یا بودجهٔ لازم را ندارد. پرداخت تا رفع این وضعیت متوقف است.
+          </Typography>
+        )}
         {campaignFocus && (!pricingReady || promotion?.summary.slug !== campaignFocus) &&
           <Typography variant="body2" role="status">برای بررسی هدایا، سبد و اطلاعات ارسال را تکمیل کنید. شرایط جشنواره هنگام محاسبه سبد بررسی می‌شود.</Typography>}
         <RewardPicker options={promotion?.options} selected={campaignSelected} onChange={changeCampaignSelection}

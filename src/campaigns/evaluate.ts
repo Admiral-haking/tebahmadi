@@ -144,6 +144,19 @@ export function evaluate(raw: Definition, input: Scenario) {
     checks: { pass: boolean; result: number | null }[];
     reason: string;
   }[];
+  const selectionRequirements: {
+    groupId: string;
+    title: string;
+    minimum: number;
+    selected: number;
+  }[] = [];
+  const unavailableRequirements: {
+    groupId: string;
+    title: string;
+    ruleId: string;
+    ruleTitle: string;
+    reason: string;
+  }[] = [];
   let nextGroup = 0;
   for (const [groupIndex, g] of d.groups.entries()) {
     if (groupIndex !== nextGroup) {
@@ -246,6 +259,36 @@ export function evaluate(raw: Definition, input: Scenario) {
       n++;
       row.reason = "انتخاب شد";
     }
+    if (p === "cumulative") {
+      for (const rule of g.rules) {
+        const row = trace.find((item) => item.id === rule.id)!;
+        if ((rule.action === "gift" || rule.action === "shipping") &&
+            ["موجودی کافی نیست", "موجودی مشترک کافی نیست", "بودجه کافی نیست"].includes(row.reason))
+          unavailableRequirements.push({ groupId: g.id, title: g.title, ruleId: rule.id,
+            ruleTitle: rule.title, reason: row.reason });
+      }
+    }
+    if (p === "choice" && g.minSelections) {
+      const conditionPassed = g.rules.some((rule) => {
+        const row = trace.find((item) => item.id === rule.id)!;
+        return row.reason !== "شرط برقرار نیست" && row.reason !== "خارج از زمان اجرا" &&
+          row.reason !== "وابستگی برقرار نیست" && row.checks.every(check => check.pass);
+      });
+      const available = g.rules.filter(rule => {
+        const reason = trace.find(row => row.id === rule.id)?.reason;
+        return reason === "در انتظار انتخاب" || reason === "انتخاب شد";
+      }).length;
+      if (conditionPassed && available < g.minSelections)
+        unavailableRequirements.push({ groupId: g.id, title: g.title, ruleId: g.id,
+          ruleTitle: g.title, reason: "تعداد هدیه‌های دارای موجودی یا بودجه کافی نیست" });
+      else if (conditionPassed && n < g.minSelections)
+        selectionRequirements.push({
+          groupId: g.id,
+          title: g.title,
+          minimum: g.minSelections,
+          selected: n,
+        });
+    }
     if ((p === "minimum" || p === "exact") && n < g.limit) chosen = before;
     if (locked.some((r) => !chosen.includes(r)))
       throw Error("انتخاب قطعی دیگر معتبر نیست؛ ابتدا قفل باید بررسی شود");
@@ -261,6 +304,8 @@ export function evaluate(raw: Definition, input: Scenario) {
     active,
     values: s.values,
     trace,
+    selectionRequirements,
+    unavailableRequirements,
     ...final,
     remaining: s.values.budget - final.cost,
   };

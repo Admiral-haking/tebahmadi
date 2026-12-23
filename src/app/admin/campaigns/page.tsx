@@ -26,6 +26,7 @@ import {
   type Scenario,
 } from "@/campaigns/definition";
 import { blank, yalda, emptyScenario, newRule } from "@/campaigns/templates";
+import { buildYaldaCompleteDraft, buildYaldaRewardDraft, buildYaldaSaleDraft } from "@/campaigns/yalda-promotion";
 import type { evaluate } from "@/campaigns/evaluate";
 import css from "./studio.module.css";
 
@@ -291,6 +292,15 @@ export default function Studio() {
       <fieldset disabled={busy}>
         <nav>
           <button onClick={() => reset(blank)}>جشنواره جدید</button>
+          <button onClick={() => {
+            if (reset(buildYaldaSaleDraft())) say("قالب قیمت‌های اعلام‌شدهٔ یلدا در پیش‌نویس باز شد؛ بازه و بودجه را تعیین کنید.");
+          }}>قالب تخفیف محصولات یلدا</button>
+          <button onClick={() => {
+            if (reset(buildYaldaRewardDraft())) say("قالب هدایا و ارسال یلدا در پیش‌نویس باز شد؛ SKU، موجودی و بهای تأمین هدایا را تکمیل کنید.");
+          }}>قالب هدایا و ارسال یلدا</button>
+          <button onClick={() => {
+            if (reset(buildYaldaCompleteDraft())) say("قالب کامل یلدا باز شد: قیمت، هدیه، انتخاب هدیه و ارسال در یک کمپین و بودجه.");
+          }}>قالب کامل جشنواره یلدا</button>
           <button onClick={() => reset({ ...d, slug: "" })}>ساخت کپی</button>
           {list.map((x) => (
             <button
@@ -309,6 +319,23 @@ export default function Studio() {
         </nav>
         <section>
           <h2>مشخصات و زمان‌بندی · نسخه {version}</h2>
+          {d.slug === "yalda-sale" && <aside role="note">
+            <h3>کنترل فهرست قیمت یلدا</h3>
+            <p>۲۱ تنوع فعال با قیمت نهایی اعلام‌شده در قالب قرار گرفته‌اند. قیمت پایهٔ کاتالوگ ریمل تقویت‌کننده ۸۰۰٬۰۰۰ تومان است، درحالی‌که پیام یلدا قیمت قبل را ۶۹۰٬۰۰۰ اعلام کرده؛ قیمت نهایی ۶۵۹٬۰۰۰ حفظ شده و این اختلاف باید پیش از تبلیغ عمومی تأیید شود.</p>
+            <p>مداد سرمه SKU فعال ندارد و به محصول دیگری وصل نشده است.</p>
+            <p>روغن تخم کدو ۲۵۰ میل و دو مدل کپسول با همان قیمت عادی باقی مانده‌اند.</p>
+          </aside>}
+          {d.slug === "yalda-rewards" && <aside role="note">
+            <h3>پیش‌نیاز هدیه‌ها</h3>
+            <p>برای رژ و رژگونهٔ قرمز اناری، SKU فعال و موجودی جداگانه ثبت کنید. قالب برای سطح بیش از چهار میلیون ۴ جایگاه انتخاب و برای سطح بیش از شش میلیون ۶ جایگاه دارد؛ حداقل انتخاب به‌ترتیب ۱ و ۲ محصول است. SKU همهٔ گزینه‌هایی را که می‌خواهید مشتری ببیند تکمیل کنید.</p>
+            <p>قالب کامل «yalda-festival» همهٔ قیمت‌ها و مزایا را با هم نگه می‌دارد. بهای تأمین، سقف اضافهٔ ارسال، بودجه و بازهٔ زمانی باید پیش از فعال‌سازی تکمیل شوند.</p>
+          </aside>}
+          {d.slug === "yalda-festival" && <aside role="note">
+            <h3>پیش‌نیازهای اجرای کامل یلدا</h3>
+            <p>۲۱ قیمت جشنواره در یک کمپین قرار دارد. SKU رژ اناری و رژگونهٔ اناری را ثبت کنید؛ ۴ گزینه برای سطح بیش از ۴ میلیون و ۶ گزینه برای سطح بیش از ۶ میلیون آماده کنید. مشتری در این دو سطح به‌ترتیب باید ۱ و ۲ هدیه از گزینه‌های موجود انتخاب کند.</p>
+            <p>بهای تأمین همهٔ هدایا باید مثبت و سقف هزینهٔ اضافهٔ ارسال جداگانه تعیین شود. بودجهٔ کل، بودجهٔ روزانه و تاریخ معتبر را ثبت کنید. اگر کالایی فروخته یا بودجه تمام شود، سبد به‌جای حذف خاموش وعده، خطای روشن نشان می‌دهد.</p>
+            <p>قیمت پایهٔ فعلی کاتالوگ ریمل ۸۰۰٬۰۰۰ تومان است، اما پیام یلدا ۶۹۰٬۰۰۰ تومان را قیمت پیشین می‌داند؛ قیمت نهایی ۶۵۹٬۰۰۰ تومان در قالب هست و اختلاف باید پیش از نمایش عمومی تأیید شود. مداد سرمه به دلیل نداشتن SKU وارد نشده است.</p>
+          </aside>}
           <div>
             <label>
               نام
@@ -640,10 +667,23 @@ export default function Studio() {
                   />
                 </label>
                 {select("سیاست انتخاب", policies, g.policy, (v) =>
-                  change((x) => (x.policy = v)),
+                  change((x) => {
+                    x.policy = v;
+                    if (v !== "choice") delete x.minSelections;
+                  }),
                 )}
                 {["choice", "minimum", "maximum", "exact"].includes(g.policy) &&
-                  num("تعداد", g.limit, (v) => change((x) => (x.limit = v)))}
+                  num("تعداد", g.limit, (v) => change((x) => {
+                    x.limit = v;
+                    if (x.minSelections !== undefined && x.minSelections > v) x.minSelections = v;
+                  }))}
+                {g.policy === "choice" && <>
+                  {num("حداقل انتخاب لازم", g.minSelections ?? 0, (v) => change((x) => {
+                    if (v <= 0) delete x.minSelections;
+                    else x.minSelections = v;
+                  }))}
+                  <small>صفر یعنی انتخاب اختیاری؛ برای جایزهٔ اجباری حداقل را مشخص کنید.</small>
+                </>}
                 <label>
                   <input
                     type="checkbox"
