@@ -9,6 +9,7 @@ import RevisionReview from "./RevisionReview";
 import AppearanceEditor from "./AppearanceEditor";
 import LandingInformationEditor from "./LandingInformationEditor";
 import TargetingEditor from "./TargetingEditor";
+import GiftSelectionBuilder from "./GiftSelectionBuilder";
 import FormulaEditor from "./FormulaEditor";
 import WorkflowTransitionsEditor from "./WorkflowTransitionsEditor";
 import { hasTargeting } from "@/campaigns/targeting";
@@ -634,25 +635,83 @@ export default function Studio() {
           </details>
         </section>
         {admin && version > 0 && !dirty && (
-          <Operations key={d.slug + version} slug={d.slug} version={version} targeted={hasTargeting(d.targeting)} />
+          <Operations key={d.slug + version} slug={d.slug} version={version} targeted={hasTargeting(d.targeting)} hasGifts={rules.some((rule) => rule.action === "gift")} />
         )}
-        <h2>گردش کار و گروه‌های هدایا</h2>
-        <button aria-expanded={graph} onClick={() => toggleGraph(!graph)}>
-          {graph ? "بستن نقشه" : "نمایش نقشه"}
-        </button>
-        {graph && <Workflow data={d} edit={update} />}
-        {!graph && <WorkflowTransitionsEditor data={d} edit={update} />}
-        <p>
-          ترتیب از بالا به پایین است. هر وابستگی یا جایگزینی باید به گروه قبلی
-          اشاره کند.
-        </p>
-        <nav>
-          {d.groups.map((g, i) => (
-            <a key={g.id} href={"#" + g.id}>
-              {i + 1} · {g.title} ← {policies[g.policy]}
-            </a>
-          ))}
-        </nav>
+        <h2>هدایای انتخابی بر اساس خرید</h2>
+        <GiftSelectionBuilder
+          groups={d.groups}
+          disabled={d.groups.length >= 24}
+          maxOptions={Math.max(0, 64 - rules.length)}
+          onAdd={(group) => {
+            const firstCondition = group.rules[0]?.conditions.find((condition) => condition.op === "gte");
+            if (!firstCondition) return "شرط خرید معتبر نیست.";
+            const tierPrefix = `gift-tier-${firstCondition.field}-`;
+            if (d.groups.some((candidate) => candidate.id.startsWith("gift-tier-") && !candidate.id.startsWith(tierPrefix)))
+              return "در سازندهٔ ساده، همهٔ سطح‌ها باید بر اساس مبلغ خرید یا تعداد کالا با هم باشند؛ برای ترکیب هر دو معیار، تنظیمات کامل را باز کنید.";
+            const existingTiers = d.groups.filter((candidate) => candidate.id.startsWith(tierPrefix));
+            const floorOf = (candidate: typeof group) => candidate.rules[0]?.conditions.find((condition) =>
+              condition.field === firstCondition.field && condition.op === "gte" &&
+              condition.math === "identity" && condition.operand === 0)?.value;
+            const previousTiers = existingTiers.map((candidate) => ({
+              candidate,
+              floor: floorOf(candidate),
+            }));
+            if (previousTiers.some((tier) => tier.floor === undefined))
+              return "یکی از سطح‌های قبلی در تنظیمات کامل تغییر کرده است؛ پیش از افزودن سطح تازه آن را بررسی کنید.";
+            const highest = previousTiers.sort((a, b) => (b.floor ?? 0) - (a.floor ?? 0))[0];
+            if (highest?.floor !== undefined && firstCondition.value <= highest.floor)
+              return "برای معیار یکسان، حد خرید سطح جدید باید از سطح قبلی بیشتر باشد.";
+            if (highest && !highest.candidate.rules.every((rule) => rule.action === "gift" &&
+              rule.conditions.length >= 1 && rule.conditions.length <= 2 &&
+              rule.conditions.filter((condition) => condition.op === "gte").length === 1 &&
+              rule.conditions.filter((condition) => condition.op === "lt").length <= 1 &&
+              rule.conditions.some((condition) => condition.op === "gte" && condition.value === highest.floor) &&
+              rule.conditions.every((condition) =>
+                condition.field === firstCondition.field && condition.math === "identity" &&
+                condition.operand === 0 && (condition.op === "gte" || condition.op === "lt"))))
+              return "سطح قبلی شرط پیشرفته دارد؛ برای جلوگیری از تغییر ناخواسته، آن را در تنظیمات کامل ویرایش کنید.";
+
+            update((c) => {
+            if (highest) {
+              const prior = c.groups.find((candidate) => candidate.id === highest.candidate.id);
+              prior?.rules.forEach((rule) => {
+                const upper = rule.conditions.find((condition) =>
+                  condition.field === firstCondition.field && condition.op === "lt");
+                if (upper) upper.value = firstCondition.value;
+                else rule.conditions.push({ ...firstCondition, op: "lt" });
+              });
+            }
+            const previousLastGroup = c.groups.at(-1)?.id;
+            c.groups.push(group);
+            if (previousLastGroup && c.transitions?.length) {
+              c.transitions = c.transitions.map((edge) =>
+                edge.from === previousLastGroup && edge.to === null
+                  ? { ...edge, to: group.id }
+                  : edge,
+              );
+            }
+            });
+            return undefined;
+          }}
+        />
+        <details className={css.advancedRules}>
+          <summary>تنظیمات کامل قوانین و گردش کار · {d.groups.length.toLocaleString("fa-IR")} گروه</summary>
+          <button aria-expanded={graph} onClick={() => toggleGraph(!graph)}>
+            {graph ? "بستن نقشه" : "نمایش نقشه"}
+          </button>
+          {graph && <Workflow data={d} edit={update} />}
+          {!graph && <WorkflowTransitionsEditor data={d} edit={update} />}
+          <p>
+            ترتیب از بالا به پایین است. هر وابستگی یا جایگزینی باید به گروه قبلی
+            اشاره کند.
+          </p>
+          <nav>
+            {d.groups.map((g, i) => (
+              <a key={g.id} href={"#" + g.id}>
+                {i + 1} · {g.title} ← {policies[g.policy]}
+              </a>
+            ))}
+          </nav>
         {d.groups.map((g, i) => {
           const change = (fn: (group: typeof g) => void) =>
             update((c) => fn(c.groups[i]));
@@ -1031,6 +1090,7 @@ export default function Studio() {
         >
           افزودن گروه
         </button>
+        </details>
         <section>
           <h2>شبیه‌ساز</h2>
           {d.targeting && <fieldset>

@@ -35,10 +35,12 @@ export default function Operations({
   slug,
   version,
   targeted = false,
+  hasGifts = false,
 }: {
   slug: string;
   version: number;
   targeted?: boolean;
+  hasGifts?: boolean;
 }) {
   const [report, set] = useState<Report>(),
     [message, say] = useState(""),
@@ -158,7 +160,7 @@ export default function Operations({
                 ))}
                 <label>
                   سقف هزینهٔ حمل اضافهٔ هدیه در هر سفارش (تومان)
-                  <input name="giftFreightCap" type="number" min="0" required={isYaldaRewards || isYaldaFestival} />
+                  <input name="giftFreightCap" type="number" min="0" required={hasGifts} />
                   <small>
                     برای هدیهٔ فیزیکی الزامی است. صفر یعنی فقط بدون افزایش هزینهٔ
                     حمل.
@@ -179,9 +181,9 @@ export default function Operations({
                   اعمال قیمت عمومی برای مهمان
                 </label>
                 <label>
-                  <input type="checkbox" name="guestRewards" defaultChecked={isYaldaRewards || isYaldaFestival} disabled={targeted || (!isYaldaRewards && !isYaldaFestival)} />
+                  <input type="checkbox" name="guestRewards" defaultChecked={isYaldaRewards || isYaldaFestival} disabled={targeted || !hasGifts} />
                   هدیه‌های امن و انتخاب هدیه برای مهمان
-                  <small>شرط‌ها فقط می‌توانند مبلغ سبد، تعداد، وزن و هزینهٔ ارسال را بررسی کنند؛ سابقهٔ خرید مجاز نیست. SKU، بهای تأمین و موجودی هدیه هم باید ثبت شده باشد.</small>
+                  <small>برای مهمان، همهٔ قواعد باید فقط هدیه یا ارسال باشند و شرط مبلغ سبد و تعداد کالا مجاز است. SKU، بهای تأمین و موجودی هدیه را ثبت کنید.</small>
                 </label>
                 {targeted && <small>قیمت دارای شرط مشتری یا سبد فقط هنگام ارزیابی سبد اعمال می‌شود.</small>}
                 <label>
