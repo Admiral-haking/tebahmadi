@@ -15,6 +15,7 @@ type Report = {
     remaining: number;
     held: number;
     consumed: number;
+    stock?: Record<string, number>;
   }[];
   recent: {
     _id: string;
@@ -45,10 +46,6 @@ export default function Operations({
   const [report, set] = useState<Report>(),
     [message, say] = useState(""),
     [busy, wait] = useState(false);
-  const isYaldaSale = slug === "yalda-sale";
-  const isYaldaRewards = slug === "yalda-rewards";
-  const isYaldaFestival = slug === "yalda-festival";
-  const defaultPriority = isYaldaSale || isYaldaFestival ? 100 : isYaldaRewards ? 90 : undefined;
   const url = "/api/admin/campaigns/checkout";
   async function run(body?: Record<string, unknown>) {
     wait(true);
@@ -87,9 +84,6 @@ export default function Operations({
         تنظیمات مالی فقط روی نسخهٔ ذخیره‌شده اعمال می‌شوند. توقف اطلاعیه، بودجه
         را متوقف نمی‌کند.
       </p>
-      {isYaldaSale && <p role="note">این قالب فقط قیمت‌های عمومی کالا را فعال می‌کند. برای قیمت، هدیه و انتخاب مشتری در یک بازه و یک بودجه، قالب کامل «yalda-festival» را بسازید.</p>}
-      {isYaldaRewards && <p role="note">این قالب هدیه و ارسال را برای مهمان و عضو پشتیبانی می‌کند، اگر «هدیه‌های امن برای مهمان» فعال و SKU، موجودی، هزینه و گزینه‌ها تکمیل شوند.</p>}
-      {isYaldaFestival && <p role="note">قیمت‌ها، هدایا، انتخاب یک/دو هدیه و ارسال در یک نسخه و دفتر مالی محاسبه می‌شوند. قیمت عمومی و هدیهٔ مهمان فقط برای قواعد غیرشخصیِ هدیه/ارسال فعال است؛ نسخه تا تکمیل پیش‌نیازها و تعیین تاریخ قابل فعال‌سازی نیست.</p>}
       <p><Link href="/admin/zibal-refunds">تنظیمات و استعلام بازپرداخت زیبال</Link></p>
       <HealthPanel slug={slug} />
       <button disabled={busy} onClick={() => run()}>
@@ -153,7 +147,6 @@ export default function Operations({
                       name={k}
                       required={k !== "limit" && k !== "dailyBudget"}
                       min={k === "priority" ? undefined : 1}
-                      defaultValue={k === "priority" ? defaultPriority : undefined}
                       type="number"
                     />
                   </label>
@@ -167,21 +160,21 @@ export default function Operations({
                   </small>
                 </label>
                 <label>ترکیب با جشنواره‌های دیگر
-                  <select name="stacking" defaultValue={isYaldaSale || isYaldaRewards ? "stack" : "exclusive"}>
+                  <select name="stacking" defaultValue="exclusive">
                     <option value="exclusive">انحصاری بر اساس اولویت</option>
                     <option value="stack">ترکیب با جشنواره‌های مجاز به ترتیب اولویت</option>
                   </select>
                 </label>
                 <label>
-                  <input type="checkbox" name="catalog" defaultChecked={isYaldaSale || isYaldaFestival} disabled={targeted || isYaldaRewards} />
+                  <input type="checkbox" name="catalog" disabled={targeted} />
                   نمایش قیمت جشنواره در فروشگاه
                 </label>
                 <label>
-                  <input type="checkbox" name="guestPricing" defaultChecked={isYaldaSale || isYaldaFestival} disabled={targeted || isYaldaRewards} />
+                  <input type="checkbox" name="guestPricing" disabled={targeted} />
                   اعمال قیمت عمومی برای مهمان
                 </label>
                 <label>
-                  <input type="checkbox" name="guestRewards" defaultChecked={isYaldaRewards || isYaldaFestival} disabled={targeted || !hasGifts} />
+                  <input type="checkbox" name="guestRewards" disabled={targeted || !hasGifts} />
                   هدیه‌های امن و انتخاب هدیه برای مهمان
                   <small>برای مهمان، همهٔ قواعد باید فقط هدیه یا ارسال باشند و شرط مبلغ سبد و تعداد کالا مجاز است. SKU، بهای تأمین و موجودی هدیه را ثبت کنید.</small>
                 </label>
@@ -214,6 +207,9 @@ export default function Operations({
               نسخه {r.version} · مانده {r.remaining.toLocaleString("fa")} · رزرو{" "}
               {r.held.toLocaleString("fa")} · مصرف{" "}
               {r.consumed.toLocaleString("fa")} تومان
+              {r.stock && Object.keys(r.stock).length > 0 && <p>
+                موجودی باقی‌ماندهٔ هدایا: {Object.entries(r.stock).map(([sku, quantity]) => `${sku}: ${quantity.toLocaleString("fa-IR")}`).join(" · ")}
+              </p>}
               {r.enabled ? (
                 <button
                   disabled={busy}

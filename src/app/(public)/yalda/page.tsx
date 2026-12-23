@@ -1,4 +1,3 @@
-import { yalda } from "@/campaigns/templates";
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
@@ -7,6 +6,8 @@ import { readVersion } from "@/campaigns/store";
 import Divan from "./Divan";
 import { publicYaldaLanding } from "@/campaigns/yalda-publication";
 import FeaturedProducts from "./FeaturedProducts";
+import type { Definition } from "@/campaigns/definition";
+type LandingData = Pick<Definition, "slug" | "title" | "headline" | "copy" | "appearance" | "featuredSkus" | "information">;
 export async function generateMetadata({ searchParams }: {
   searchParams: Promise<{ campaign?: string; version?: string }>;
 }) {
@@ -14,7 +15,7 @@ export async function generateMetadata({ searchParams }: {
   const live = await publicYaldaLanding();
   const publicPage = Boolean(live && !campaign && !version);
   return {
-    title: publicPage ? live!.title : yalda.title,
+    title: publicPage ? live!.title : "جشنواره | طب احمدی",
     description: publicPage ? live!.headline : undefined,
     robots: { index: publicPage, follow: publicPage },
     alternates: { canonical: "/yalda" },
@@ -27,8 +28,9 @@ export default async function Yalda({
 }) {
   const { campaign, version } = await searchParams;
   const live = await publicYaldaLanding();
-  let data: Pick<typeof yalda, "slug" | "title" | "headline" | "copy" | "appearance" | "featuredSkus" | "information"> = live ?? yalda;
-  let preview = !live;
+  let data: LandingData;
+  let preview = false;
+  let requireFortune = false;
   if (campaign || version) {
     if (process.env.YALDA_PREVIEW !== "1") notFound();
     if (
@@ -52,19 +54,12 @@ export default async function Yalda({
     if (!row) notFound();
     data = row.data;
     preview = true;
-  } else if (!live) {
-    if (process.env.YALDA_PREVIEW !== "1") notFound();
-    try {
-      const req = new NextRequest("http://localhost/", { headers: { cookie: (await cookies()).toString() } });
-      const user = await requirePermission(req, "promotions:write");
-      if (!user.roles.includes("admin")) notFound();
-    } catch (error) {
-      if (error instanceof HttpError) notFound();
-      throw error;
-    }
-  }
+  } else if (live) {
+    data = live;
+    requireFortune = live.requireFortune;
+  } else notFound();
   if (!data.copy) notFound();
-  return <Divan slug={data.slug} title={data.title} headline={data.headline} copy={data.copy} appearance={data.appearance} information={data.information} preview={preview} requireFortune={!preview && live?.requireFortune === true}>
+  return <Divan slug={data.slug} title={data.title} headline={data.headline} copy={data.copy} appearance={data.appearance} information={data.information} preview={preview} requireFortune={requireFortune}>
     {data.featuredSkus?.length ? <FeaturedProducts skus={data.featuredSkus} /> : null}
   </Divan>;
 }

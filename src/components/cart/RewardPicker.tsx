@@ -16,6 +16,7 @@ type Card = RewardChoice & {
   minimum: number;
   gift?: string;
   giftSource?: "catalog" | "custom";
+  giftQuantity?: number;
   giftSku?: string;
   giftProductId?: string;
   giftMediaId?: string;
@@ -36,7 +37,7 @@ function GiftDetails({ card }: { card: Card }) {
     {card.giftMediaId && <OptimizedImage src={`/api/media/${card.giftMediaId}`} alt="" width={72} height={72}
       loading="lazy" transparentBackground containerStyle={{ borderRadius: 8 }} />}
     <Box sx={{ minWidth: 0 }}>
-      {card.gift && <Typography variant="body2">{card.gift}</Typography>}
+      {card.gift && <Typography variant="body2">{card.gift}{(card.giftQuantity ?? 1) > 1 ? ` · تعداد ${card.giftQuantity}` : ""}</Typography>}
       {card.giftSource === "custom" && <Typography variant="caption" color="success.main">گیفت ویژهٔ جشنواره</Typography>}
       {variantLabel(card) && <Typography variant="body2">{variantLabel(card)}</Typography>}
       {card.giftSku && <Typography variant="caption" component="div">کد تنوع <bdi>{card.giftSku}</bdi></Typography>}
@@ -79,7 +80,7 @@ function RewardCard({ cards, selected, choose }: {
 function benefit(card: Card) {
   const number = (value: number) => value.toLocaleString("fa-IR");
   switch (card.action) {
-    case "gift": return [card.gift || "هدیهٔ کالایی", card.giftSku].filter(Boolean).join(" · ");
+    case "gift": return [card.gift || "هدیهٔ کالایی", (card.giftQuantity ?? 1) > 1 ? `تعداد ${card.giftQuantity}` : undefined, card.giftSku].filter(Boolean).join(" · ");
     case "percent": return `تخفیف ${number(card.amount)}٪ تا سقف ${number(card.cap)} تومان`;
     case "fixed": return `تخفیف ${number(card.amount)} تومان`;
     case "shipping": return `کاهش هزینهٔ ارسال تا ${number(card.amount)} تومان`;

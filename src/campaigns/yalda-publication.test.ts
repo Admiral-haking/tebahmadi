@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isCurrentPoetryClearance, selectYaldaLanding, poetryFingerprint } from './yalda-publication';
-import { yalda } from './templates';
+import { yalda } from './__fixtures__/yalda';
 import { MongoClient, ObjectId } from 'mongodb';
 
 describe('Yalda publication', () => {

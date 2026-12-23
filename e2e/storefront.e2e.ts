@@ -4,7 +4,7 @@ import { MongoClient, ObjectId } from 'mongodb';
 import { createHash, randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import fixture from './fixtures.json';
-import yalda from '../src/campaigns/yalda-template.json';
+import yalda from '../src/campaigns/__fixtures__/yalda.json';
 
 async function authenticate(context: BrowserContext, role: 'admin' | 'customer', baseURL: string) {
   let id = fixture.admin;

@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { definition, type Group } from "./definition";
 import { evaluate } from "./evaluate";
-import { newRule, emptyScenario, yalda } from "./templates";
+import { newRule, emptyScenario } from "./templates";
+import { yalda } from "./__fixtures__/yalda";
 function setup(policy: Group["policy"]) {
   const input = emptyScenario();
   input.at = "2030-01-02T00:00:00Z";

@@ -105,17 +105,23 @@ export default function WorkflowInspector({ rule, change }: {
             d.giftSource = value;
             d.sku = d.sku.startsWith("MANUAL-GIFT-") ? d.sku : `MANUAL-GIFT-${crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;
             d.giftWeightGrams ??= 200;
+            d.giftStock ??= 0;
+            d.giftQuantity ??= 1;
           } else {
             delete d.giftSource;
             delete d.giftWeightGrams;
+            delete d.giftStock;
+            d.giftQuantity ??= 1;
             if (d.sku.startsWith("MANUAL-GIFT-")) d.sku = "";
           }
         })} />
       {rule.giftSource === "custom" ? <>
+      <Amount label="موجودی اولیهٔ گیفت" value={rule.giftStock ?? 0} set={value => change(d => { d.giftStock = value; })} />
       <Amount label="وزن تقریبی هر گیفت (گرم)" min={1} value={rule.giftWeightGrams ?? 200} set={value => change(d => { d.giftWeightGrams = value; })} />
         <label>شناسهٔ داخلی<input value={rule.sku} readOnly /></label>
-        <small>عنوان قانون نام گیفت است. موجودی آن بیرون از کاتالوگ کالا مدیریت می‌شود.</small>
+        <small>موجودی با فعال‌سازی نسخهٔ مالی ثبت و هنگام سفارش رزرو می‌شود.</small>
       </> : <label>شناسه کالای هدیه<input value={rule.sku} onChange={event => change(d => { d.sku = event.target.value; })} /></label>}
+      <Amount label="تعداد این جایزه در هر سفارش واجدشرایط" min={1} value={rule.giftQuantity ?? 1} set={value => change(d => { d.giftQuantity = value; })} />
     </>}
     <Amount label={rule.action === "gift" ? "هزینه تأمین هر هدیه (تومان)" : "هزینه اضافه"}
       min={rule.action === "gift" && rule.giftSource === "custom" ? 1 : 0}

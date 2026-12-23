@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { formulaSchema, evaluateFormula } from "./formula";
 import { definition } from "./definition";
 import { evaluate } from "./evaluate";
-import { emptyScenario, newRule, yalda } from "./templates";
+import { emptyScenario, newRule } from "./templates";
+import { yalda } from "./__fixtures__/yalda";
 
 const field = (name: "subtotal" | "quantity" | "shipping") => ({ kind: "field" as const, field: name });
 const value = (n: number) => ({ kind: "number" as const, value: n });

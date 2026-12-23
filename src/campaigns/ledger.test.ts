@@ -3,7 +3,8 @@ import {customerDraw,customerFacts} from "./customerFacts";
 import { MongoClient,ObjectId } from "mongodb";
 import { it, expect, afterAll, beforeAll, describe } from "vitest";
 import { randomUUID } from "node:crypto";
-import { emptyScenario, newRule, yalda } from "./templates";
+import { emptyScenario, newRule } from "./templates";
+import { yalda } from "./__fixtures__/yalda";
 import { reserve, settle, provisionIndexes, poolSchema } from "./ledger";
 
 describe.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(

@@ -9,7 +9,7 @@ import RevisionReview from "./RevisionReview";
 import AppearanceEditor from "./AppearanceEditor";
 import LandingInformationEditor from "./LandingInformationEditor";
 import TargetingEditor from "./TargetingEditor";
-import GiftSelectionBuilder from "./GiftSelectionBuilder";
+import CampaignRewardBuilder from "./CampaignRewardBuilder";
 import FormulaEditor from "./FormulaEditor";
 import WorkflowTransitionsEditor from "./WorkflowTransitionsEditor";
 import { hasTargeting } from "@/campaigns/targeting";
@@ -26,13 +26,17 @@ import {
   type Definition,
   type Scenario,
 } from "@/campaigns/definition";
-import { blank, yalda, emptyScenario, newRule } from "@/campaigns/templates";
-import { buildYaldaCompleteDraft, buildYaldaRewardDraft, buildYaldaSaleDraft } from "@/campaigns/yalda-promotion";
+import { blank, emptyScenario, newRule } from "@/campaigns/templates";
 import type { evaluate } from "@/campaigns/evaluate";
 import css from "./studio.module.css";
 
 const Workflow = dynamic(() => import("./Workflow"), { ssr: false });
 type Output = ReturnType<typeof evaluate>;
+type SimplePreview = {
+  result: Output;
+  rewards: { title: string; action: Output["effects"][number]["action"]; amount: number; quantity: number; gift?: string; giftStock: number }[];
+  choices: { title: string; action: Output["effects"][number]["action"]; gift?: string; quantity: number }[];
+};
 type Summary = {
   _id: string;
   title: string;
@@ -180,6 +184,7 @@ export default function Studio() {
     [busy, wait] = useState(false),
     [input, scenario] = useState(emptyScenario),
     [out, result] = useState<Output[]>([]),
+    [simplePreview, setSimplePreview] = useState<SimplePreview | null>(null),
     [page, paginate] = useState(0);
   const [past, undo] = useState<Definition[]>([]),
     [future, redo] = useState<Definition[]>([]);
@@ -213,6 +218,7 @@ export default function Studio() {
     redo([]);
     set(copy);
     result([]);
+    setSimplePreview(null);
   }
   function reset(data: Definition, v = 0, restoring = false) {
     if (!restoring && dirty && !confirm("تغییرات ذخیره‌نشده کنار گذاشته شود؟")) return false;
@@ -223,6 +229,7 @@ export default function Studio() {
     undo([]);
     redo([]);
     result([]);
+    setSimplePreview(null);
     scenario(emptyScenario());
     log([]);
     say("");
@@ -296,15 +303,6 @@ export default function Studio() {
       <fieldset disabled={busy}>
         <nav>
           <button onClick={() => reset(blank)}>جشنواره جدید</button>
-          <button onClick={() => {
-            if (reset(buildYaldaSaleDraft())) say("قالب قیمت‌های اعلام‌شدهٔ یلدا در پیش‌نویس باز شد؛ بازه و بودجه را تعیین کنید.");
-          }}>قالب تخفیف محصولات یلدا</button>
-          <button onClick={() => {
-            if (reset(buildYaldaRewardDraft())) say("قالب هدایا و ارسال یلدا در پیش‌نویس باز شد؛ SKU، موجودی و بهای تأمین هدایا را تکمیل کنید.");
-          }}>قالب هدایا و ارسال یلدا</button>
-          <button onClick={() => {
-            if (reset(buildYaldaCompleteDraft())) say("قالب کامل یلدا باز شد: قیمت، هدیه، انتخاب هدیه و ارسال در یک کمپین و بودجه.");
-          }}>قالب کامل جشنواره یلدا</button>
           <button onClick={() => reset({ ...d, slug: "" })}>ساخت کپی</button>
           {list.map((x) => (
             <button
@@ -323,24 +321,6 @@ export default function Studio() {
         </nav>
         <section>
           <h2>مشخصات و زمان‌بندی · نسخه {version}</h2>
-          {d.slug === "yalda-sale" && <aside role="note">
-            <h3>کنترل فهرست قیمت یلدا</h3>
-            <p>۲۱ تنوع فعال با قیمت نهایی اعلام‌شده در قالب قرار گرفته‌اند. قیمت پایهٔ کاتالوگ ریمل تقویت‌کننده ۸۰۰٬۰۰۰ تومان است، درحالی‌که پیام یلدا قیمت قبل را ۶۹۰٬۰۰۰ اعلام کرده؛ قیمت نهایی ۶۵۹٬۰۰۰ حفظ شده و این اختلاف باید پیش از تبلیغ عمومی تأیید شود.</p>
-            <p>مداد سرمه SKU فعال ندارد و به محصول دیگری وصل نشده است.</p>
-            <p>روغن تخم کدو ۲۵۰ میل و دو مدل کپسول با همان قیمت عادی باقی مانده‌اند.</p>
-          </aside>}
-          {d.slug === "yalda-rewards" && <aside role="note">
-            <h3>پیش‌نیاز هدیه‌ها</h3>
-            <p>برای جایزهٔ کاتالوگی، تنوع فعال، شناسه و موجودی کالا را انتخاب کنید. برای گیفت دستی، نام، هزینهٔ تأمین و وزن را ثبت کنید؛ این گیفت از موجودی کاتالوگ کم نمی‌شود.</p>
-            <p>در سازندهٔ شرط و جایزه، شرط واجدشدن را تنظیم کنید و تعداد انتخاب لازم مشتری را مشخص کنید. بودجه و بازهٔ زمانی جشنواره را هم پیش از انتشار بررسی کنید.</p>
-          </aside>}
-          {d.slug === "yalda-festival" && <aside role="note">
-            <h3>پیش‌نیازهای اجرای کامل یلدا</h3>
-            <p>برای جایزهٔ کاتالوگی، تنوع فعال، شناسه و موجودی کالا را انتخاب کنید. برای گیفت دستی، نام، هزینهٔ تأمین و وزن را ثبت کنید؛ این گیفت از موجودی کاتالوگ کم نمی‌شود.</p>
-            <p>سازندهٔ شرط و جایزه امکان ترکیب شرط‌ها و تعیین تعداد انتخاب لازم مشتری را می‌دهد. بودجهٔ کل، بودجهٔ روزانه و تاریخ معتبر را پیش از انتشار بررسی کنید.</p>
-            <p>بهای تأمین همهٔ هدایا باید مثبت و سقف هزینهٔ اضافهٔ ارسال جداگانه تعیین شود. بودجهٔ کل، بودجهٔ روزانه و تاریخ معتبر را ثبت کنید. اگر کالایی فروخته یا بودجه تمام شود، سبد به‌جای حذف خاموش وعده، خطای روشن نشان می‌دهد.</p>
-            <p>قیمت پایهٔ فعلی کاتالوگ ریمل ۸۰۰٬۰۰۰ تومان است، اما پیام یلدا ۶۹۰٬۰۰۰ تومان را قیمت پیشین می‌داند؛ قیمت نهایی ۶۵۹٬۰۰۰ تومان در قالب هست و اختلاف باید پیش از نمایش عمومی تأیید شود. مداد سرمه به دلیل نداشتن SKU وارد نشده است.</p>
-          </aside>}
           <div>
             <label>
               نام
@@ -451,7 +431,7 @@ export default function Studio() {
                 <label>
                   <input type="checkbox" checked={Boolean(d.copy.gift)}
                     onChange={event => update(c => {
-                      if (event.target.checked) c.copy!.gift = structuredClone(yalda.copy!.gift!);
+                      if (event.target.checked) c.copy!.gift = { intro: "", open: "", title: "", continue: "" };
                       else delete c.copy!.gift;
                     })} />
                   نمایش گردش بازکردن هدیه
@@ -641,65 +621,17 @@ export default function Studio() {
         {admin && version > 0 && !dirty && (
           <Operations key={d.slug + version} slug={d.slug} version={version} targeted={hasTargeting(d.targeting)} hasGifts={rules.some((rule) => rule.action === "gift")} />
         )}
-        <h2>هدایای انتخابی بر اساس خرید</h2>
-        <GiftSelectionBuilder
-          groups={d.groups}
+        <CampaignRewardBuilder
           disabled={d.groups.length >= 24}
           maxOptions={Math.max(0, 64 - rules.length)}
           onAdd={(group) => {
-            const appendGroup = () => update((c) => {
-              const previousLastGroup = c.groups.at(-1)?.id;
-              c.groups.push(group);
-              if (previousLastGroup && c.transitions?.length) {
-                c.transitions = c.transitions.map((edge) => edge.from === previousLastGroup && edge.to === null
+            update((draft) => {
+              const previousLastGroup = draft.groups.at(-1)?.id;
+              draft.groups.push(group);
+              if (previousLastGroup && draft.transitions?.length) {
+                draft.transitions = draft.transitions.map((edge) => edge.from === previousLastGroup && edge.to === null
                   ? { ...edge, to: group.id } : edge);
               }
-            });
-            if (!group.id.startsWith("gift-tier-")) {
-              appendGroup();
-              return undefined;
-            }
-            const firstCondition = group.rules[0]?.conditions[0];
-            if (!firstCondition) return "شرط جایزه معتبر نیست.";
-            const tierPrefix = `gift-tier-${firstCondition.field}-`;
-            const existingTiers = d.groups.filter((candidate) => candidate.id.startsWith(tierPrefix));
-            const floorOf = (candidate: typeof group) => candidate.rules[0]?.conditions.find((condition) =>
-              condition.field === firstCondition.field && condition.op === "gte" &&
-              condition.math === "identity" && condition.operand === 0)?.value;
-            const previousTiers = existingTiers.map((candidate) => ({
-              candidate,
-              floor: floorOf(candidate),
-            }));
-            if (previousTiers.some((tier) => tier.floor === undefined))
-              return "یکی از سطح‌های قبلی در تنظیمات کامل تغییر کرده است؛ پیش از افزودن سطح تازه آن را بررسی کنید.";
-            const highest = previousTiers.sort((a, b) => (b.floor ?? 0) - (a.floor ?? 0))[0];
-            if (highest?.floor !== undefined && firstCondition.value <= highest.floor)
-              return "برای معیار یکسان، حد خرید سطح جدید باید از سطح قبلی بیشتر باشد.";
-            if (highest && !highest.candidate.rules.every((rule) => rule.action === "gift" &&
-              rule.conditions.length >= 1 && rule.conditions.length <= 2 &&
-              rule.conditions.filter((condition) => condition.op === "gte").length === 1 &&
-              rule.conditions.filter((condition) => condition.op === "lt").length <= 1 &&
-              rule.conditions.some((condition) => condition.op === "gte" && condition.value === highest.floor) &&
-              rule.conditions.every((condition) =>
-                condition.field === firstCondition.field && condition.math === "identity" &&
-                condition.operand === 0 && (condition.op === "gte" || condition.op === "lt"))))
-              return "سطح قبلی شرط پیشرفته دارد؛ برای جلوگیری از تغییر ناخواسته، آن را در تنظیمات کامل ویرایش کنید.";
-
-            update((c) => {
-            if (highest) {
-              const prior = c.groups.find((candidate) => candidate.id === highest.candidate.id);
-              prior?.rules.forEach((rule) => {
-                const upper = rule.conditions.find((condition) =>
-                  condition.field === firstCondition.field && condition.op === "lt");
-                if (upper) upper.value = firstCondition.value;
-                else rule.conditions.push({ ...firstCondition, op: "lt" });
-              });
-            }
-            const previousLastGroup = c.groups.at(-1)?.id;
-            c.groups.push(group);
-            if (previousLastGroup && c.transitions?.length)
-              c.transitions = c.transitions.map((edge) => edge.from === previousLastGroup && edge.to === null
-                ? { ...edge, to: group.id } : edge);
             });
             return undefined;
           }}
@@ -825,14 +757,20 @@ export default function Studio() {
                                 x.giftSource = "custom";
                                 x.sku = x.sku.startsWith("MANUAL-GIFT-") ? x.sku : `MANUAL-GIFT-${crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;
                                 x.giftWeightGrams ??= 200;
+                                x.giftStock ??= 0;
+                                x.giftQuantity ??= 1;
                               } else {
                                 delete x.giftSource;
                                 delete x.giftWeightGrams;
+                                delete x.giftStock;
+                                x.giftQuantity ??= 1;
                                 if (x.sku.startsWith("MANUAL-GIFT-")) x.sku = "";
                               }
                             }))}
                           {r.giftSource === "custom" ? <>
-                            <small>عنوان بالای این قانون، نام گیفتی است که در سفارش مشتری نمایش داده می‌شود.</small>
+                            <small>عنوان قانون نام گیفتی است که مشتری در سفارش می‌بیند.</small>
+                            <label>موجودی اولیهٔ گیفت<input type="number" min="0" max="1000000" value={r.giftStock ?? 0}
+                              onChange={(event) => edit((x) => { x.giftStock = Number(event.target.value); })} /></label>
                             <label>وزن تقریبی هر گیفت (گرم)<input type="number" min="1" max="50000" value={r.giftWeightGrams ?? 200}
                               onChange={(event) => edit((x) => { x.giftWeightGrams = Number(event.target.value); })} /></label>
                             <label>شناسهٔ داخلی گیفت<input value={r.sku} readOnly /></label>
@@ -840,10 +778,12 @@ export default function Studio() {
                             <VariantPicker add={(_, sku) => edit((x) => { x.sku = sku; })} />
                             <label>شناسهٔ تنوع هدیه<input value={r.sku} onChange={(e) => edit((x) => (x.sku = e.target.value))} /></label>
                           </>}
+                          <label>تعداد این جایزه در هر سفارش واجدشرایط<input type="number" min="1" max="1000" value={r.giftQuantity ?? 1}
+                            onChange={(event) => edit((x) => { x.giftQuantity = Number(event.target.value); })} /></label>
                           <small>
                             {r.giftSource === "custom"
-                              ? "گیفت دستی از کاتالوگ کالا کم نمی‌شود؛ هزینهٔ تأمین و وزن آن برای بودجه و ارسال ثبت می‌شود."
-                              : "هر انتخاب یک واحد از موجودی واقعی کالا کسر می‌کند."} هزینهٔ اضافهٔ حمل از بودجه کسر می‌شود.
+                              ? "موجودی در زمان فعال‌سازی نسخهٔ مالی ثبت و در هر سفارش رزرو می‌شود."
+                              : "موجودی واقعی تنوع کالا و تعداد جایزه در زمان سفارش دوباره بررسی می‌شود."} هزینهٔ حمل اضافه از بودجه کسر می‌شود.
                           </small>
                         </>
                       )}
@@ -1109,6 +1049,56 @@ export default function Studio() {
         </details>
         <section>
           <h2>شبیه‌ساز</h2>
+          <section aria-labelledby="campaign-sample-preview-title">
+            <h3 id="campaign-sample-preview-title">پیش‌نمایش سریع سفارش</h3>
+            <p>مبلغ و تعداد یک سبد نمونه را وارد کنید تا شرط‌ها و جایزه‌های قابل دریافت را ببینید. موجودی نهایی هنگام ثبت سفارش دوباره بررسی می‌شود.</p>
+            {num("مبلغ کالاهای نمونه (تومان)", input.values.subtotal, (value) => editInput((s) => {
+              s.values.subtotal = value;
+              s.values.eligible = value;
+            }))}
+            {num("تعداد کالاهای نمونه", input.values.quantity, (value) => editInput((s) => { s.values.quantity = value; }))}
+            {num("بودجهٔ نمونهٔ جشنواره (تومان)", input.values.budget, (value) => editInput((s) => { s.values.budget = value; }))}
+            {num("هزینهٔ ارسال نمونه (تومان)", input.values.shipping, (value) => editInput((s) => { s.values.shipping = value; }))}
+            <button disabled={busy} onClick={() => run(async () => {
+              const now = Date.now();
+              const start = d.start ? Date.parse(d.start) : Number.NaN;
+              const end = d.end ? Date.parse(d.end) : Number.NaN;
+              const previewAt = Number.isFinite(start) && Number.isFinite(end) && end > start
+                ? new Date(Math.min(Math.max(now, start), end - 1)).toISOString()
+                : new Date().toISOString();
+              const response = await request<SimplePreview>("", {
+                operation: "preview",
+                data: d,
+                version: dirty ? 0 : version,
+                amount: input.values.subtotal,
+                quantity: input.values.quantity,
+                budget: input.values.budget,
+                shipping: input.values.shipping,
+                at: previewAt,
+              });
+              setSimplePreview(response.result);
+            })}>نمایش نتیجهٔ نمونه</button>
+            {simplePreview && <article aria-live="polite">
+              <h4>{simplePreview.result.active ? "نتیجهٔ سفارش نمونه" : "جشنواره در زمان نمونه فعال نیست"}</h4>
+              {simplePreview.rewards.length ? simplePreview.rewards.map((reward, index) => <p key={index}>
+                {reward.title} · {reward.action === "gift" ? `${reward.gift ?? "هدیه"}، تعداد ${reward.quantity}` : actions[reward.action]}
+                {reward.action === "shipping" ? " · ارسال رایگان" : reward.action !== "gift" && reward.amount ? ` · ${reward.amount.toLocaleString("fa-IR")} تومان` : ""}
+                {reward.action === "gift" ? ` · موجودی نمونه ${reward.giftStock.toLocaleString("fa-IR")}` : ""}
+              </p>) : <p>برای این مبلغ و تعداد، جایزهٔ خودکاری فعال نشد.</p>}
+              {!!simplePreview.choices.length && <div>
+                <strong>گزینه‌های انتخاب مشتری</strong>
+                {simplePreview.choices.map((choice, index) => <p key={index}>
+                  {choice.title} · {choice.gift ?? actions[choice.action]}{choice.quantity > 1 ? ` · تعداد ${choice.quantity}` : ""}
+                </p>)}
+              </div>}
+              {simplePreview.result.selectionRequirements.map((requirement) => <p key={requirement.groupId}>
+                برای «{requirement.title}» باید {requirement.minimum.toLocaleString("fa-IR")} گزینه انتخاب شود.
+              </p>)}
+              <strong>مبلغ نمونه پس از مزایا: {simplePreview.result.payable.toLocaleString("fa-IR")} تومان</strong>
+            </article>}
+          </section>
+          <details>
+            <summary>تنظیمات کامل شبیه‌ساز</summary>
           {d.targeting && <fieldset>
             <legend>داده آزمایشی شرط مشتری و سبد</legend>
             <label><input type="checkbox" checked={input.target?.guest ?? true} onChange={e =>
@@ -1231,6 +1221,7 @@ export default function Studio() {
               </button>
             </span>
           ))}
+          </details>
           <div>
             {out.map((o, i) => (
               <article key={i}>

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { definition } from "./definition";
 import { evaluate } from "./evaluate";
-import { emptyScenario, newRule, yalda } from "./templates";
+import { emptyScenario, newRule } from "./templates";
+import { yalda } from "./__fixtures__/yalda";
 import { copyGroupTransitions, setDefaultTransition } from "./workflow-transitions";
 import { calculate } from "./checkout";
 import { poolSchema } from "./ledger";

@@ -125,7 +125,7 @@ function quantities(d: Definition, quote: Entry["quote"]) {
       continue;
     const sku = key.parse(r.sku);
     if (Object.hasOwn(Object.prototype, sku)) throw Error("INVALID_SKU");
-    units[sku] = (units[sku] ?? 0) + 1;
+    units[sku] = (units[sku] ?? 0) + (r.giftQuantity ?? 1);
   }
   return units;
 }

@@ -115,6 +115,8 @@ export const rule = z
     cap: money,
     cost: money,
     giftSource: z.enum(["catalog", "custom"]).optional(),
+    giftQuantity: z.int().min(1).max(1000).optional(),
+    giftStock: z.int().nonnegative().max(1_000_000).optional(),
     giftRetail: money.optional(),
     giftWeightGrams: z.int().min(1).max(50000).optional(),
     base: field,
@@ -128,8 +130,10 @@ export const rule = z
     if (r.action === "gift" && r.giftSource === "custom" &&
         (!r.sku.startsWith("MANUAL-GIFT-") || r.cost <= 0 || r.giftWeightGrams === undefined))
       ctx.addIssue({ code: "custom", message: "عنوان، هزینهٔ تأمین و وزن هدیهٔ دستی را کامل کنید." });
+    if (r.action === "gift" && r.giftSource === "custom" && r.giftStock === undefined)
+      ctx.addIssue({ code: "custom", message: "موجودی و بهای گیفت دستی را کامل کنید." });
     if ((r.action !== "gift" || r.giftSource !== "custom") &&
-        (r.giftRetail !== undefined || r.giftWeightGrams !== undefined))
+        (r.giftRetail !== undefined || r.giftWeightGrams !== undefined || r.giftStock !== undefined))
       ctx.addIssue({ code: "custom", message: "ارزش و وزن فقط برای گیفت دستی مجاز است." });
     const seen = new Set<string>();
     const fail = () =>

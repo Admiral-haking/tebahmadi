@@ -60,7 +60,7 @@ export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof rep
       invoice:{$first:"$invoice"},payable:{$first:"$quote.payable"},cost:{$sum:"$quote.cost"},
       refunded:{$max:"$refunded"},restored:{$sum:"$restored"},allocated:{$first:"$allocated"},pools:{$addToSet:"$pool"},
       campaignSavings:{$sum:{$ifNull:["$part.savings",0]}},shippingSavings:{$sum:{$ifNull:["$part.shippingSavings",0]}},
-      giftRetail:{$sum:{$reduce:{input:{$ifNull:["$part.gifts",[]]},initialValue:0,in:{$add:["$$value",{$ifNull:["$$this.retail",0]}]}}}},
+      giftRetail:{$sum:{$reduce:{input:{$ifNull:["$part.gifts",[]]},initialValue:0,in:{$add:["$$value",{$multiply:[{$ifNull:["$$this.retail",0]},{$ifNull:["$$this.quantity",1]}]}]}}}},
     }},
     {$set:{"invoice.lines":{$filter:{input:{$ifNull:["$invoice.lines",[]]},as:"line",cond:reportLineInPools("$$line.giftRule","$pools")}}}},
     {$set:{giftLines}},

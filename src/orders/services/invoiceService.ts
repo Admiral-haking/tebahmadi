@@ -1084,7 +1084,7 @@ async function computePricing(
         const customItems = items.filter((item) => item.source === "custom");
         if (catalogItems.some((item) => !item.productId || !item.variantId)) throw Error("GIFT_UNAVAILABLE");
         const catalogGifts = catalogItems.length
-          ? await buildLines(catalogItems.map((item) => ({ productId: item.productId!, variantId: item.variantId!, qty: 1 })), now, options.session)
+          ? await buildLines(catalogItems.map((item) => ({ productId: item.productId!, variantId: item.variantId!, qty: item.quantity ?? 1 })), now, options.session)
           : undefined;
         const catalogLines = catalogGifts?.builtLines.map(({ invoiceLine }, index) => {
           const item = catalogItems[index];
@@ -1094,25 +1094,24 @@ async function computePricing(
             unitPriceEffective: 0, variantOfferAmount: invoiceLine.unitPriceBase, lineTotal: 0 };
         }) ?? [];
         let catalogIndex = 0;
-        const customLines = new Map(customItems.map((item) => [item.sku, item]));
+        let customIndex = 0;
         giftLines = items.map((item) => {
           if (item.source === "catalog") return catalogLines[catalogIndex++];
-          const custom = customLines.get(item.sku);
+          const custom = customItems[customIndex++];
           if (!custom || !Number.isSafeInteger(custom.retail) || custom.retail < 0 ||
               !Number.isSafeInteger(custom.weightGrams) || custom.weightGrams! < 1)
             throw Error("GIFT_UNAVAILABLE");
-          customLines.delete(item.sku);
           return {
             productId: new Types.ObjectId(), productSlug: "custom-gift", variantId: new Types.ObjectId(),
             sku: custom.sku, title: "هدیه · " + custom.title, variantSummary: "هدیهٔ سفارشی",
-            priceModel: "fixed" as const, qty: 1, unitPriceBase: custom.retail,
+            priceModel: "fixed" as const, qty: custom.quantity ?? 1, unitPriceBase: custom.retail,
             variantOfferAmount: custom.retail, unitPriceEffective: 0, lineTotal: 0,
             weightGrams: custom.weightGrams, customGift: true,
           };
         });
         if (giftLines.some((line) => !line)) throw Error("GIFT_UNAVAILABLE");
         if (catalogGifts) Object.assign(productTypeVersions,catalogGifts.productTypeVersions);
-        giftWeight=(catalogGifts?.totalWeightGrams ?? 0) + customItems.reduce((sum, item) => sum + (item.weightGrams ?? 0), 0);
+        giftWeight=(catalogGifts?.totalWeightGrams ?? 0) + customItems.reduce((sum, item) => sum + (item.weightGrams ?? 0) * (item.quantity ?? 1), 0);
         if(!giftWeight)return 0;
         const packed=await quoteShipping({carrierId:input.transportId,totalWeightGrams:totalWeightGrams+giftWeight,
           destinationState:input.address?.state,destinationCity:input.address?.city,destinationRegion:input.address?.city??input.address?.state});

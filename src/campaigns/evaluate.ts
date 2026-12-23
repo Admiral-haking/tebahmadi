@@ -99,7 +99,8 @@ function totals(items: Rule[], s: Scenario) {
     );
     if (r.action === "shipping") shipping -= amount;
     else subtotal -= amount;
-    cost += BigInt(amount) + BigInt(r.cost);
+    const rewardUnits = r.action === "gift" ? (r.giftQuantity ?? 1) : 1;
+    cost += BigInt(amount) + BigInt(r.cost) * BigInt(rewardUnits);
     return { id: r.id, action: r.action, amount, title: r.title };
   });
   return {
@@ -176,7 +177,8 @@ export function evaluate(raw: Definition, input: Scenario) {
           ? "شرط برقرار نیست"
           : r.requires.some((x) => !chosen.some((c) => c.id === x))
             ? "وابستگی برقرار نیست"
-            : r.action === "gift" && (!r.sku || !stocks.get(r.sku))
+            : r.action === "gift" &&
+                (!r.sku || (stocks.get(r.sku) ?? 0) < (r.giftQuantity ?? 1))
               ? "موجودی کافی نیست"
               : locked.length && !locked.includes(r)
                 ? "انتخاب قفل شده"
@@ -245,7 +247,9 @@ export function evaluate(raw: Definition, input: Scenario) {
       }
       if (
         r.action === "gift" &&
-        next.filter((c) => c.action === "gift" && c.sku === r.sku).length >
+        next
+          .filter((c) => c.action === "gift" && c.sku === r.sku)
+          .reduce((count, c) => count + (c.giftQuantity ?? 1), 0) >
           (stocks.get(r.sku) ?? 0)
       ) {
         row.reason = "موجودی مشترک کافی نیست";

@@ -12,6 +12,7 @@ export type Gift = {
   retail: number;
   available: number;
   source: "catalog" | "custom";
+  quantity?: number;
   weightGrams?: number;
   mediaId?: string;
   variantAttributes?: { label: string; value: string }[];
@@ -141,7 +142,7 @@ export async function giftInventoryForRules(
       sku: rule.sku,
       title: rule.title,
       retail: rule.giftRetail ?? rule.cost,
-      available: Number.MAX_SAFE_INTEGER,
+      available: rule.giftStock ?? 0,
       source: "custom",
       weightGrams: rule.giftWeightGrams ?? 200,
     });

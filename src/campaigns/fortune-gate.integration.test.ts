@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { claimFortune, issueFortuneReading, fortuneClaims, provisionFortuneGateIndexes } from "./fortune-gate";
 import { checkoutQuote, type CartFacts } from "./checkout";
 import { poolSchema } from "./ledger";
-import { blank, yalda } from "./templates";
+import { blank } from "./templates";
+import { yalda } from "./__fixtures__/yalda";
 
 describe.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("fortune reward access", () => {
   it("unlocks only the claiming account and revalidates the active campaign at checkout", async () => {

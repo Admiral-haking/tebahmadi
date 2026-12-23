@@ -146,6 +146,7 @@ export function calculate(
         cap: r.cap,
         description: r.description,
         gift: r.action === "gift" ? inventory.get(r.sku)?.title : undefined,
+        giftQuantity: r.action === "gift" ? (r.giftQuantity ?? 1) : undefined,
         giftSource: r.action === "gift" ? inventory.get(r.sku)?.source : undefined,
         locked:g.lock && g.rules.some(rule=>confirmed.includes(rule.id)),
         confirmed:g.lock && confirmed.includes(r.id),
@@ -184,6 +185,7 @@ export function calculate(
         ...(item.variantId ? { variantId: item.variantId } : {}),
         source: item.source,
         retail: item.retail,
+        quantity: r.giftQuantity ?? 1,
         ...(item.weightGrams !== undefined ? { weightGrams: item.weightGrams } : {}),
       };
     });
@@ -293,8 +295,10 @@ export async function checkoutQuote(
       p.remaining = Math.min(p.remaining, available);
     }
     const draw = await customerDraw(db, p, cart.account, session);
-    const stock = new Map([...inventory].map(([sku, gift]) =>
-      [sku, { ...gift, available: Math.max(0, gift.available - (usedStock.get(sku) ?? 0)) }]));
+    const stock = new Map([...inventory].map(([sku, gift]) => [sku, {
+      ...gift,
+      available: Math.max(0, Math.min(gift.available, p.stock[sku] ?? gift.available) - (usedStock.get(sku) ?? 0)),
+    }]));
     const selected = stages.length || stackPolicy(p.checkout?.stacking) === "stack"
       ? localSelection(cart.selected, p._id)
       : cart.selected;
@@ -310,7 +314,7 @@ export async function checkoutQuote(
     const { summary, quote } = result;
     if (summary.gifts.length) {
       if (!cart.prepareGifts) throw Error("GIFT_UNAVAILABLE");
-      const nextGifts = [...gifts, ...summary.gifts.map(g => inventory.get(g.sku)!)];
+      const nextGifts = [...gifts, ...summary.gifts.map(g => ({ ...inventory.get(g.sku)!, quantity: g.quantity }))];
       const totalFreight = await cart.prepareGifts(nextGifts);
       const extra = totalFreight - giftFreight;
       if (!Number.isSafeInteger(extra) || extra < 0 || extra > quote.remaining ||
@@ -325,8 +329,8 @@ export async function checkoutQuote(
       summary.token = createHash("sha256").update(JSON.stringify([summary.token, extra])).digest("hex");
       giftFreight = totalFreight;
       for (const gift of summary.gifts) {
-        gifts.push(inventory.get(gift.sku)!);
-        usedStock.set(gift.sku, (usedStock.get(gift.sku) ?? 0) + 1);
+        gifts.push({ ...inventory.get(gift.sku)!, quantity: gift.quantity });
+        usedStock.set(gift.sku, (usedStock.get(gift.sku) ?? 0) + gift.quantity);
       }
     }
     if (!stages.length) stacked = stackPolicy(p.checkout?.stacking) === "stack";
@@ -395,16 +399,40 @@ export async function checkoutQuote(
     if (summary.payable <= 0 || cart.selected.some(id => !summary.effects.some(e => e.id === id)))
       throw Error("CAMPAIGN_CHANGED");
     for (const { pool: p, draw, result: { quote, summary: part } } of committed) {
+      const units: Record<string, number> = {};
+      for (const gift of part.gifts)
+        units[gift.sku] = (units[gift.sku] ?? 0) + gift.quantity;
+      for (const [sku, amount] of Object.entries(units)) {
+        if (p.stock[sku] !== undefined) continue;
+        const available = inventory.get(sku)?.available ?? 0;
+        if (!Number.isSafeInteger(available) || available < amount)
+          throw Error("CAMPAIGN_REWARD_UNAVAILABLE");
+        const initialized = await pools.updateOne(
+          { _id: p._id, enabled: true, version: p.version, [`stock.${sku}`]: { $exists: false } },
+          { $set: { [`stock.${sku}`]: available } },
+          { session },
+        );
+        if (!initialized.matchedCount) throw Error("CAMPAIGN_CHANGED");
+        p.stock[sku] = available;
+      }
+      const stockFilter = Object.fromEntries(Object.entries(units).map(([sku, amount]) => [
+        `stock.${sku}`, { $gte: amount },
+      ]));
+      const stockChanges = Object.fromEntries(Object.entries(units).map(([sku, amount]) => [
+        `stock.${sku}`, -amount,
+      ]));
+      if (Object.entries(units).some(([sku, amount]) => (p.stock[sku] ?? 0) < amount))
+        throw Error("CAMPAIGN_REWARD_UNAVAILABLE");
       const updated = await pools.updateOne(
-        { _id: p._id, enabled: true, version: p.version, remaining: { $gte: quote.cost } },
-        { $inc: { remaining: -quote.cost, held: quote.cost, allocations: 1 } }, { session });
-      if (!updated.matchedCount) throw Error("CAMPAIGN_CHANGED");
+        { _id: p._id, enabled: true, version: p.version, remaining: { $gte: quote.cost }, ...stockFilter },
+        { $inc: { remaining: -quote.cost, held: quote.cost, allocations: 1, ...stockChanges } }, { session });
+      if (!updated.matchedCount) throw Error("CAMPAIGN_REWARD_UNAVAILABLE");
       await entries.insertOne({
         _id: p._id + ":" + cart.account + ":" + order, order, pool: p._id,
         ...(stacked ? { primaryPool: primary.pool._id } : {}),
         version: p.version, account: cart.account, created: now,
         expires: new Date(Math.min(Date.parse(part.end), now.getTime() + p.timeoutMs)),
-        draw, status: "reserved", units: {}, quote: { ...quote, payable: summary.payable },
+        draw, status: "reserved", units, quote: { ...quote, payable: summary.payable },
       }, { session });
     }
   }

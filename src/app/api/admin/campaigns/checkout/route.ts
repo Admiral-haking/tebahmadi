@@ -70,7 +70,7 @@ async function handle(req: NextRequest, write: boolean) {
       const rows = await pools
         .find(
           { "data.slug": slug, checkout: { $exists: true } },
-          { projection: { data: 0, stock: 0 } },
+          { projection: { data: 0 } },
         )
         .sort({ version: -1 })
         .limit(20)
@@ -217,22 +217,38 @@ async function handle(req: NextRequest, write: boolean) {
       return reply({ error: "قیمت عمومی مهمان فقط با قیمت کالا و قواعد هدیه/ارسال امن، بدون شرط شخصی یا سقف هر مشتری مجاز است." }, 422);
     const campaignGiftRules = giftRules(data);
     const giftSkus = [...new Set(campaignGiftRules.map((r) => r.sku))];
+    if (campaignGiftRules.some((rule) => rule.giftSource === "custom" && rule.giftStock === undefined))
+      return reply({ error: "موجودی اولیهٔ هر گیفت دستی را در تعریف جایزه وارد کنید." }, 422);
     if (giftSkus.length && command.giftFreightCap === undefined)
       return reply({ error: "سقف هزینهٔ حمل اضافهٔ هدیه را تعیین کنید." }, 422);
-    const gifts = await giftInventoryForRules(db, campaignGiftRules, undefined,
-      { includeUnavailable: command.guestRewards === true });
+    const gifts = await giftInventoryForRules(db, campaignGiftRules, undefined, { includeUnavailable: true });
     if (gifts.size !== giftSkus.length)
       return reply({ error: "موجودی یا شناسهٔ تنوع هدیه معتبر نیست." }, 422);
     if (command.guestRewards) {
       for (const group of data.groups) {
-        const bySku = new Map<string, number>();
-        for (const rule of group.rules) if (rule.action === "gift")
-          bySku.set(rule.sku, (bySku.get(rule.sku) ?? 0) + 1);
-        const capacity = [...bySku].reduce((sum, [sku, count]) =>
-          sum + Math.min(gifts.get(sku)?.available ?? 0, count), 0);
-        const required = group.policy === "choice" ? group.minSelections ?? 0
-          : group.policy === "cumulative" ? group.rules.filter(rule => rule.action === "gift").length : 0;
-        if (capacity < required)
+        const giftRules = group.rules.filter((rule) => rule.action === "gift");
+        let canFulfill = true;
+        if (group.policy === "cumulative") {
+          const requiredBySku = new Map<string, number>();
+          for (const rule of giftRules)
+            requiredBySku.set(rule.sku, (requiredBySku.get(rule.sku) ?? 0) + (rule.giftQuantity ?? 1));
+          canFulfill = [...requiredBySku].every(([sku, quantity]) =>
+            (gifts.get(sku)?.available ?? 0) >= quantity);
+        } else {
+          let availableChoices = group.rules.filter((rule) => rule.action !== "gift").length;
+          const bySku = new Map<string, number[]>();
+          for (const rule of giftRules) bySku.set(rule.sku, [...(bySku.get(rule.sku) ?? []), rule.giftQuantity ?? 1]);
+          for (const [sku, quantities] of bySku) {
+            let remaining = gifts.get(sku)?.available ?? 0;
+            for (const quantity of quantities.sort((a, b) => a - b)) {
+              if (quantity > remaining) break;
+              remaining -= quantity;
+              availableChoices++;
+            }
+          }
+          canFulfill = availableChoices >= (group.minSelections ?? 0);
+        }
+        if (!canFulfill)
           return reply({ error: `موجودی هدیه‌های گروه «${group.title}» برای اجرای وعده کافی نیست.` }, 422);
       }
     }
@@ -269,7 +285,7 @@ async function handle(req: NextRequest, write: boolean) {
       _id,
       version,
       data,
-      stock: {},
+      stock: Object.fromEntries([...gifts].map(([sku, gift]) => [sku, gift.available])),
       enabled: true,
       timeoutMs: command.minutes * 60000,
       remaining: command.budget,
