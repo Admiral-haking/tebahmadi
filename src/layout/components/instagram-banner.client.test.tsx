@@ -21,7 +21,7 @@ describe('InstagramBannerCarousel', () => {
     expect(markup).toContain('sizes="(max-width: 899px)');
   });
 
-  it('renders slide image and navigation controls when slides are provided', () => {
+  it('renders slide pagination without side navigation arrows', () => {
     const markup = renderToStaticMarkup(
       <InstagramBannerCarousel
         initialSlides={[
@@ -32,8 +32,9 @@ describe('InstagramBannerCarousel', () => {
     );
 
     expect(markup).toContain('alt="بنر اطلاع‌رسانی فروشگاه طب احمدی"');
-    expect(markup).toContain('aria-label="بنر قبلی"');
-    expect(markup).toContain('aria-label="بنر بعدی"');
+    expect(markup).toContain('aria-label="کنترل اسلایدها"');
+    expect(markup).not.toContain('aria-label="بنر قبلی"');
+    expect(markup).not.toContain('aria-label="بنر بعدی"');
   });
 
   it('falls back to /store when slide has no href', () => {
