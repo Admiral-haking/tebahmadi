@@ -182,7 +182,7 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
                     objectFit: 'contain',
                     objectPosition: "center",
                     display: 'block',
-                    backgroundColor: 'transparent',
+                    backgroundColor: '#F6F7F1',
                   }}
                   onError={() => {
                     if (!useFallbackImage) setFailedSlideId(activeId);
