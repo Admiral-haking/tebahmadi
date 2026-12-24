@@ -5,6 +5,7 @@ import { jsonError } from '@/lib/http';
 import { getProduct, updateProduct, archiveProduct } from '@/catalog/services/productService';
 import { requirePermission, HttpError } from '@/lib/auth';
 import type { Permission } from '@/types';
+import { z } from 'zod';
 
 /** Enforce a permission; translate an auth failure into a clean JSON error. */
 async function ensurePermission(
@@ -107,12 +108,25 @@ export async function PATCH(
     return jsonError(400, 'Invalid JSON body');
   }
   try {
-    const product = await updateProduct(params.id, payload);
+    let updatePayload = payload;
+    let expectedUpdatedAt: Date | undefined;
+    if (payload && typeof payload === 'object' && !Array.isArray(payload) && 'assistantExpectedUpdatedAt' in payload) {
+      const envelope = payload as Record<string, unknown>;
+      const parsedTimestamp = z.iso.datetime().safeParse(envelope.assistantExpectedUpdatedAt);
+      if (!parsedTimestamp.success) return jsonError(400, 'نسخهٔ محصول معتبر نیست.');
+      expectedUpdatedAt = new Date(parsedTimestamp.data);
+      updatePayload = { ...envelope };
+      delete (updatePayload as Record<string, unknown>).assistantExpectedUpdatedAt;
+    }
+    const product = await updateProduct(params.id, updatePayload, expectedUpdatedAt);
     if (!product) {
       return jsonError(404, 'Product not found');
     }
     return NextResponse.json({ product });
   } catch (err) {
+    if (err instanceof Error && err.message === 'stale_product_update') {
+      return jsonError(409, 'محصول پس از ساخت این طرح تغییر کرده است؛ دوباره بخوانید و طرح تازه بسازید.');
+    }
     const message = err instanceof Error ? err.message : 'Failed to update product';
     return jsonError(400, message);
   }

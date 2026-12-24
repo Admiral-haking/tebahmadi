@@ -14,11 +14,92 @@ import { buildReport } from "./reports";
 import { checklistLabels, checklistHash } from "./checklist";
 import { telegram } from "./api";
 import { escapeHtml, renderOrder, type Order } from "./order";
+import { menuKeyboard, parseMenuCallback, type MenuPage, type OrderListFilter, type TelegramRole } from "./menu";
 
 const updateSchema=z.object({
-  message:z.object({chat:z.object({id:z.number()}),message_thread_id:z.number().optional(),from:z.object({id:z.number()}).optional(),text:z.string().optional()}).optional(),
-  callback_query:z.object({id:z.string(),from:z.object({id:z.number()}),message:z.object({chat:z.object({id:z.number()}),message_thread_id:z.number().optional()}).optional(),data:z.string().optional()}).optional(),
+  message:z.object({chat:z.object({id:z.number(),type:z.enum(["private","group","supergroup","channel"]).optional()}),message_id:z.number().optional(),message_thread_id:z.number().optional(),from:z.object({id:z.number()}).optional(),text:z.string().optional(),reply_to_message:z.object({message_id:z.number()}).optional()}).optional(),
+  callback_query:z.object({id:z.string(),from:z.object({id:z.number()}),message:z.object({chat:z.object({id:z.number(),type:z.enum(["private","group","supergroup","channel"]).optional()}),message_id:z.number().optional(),message_thread_id:z.number().optional()}).optional(),data:z.string().optional()}).optional(),
 });
+type InputKind="order"|"search"|"check"|"prepare"|"pack"|"packed"|"track"|"confirm"|"issue"|"note"|"assign";
+type InputContext={orderId?:unknown;orderNumber?:string};
+type TelegramMessage={message_id:number};
+const inputPrompts:Record<InputKind,{text:string;example:string}>={
+  order:{text:"شماره سفارش را بفرستید.",example:"نمونه: INV-20261224-1234"},
+  search:{text:"نام یا بخشی از نام کالا را بفرستید.",example:"نمونه: روغن آرگان"},
+  check:{text:"شماره سفارش برای نمایش چک‌لیست را بفرستید.",example:"نمونه: INV-20261224-1234"},
+  prepare:{text:"شماره سفارش برای شروع آماده‌سازی را بفرستید.",example:"نمونه: INV-20261224-1234"},
+  pack:{text:"شماره سفارش برای شروع بسته‌بندی را بفرستید.",example:"نمونه: INV-20261224-1234"},
+  packed:{text:"شماره سفارش برای تکمیل بسته‌بندی را بفرستید.",example:"نمونه: INV-20261224-1234"},
+  track:{text:"شماره سفارش و کد رهگیری را با فاصله بفرستید.",example:"نمونه: INV-20261224-1234 0451234567"},
+  confirm:{text:"شماره سفارش برای تأیید را بفرستید.",example:"نمونه: INV-20261224-1234"},
+  issue:{text:"شماره سفارش و شرح کوتاه مشکل را بفرستید.",example:"نمونه: INV-20261224-1234 کمبود کالا"},
+  note:{text:"شماره سفارش و یادداشت داخلی را بفرستید.",example:"نمونه: INV-20261224-1234 تماس با مشتری"},
+  assign:{text:"شماره سفارش و شناسه کاربر مجاز را بفرستید.",example:"نمونه: INV-20261224-1234 496346732"},
+};
+const menuPageText:Record<MenuPage,string>={
+  home:"🌿 <b>مدیریت ربات طب احمدی</b>\nاز منوی زیر بخش موردنظر را انتخاب کنید.",
+  orders:"🛍 <b>سفارش‌ها</b>\nفهرست کوتاه سفارش یا جست‌وجو و مشاهدهٔ جزئیات.",
+  fulfillment:"📦 <b>آماده‌سازی و ارسال</b>\nصف آماده‌سازی، بسته‌بندی و ثبت رهگیری.",
+  reports:"📊 <b>گزارش‌ها</b>\nخلاصهٔ ۲۴ ساعت و وضعیت اتصال ربات.",
+  help:"<b>راهنمای ربات</b>\n<b>فهرست سفارش:</b> <code>/orders</code>، <code>/pending</code>، <code>/paid</code>، <code>/packing</code>، <code>/shipped</code>، <code>/delivered</code>، <code>/canceled</code>، <code>/refunded</code>\n<b>مشاهده:</b> <code>/order INV-123</code> و <code>/search روغن</code>\n<b>آماده‌سازی:</b> <code>/prepare INV-123</code>، <code>/check INV-123</code>، <code>/pack INV-123</code>، <code>/packed INV-123</code>، <code>/track INV-123 CODE</code>\n<b>مدیریت:</b> <code>/confirm</code>، <code>/note</code>، <code>/issue</code> و <code>/assign</code>\n<b>گزارش:</b> <code>/stats</code>، <code>/report</code>، <code>/status</code> و <code>/settings</code>\nدر گروه، جزئیات سفارش و ورودی‌های حساس فقط در پیوی باز می‌شوند. برای عملیات کامل، نقش کاربر باید در پنل تعیین شده باشد.",
+};
+const roleRank:Record<TelegramRole,number>={viewer:0,packer:1,operator:2};
+const commandRole:Partial<Record<string,TelegramRole>>={
+  "/check":"packer","/prepare":"packer","/pack":"packer","/packed":"packer","/track":"packer",
+  "/confirm":"operator","/issue":"operator","/note":"operator","/assign":"operator",
+};
+const validInput=(kind:InputKind,value:string,users:string[],boundOrder=false)=>{
+  const args=value.trim().split(/\s+/).filter(Boolean);
+  if(kind==="search")return value.trim().length>0&&value.trim().length<=100;
+  if(["order","check","prepare","pack","packed","confirm"].includes(kind))return args.length===1&&args[0].length<=100;
+  if(kind==="track")return boundOrder?args.length===1&&/^[a-zA-Z0-9-]{4,80}$/.test(args[0]):args.length===2&&args[0].length<=100&&/^[a-zA-Z0-9-]{4,80}$/.test(args[1]);
+  if(kind==="assign")return boundOrder?args.length===1&&/^\d+$/.test(args[0])&&users.includes(args[0]):args.length===2&&args[0].length<=100&&/^\d+$/.test(args[1])&&users.includes(args[1]);
+  if(boundOrder)return args.length>0&&value.trim().length<=250;
+  return args.length>=2&&args[0].length<=100&&args.slice(1).join(" ").length<=250;
+};
+async function checklistView(db:Db,token:string,chat:string,topic:number|undefined,user:string,order:Order) {
+  const labels=checklistLabels(order),hash=checklistHash(labels),id=String(order._id);
+  const states=db.collection("telegram_checklists");
+  let state=await states.findOne({_id:id as never});
+  if(state?.labelsHash!==hash) {
+    await states.updateOne({_id:id as never},{$set:{labelsHash:hash,items:{},updatedAt:new Date()}},{upsert:true});
+    state={labelsHash:hash,items:{}} as never;
+  }
+  const items=(state.items??{}) as Record<string,{done?:boolean}>;
+  const inline_keyboard:Array<Array<{text:string;callback_data?:string}>>=[];
+  const lines=["📦 <b>چک‌لیست بسته‌بندی | "+escapeHtml(order.number)+"</b>"];
+  for(const [index,label] of labels.entries()) {
+    const done=items[String(index)]?.done===true;
+    lines.push((done?"✅ ":"⬜ ")+escapeHtml(label));
+    let callback_data:string|undefined;
+    if(!done) {
+      const callbacks=db.collection("telegram_callbacks");
+      const existing=await callbacks.findOne({chat,topicId:topic??null,orderId:order._id,action:"check",index,labelsHash:hash,operator:user,expiresAt:{$gt:new Date()}});
+      if(existing)callback_data="pack:"+String(existing._id);
+      else {
+        const nonce=randomBytes(16).toString("hex");
+        await callbacks.insertOne({_id:nonce as never,chat,topicId:topic??null,orderId:order._id,action:"check",index,labelsHash:hash,operator:user,expiresAt:new Date(Date.now()+86400000)});
+        callback_data="pack:"+nonce;
+      }
+    }
+    inline_keyboard.push([{text:(done?"✓ ":"□ ")+label.slice(0,54),...(callback_data?{callback_data}:{})}]);
+  }
+  inline_keyboard.push([{text:"بازگشت به آماده‌سازی و ارسال",callback_data:"menu:page:fulfillment"}]);
+  return {text:lines.join("\n").slice(0,3900),reply_markup:{inline_keyboard}};
+}
+
+const orderListFilters:Record<OrderListFilter,object>={
+  orders:{},pending:{status:"pending"},paid:{status:"paid"},packing:{"progress.current":"in-progress"},shipped:{"progress.current":"packaged-posted"},delivered:{"progress.current":"order-finished"},canceled:{status:"canceled"},refunded:{status:"refunded"},
+};
+const orderListTitles:Record<OrderListFilter,string>={orders:"آخرین سفارش‌ها",pending:"سفارش‌های در انتظار پرداخت",paid:"سفارش‌های پرداخت‌شده",packing:"صف آماده‌سازی",shipped:"سفارش‌های ارسال‌شده",delivered:"سفارش‌های تحویل‌شده",canceled:"سفارش‌های لغوشده",refunded:"سفارش‌های بازپرداخت‌شده"};
+const orderStatusLabels:Record<string,string>={draft:"پیش‌نویس",pending:"در انتظار پرداخت",paid:"پرداخت‌شده",canceled:"لغوشده",refunded:"بازپرداخت‌شده"};
+const progressLabels:Record<string,string>={"in-progress":"در حال آماده‌سازی",packed:"بسته‌بندی‌شده","packaged-posted":"ارسال‌شده","order-finished":"تحویل‌شده"};
+const orderStateLabel=(order:{status?:unknown;progress?:{current?:unknown}|null})=>{
+  const status=orderStatusLabels[String(order.status)]??"وضعیت نامشخص";
+  const progress=progressLabels[String(order.progress?.current??"")];
+  return progress?status+" · "+progress:status;
+};
+
 export async function handleUpdate(db:Db,input:unknown) {
   const update=updateSchema.parse(input);
   const {settings,token}=await getConfig(db);
@@ -26,25 +107,179 @@ export async function handleUpdate(db:Db,input:unknown) {
   const chat=String(msg?.chat.id??cb?.message?.chat.id??"");
   const user=String(msg?.from?.id??cb?.from.id??"");
   const topic=msg?.message_thread_id??cb?.message?.message_thread_id;
+  const group=msg?.chat.type==="group"||msg?.chat.type==="supergroup"||cb?.message?.chat.type==="group"||cb?.message?.chat.type==="supergroup"||Number(chat)<0;
   if(!settings.enabled||!settings.destinations.some(d=>d.chatId===chat&&(d.topicId??undefined)===topic)||!settings.users.includes(user))return;
   if(!await allowOperatorRequest(db,chat,user))return;
   const target={chat_id:chat,...(topic?{message_thread_id:topic}:{})};
-  const role=settings.roles?.[user]??"viewer";
+  const role=(settings.roles?.[user]??"viewer") as TelegramRole;
   const canPack=role==="packer"||role==="operator", canOperate=role==="operator";
+  const send=(text:string,extra:Record<string,unknown>={})=>telegram(token,"sendMessage",{...target,text,parse_mode:"HTML",disable_web_page_preview:true,...extra});
+  const returnKeyboard=(page:MenuPage)=>({inline_keyboard:[[{text:"بازگشت",callback_data:"menu:page:"+page},{text:"منوی اصلی",callback_data:"menu:page:home"}]]});
+  const editMenu=async(page:MenuPage)=>{
+    const body={...target,message_id:cb?.message?.message_id,text:menuPageText[page],parse_mode:"HTML",reply_markup:menuKeyboard(role,page,group)};
+    if(cb?.message?.message_id)await telegram(token,"editMessageText",body);
+    else await send(menuPageText[page],{reply_markup:menuKeyboard(role,page,group)});
+  };
+  const botPrivateLink=async(kind:InputKind,context:InputContext={})=>{
+    const nonce=randomBytes(16).toString("hex");
+    await db.collection("telegram_callbacks").insertOne({_id:nonce as never,chat,topicId:topic??null,operator:user,action:"continue:"+kind,...context,expiresAt:new Date(Date.now()+300000)});
+    const me=await telegram<{username?:string}>(token,"getMe",{});
+    if(!me.username)throw Error("Telegram bot username is unavailable");
+    return "https://t.me/"+me.username+"?start=p_"+nonce;
+  };
+  const promptPrivate=async(kind:InputKind,context:InputContext={})=>{
+    const nonce=randomBytes(16).toString("hex"),prompt=inputPrompts[kind];
+    const boundOrder=Boolean(context.orderId||context.orderNumber),orderLabel=escapeHtml(context.orderNumber??"این سفارش");
+    const text=kind==="track"&&boundOrder
+      ?"کد رهگیری سفارش <code>"+orderLabel+"</code> را بفرستید."
+      :kind==="note"&&boundOrder
+        ?"یادداشت داخلی سفارش <code>"+orderLabel+"</code> را بنویسید."
+        :kind==="assign"&&boundOrder
+          ?"شناسهٔ کاربر مجاز برای سفارش <code>"+orderLabel+"</code> را بفرستید."
+          :kind==="issue"&&boundOrder
+            ?"شرح مشکل سفارش <code>"+orderLabel+"</code> را بنویسید."
+            :prompt.text;
+    const example=kind==="track"&&boundOrder?"نمونه: 0451234567":kind==="note"&&boundOrder?"نمونه: تماس با مشتری":kind==="assign"&&boundOrder?"نمونه: 496346732":kind==="issue"&&boundOrder?"نمونه: کمبود کالا":prompt.example;
+    await db.collection("telegram_callbacks").insertOne({_id:nonce as never,chat,topicId:topic??null,operator:user,action:"input:"+kind,...context,expiresAt:new Date(Date.now()+300000)});
+    const sent=await telegram<TelegramMessage>(token,"sendMessage",{...target,text:text+"\n"+example,parse_mode:"HTML",reply_markup:{force_reply:true,selective:true,input_field_placeholder:example.slice(0,64)}});
+    await db.collection("telegram_callbacks").updateOne({_id:nonce as never,chat,topicId:topic??null,operator:user},{$set:{promptMessageId:sent.message_id}});
+  };
+  const sendOrderDetails=async(order:Order)=>{
+    const actions:Array<{label:string;action:string}>=[...(settings.fields.campaign?[{label:"🎁 هدایا",action:"gifts"}]:[])];
+    if(canPack&&order.status==="paid") {
+      actions.push({label:"☑️ چک‌لیست",action:"check"});
+      if(order.progress?.current!=="in-progress")actions.push({label:"📦 آماده‌سازی",action:"prepare"});
+      if(!order.fulfillment?.packingAt&&!order.fulfillment?.packedAt)actions.push({label:"شروع بسته‌بندی",action:"packing"});
+      if(order.fulfillment?.packingAt&&!order.fulfillment?.packedAt)actions.push({label:"تکمیل بسته‌بندی",action:"packed"});
+      if(order.progress?.current!=="packaged-posted"&&order.progress?.current!=="order-finished")actions.push({label:"🚚 ثبت کد رهگیری",action:"tracking"});
+      actions.push({label:"🖼 ارسال تصویر کالاها",action:"images"});
+    }
+    if(canOperate)actions.push(
+      ...(!order.fulfillment?.confirmedAt&&order.status==="paid"?[{label:"✅ تأیید سفارش",action:"confirm_order"}]:[]),
+      {label:"🧾 اسناد سفارش",action:"documents"},
+      {label:"📝 یادداشت داخلی",action:"note"},
+      {label:"👤 واگذاری سفارش",action:"assign"},
+      {label:"⚠️ گزارش مشکل",action:"issue"},
+      {label:"❌ درخواست لغو",action:"cancel_request"},
+      {label:"↩️ درخواست مرجوعی",action:"return_request"},
+    );
+    const rows:Array<Array<{text:string;callback_data:string}>>=[];
+    for(let index=0;index<actions.length;index+=2) {
+      rows.push(await Promise.all(actions.slice(index,index+2).map(async item=>{
+        const nonce=randomBytes(16).toString("hex");
+        await db.collection("telegram_callbacks").insertOne({_id:nonce as never,chat,topicId:topic??null,orderId:order._id,action:item.action,version:String(order.updatedAt??""),expiresAt:new Date(Date.now()+86400000)});
+        return {text:item.label,callback_data:"act:"+nonce};
+      })));
+    }
+    rows.push([{text:"بازگشت به سفارش‌ها",callback_data:"menu:page:orders"},{text:"منوی اصلی",callback_data:"menu:page:home"}]);
+    const text=renderOrder(order as Order,"",undefined,settings);
+    await send(text.length<=3900?text:renderOrder({...order,lines:[],campaignSnapshot:undefined} as Order,"",undefined,settings),{reply_markup:{inline_keyboard:rows}});
+  };
+  const sendOrderList=async(filter:OrderListFilter,pageNumber=0,messageId?:number)=>{
+    const page=Math.min(Math.max(0,pageNumber),9999),pageSize=8;
+    const fetched=await InvoiceModel.find(orderListFilters[filter]).sort({createdAt:-1}).skip(page*pageSize).limit(pageSize+1).select("_id number status progress.current createdAt fulfillment").lean();
+    const hasNext=fetched.length>pageSize,orders=fetched.slice(0,pageSize);
+    const lines=["<b>"+orderListTitles[filter]+" · صفحه "+new Intl.NumberFormat("fa-IR").format(page+1)+"</b>"];
+    if(orders.length===0)lines.push("در این فهرست سفارشی پیدا نشد.");
+    const rows:Array<Array<{text:string;callback_data:string}>>=[];
+    for(const order of orders) {
+      lines.push("• "+escapeHtml(order.number)+" — "+escapeHtml(orderStateLabel(order)));
+      const nonce=randomBytes(16).toString("hex");
+      await db.collection("telegram_callbacks").insertOne({_id:nonce as never,chat,topicId:topic??null,orderId:order._id,action:"details",expiresAt:new Date(Date.now()+86400000)});
+      rows.push([{text:(String(order.number).slice(0,34)+" · "+(orderStatusLabels[String(order.status)]??"وضعیت نامشخص")).slice(0,64),callback_data:"act:"+nonce}]);
+    }
+    const navigation:Array<{text:string;callback_data:string}> = [];
+    if(page>0)navigation.push({text:"صفحه قبل",callback_data:"menu:list:"+filter+":"+(page-1)});
+    if(hasNext)navigation.push({text:"صفحه بعد",callback_data:"menu:list:"+filter+":"+(page+1)});
+    if(navigation.length)rows.push(navigation);
+    rows.push([{text:filter==="packing"||filter==="shipped"?"بازگشت به آماده‌سازی":"بازگشت به سفارش‌ها",callback_data:"menu:page:"+(filter==="packing"||filter==="shipped"?"fulfillment":"orders")},{text:"منوی اصلی",callback_data:"menu:page:home"}]);
+    const body={...target,...(messageId?{message_id:messageId}:{}),text:lines.join("\n"),parse_mode:"HTML",reply_markup:{inline_keyboard:rows}};
+    if(messageId) {
+      try {await telegram(token,"editMessageText",body);}
+      catch {await send(lines.join("\n"),{reply_markup:{inline_keyboard:rows}});}
+    } else await send(lines.join("\n"),{reply_markup:{inline_keyboard:rows}});
+  };
   // Telegram may redeliver updates. Callback tokens are consumed atomically.
   if(cb) {
+    if((cb.data??"").startsWith("menu:")) {
+      const menu=parseMenuCallback(cb.data??"");
+      if(!menu) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"این گزینه معتبر نیست",show_alert:true});return;
+      }
+      if("page" in menu) {
+        try {await editMenu(menu.page);}
+        catch {await send(menuPageText[menu.page],{reply_markup:menuKeyboard(role,menu.page,group)});}
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});return;
+      }
+      if("list" in menu) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});
+        await sendOrderList(menu.list,menu.pageNumber,cb.message?.message_id);return;
+      }
+      if("command" in menu) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});
+        if(menu.command==="stats"||menu.command==="report")await send(await buildReport(new Date(Date.now()-86400000),new Date(),settings.reportFields),{reply_markup:returnKeyboard("reports")});
+        else if(menu.command==="status")await send("اتصال ربات فعال است. نقش شما: "+(role==="operator"?"اپراتور":role==="packer"?"بسته‌بند":"مشاهده‌گر")+".",{reply_markup:returnKeyboard("reports")});
+        else await sendOrderList(menu.command as OrderListFilter,0);
+        return;
+      }
+      if(menu.action==="help") {
+        await editMenu("help");
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});return;
+      }
+      if(menu.action==="settings") {
+        const base=(process.env.STORE_PUBLIC_URL??"").replace(/\/$/,"");
+        if(/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(base)) {
+          const text="تنظیمات اتصال و نقش‌های ربات در پنل مدیریت نگهداری می‌شوند.";
+          await telegram(token,"editMessageText",{...target,message_id:cb.message?.message_id,text,reply_markup:{inline_keyboard:[[{text:"بازکردن پنل مدیریت",url:base+"/admin/telegram"}],[{text:"بازگشت",callback_data:"menu:page:help"}]]}});
+        } else await send("تنظیمات ربات از پنل مدیریت انجام می‌شود.");
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});return;
+      }
+      const kind=menu.action as InputKind;
+      const required=commandRole["/"+kind];
+      if(required&&roleRank[role]<roleRank[required]) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"نقش شما اجازه این عملیات را نمی‌دهد",show_alert:true});return;
+      }
+      if(group) {
+        const url=await botPrivateLink(kind);
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
+      }
+      await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});
+      await promptPrivate(kind);return;
+    }
     if(/^doc:[a-f0-9]{32}$/.test(cb.data??"")) {
-      const action=await db.collection("telegram_callbacks").findOneAndDelete({_id:cb.data!.slice(4) as never,chat,topicId:topic??null,operator:user,expiresAt:{$gt:new Date()}});
-      if(!action)return;
+      if(!canOperate) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"برای ارسال سند دسترسی مدیر لازم است",show_alert:true});return;
+      }
+      const query={_id:cb.data!.slice(4) as never,chat,topicId:topic??null,operator:user,expiresAt:{$gt:new Date()}};
+      const available=await db.collection("telegram_callbacks").findOne(query);
+      if(!available) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"این گزینه منقضی یا قبلاً استفاده شده است",show_alert:true});return;
+      }
+      const action=await db.collection("telegram_callbacks").findOneAndDelete(query);
+      if(!action) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"این گزینه قبلاً استفاده شده است",show_alert:true});return;
+      }
       const kind=String(action.action).replace(/^doc_/,"") as DocumentKind;
       const index=settings.destinations.findIndex(d=>d.chatId===chat&&(d.topicId??undefined)===cb.message?.message_thread_id);
-      if(index<0||!documentKinds.includes(kind))return;
+      if(index<0||!documentKinds.includes(kind)) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"مقصد ارسال سند در دسترس نیست",show_alert:true});return;
+      }
       await enqueueManual(db,String(action.orderId),"created",settings,index,false,kind);
       await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"سند در صف ارسال است"});return;
     }
     if(/^confirm:[a-f0-9]{32}$/.test(cb.data??"")) {
-      const action=await db.collection("telegram_callbacks").findOneAndDelete({_id:cb.data!.slice(8) as never,chat,topicId:topic??null,operator:user,expiresAt:{$gt:new Date()}});
-      if(!action||!canOperate)return;
+      if(!canOperate) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"این تأیید فقط برای مدیر مجاز است",show_alert:true});return;
+      }
+      const query={_id:cb.data!.slice(8) as never,chat,topicId:topic??null,operator:user,expiresAt:{$gt:new Date()}};
+      const available=await db.collection("telegram_callbacks").findOne(query);
+      if(!available) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"این درخواست منقضی یا قبلاً ثبت شده است",show_alert:true});return;
+      }
+      const action=await db.collection("telegram_callbacks").findOneAndDelete(query);
+      if(!action) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"این درخواست قبلاً ثبت شده است",show_alert:true});return;
+      }
       const kinds:Record<string,string>={cancel_request:"cancellation_requested",return_request:"return_requested",issue:"processing_error"};
       const kind=kinds[action.action];
       if(!kind)return;
@@ -54,11 +289,42 @@ export async function handleUpdate(db:Db,input:unknown) {
       await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"درخواست ثبت شد"});return;
     }
     if(/^act:[a-f0-9]{32}$/.test(cb.data??"")) {
-      const action=await db.collection("telegram_callbacks").findOneAndDelete({_id:cb.data!.slice(4) as never,chat,topicId:topic??null,expiresAt:{$gt:new Date()}});
-      if(!action)return;
+      const query={_id:cb.data!.slice(4) as never,chat,topicId:topic??null,expiresAt:{$gt:new Date()}};
+      const available=await db.collection("telegram_callbacks").findOne(query);
+      if(!available) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"این گزینه منقضی یا قبلاً استفاده شده است",show_alert:true});return;
+      }
+      const knownActions=new Set(["documents","images","tracking","cancel_request","return_request","issue","note","assign","check","packing","packed","confirm_order","prepare","details","gifts"]);
+      if(!knownActions.has(String(available.action))) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"نوع این عملیات شناخته‌شده نیست",show_alert:true});return;
+      }
+      const required:Record<string,TelegramRole>={documents:"operator",images:"packer",tracking:"packer",cancel_request:"operator",return_request:"operator",issue:"operator",note:"operator",assign:"operator",check:"packer",packing:"packer",packed:"packer",confirm_order:"operator",prepare:"packer"};
+      const minimum=required[String(available.action)];
+      if(minimum&&roleRank[role]<roleRank[minimum]) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:minimum==="operator"?"این عملیات فقط برای مدیر مجاز است":"این عملیات برای بسته‌بند یا مدیر مجاز است",show_alert:true});return;
+      }
+      if(group&&available.action==="details") {
+        const order=await InvoiceModel.findById(available.orderId).lean();
+        if(!order) {
+          await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"سفارش دیگر در دسترس نیست",show_alert:true});return;
+        }
+        const url=await botPrivateLink("order",{orderId:order._id,orderNumber:String(order.number)});
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
+      }
+      const action=await db.collection("telegram_callbacks").findOneAndDelete(query);
+      if(!action) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"این گزینه قبلاً استفاده شده است",show_alert:true});return;
+      }
       const order=await InvoiceModel.findById(action.orderId).lean();
-      if(!order)return;
+      if(!order) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"سفارش دیگر در دسترس نیست",show_alert:true});return;
+      }
+      const orderContext:InputContext={orderId:order._id,orderNumber:String(order.number)};
       if(action.action==="documents") {
+        if(group) {
+          const url=await botPrivateLink("order",orderContext);
+          await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
+        }
         const labels:Record<DocumentKind,string>={invoice:"فاکتور PDF",invoice_image:"تصویر فاکتور",warehouse:"فهرست انبار",packing:"فهرست بسته‌بندی",receipt:"خلاصه پرداخت",financial:"خلاصه مالی"};
         const rows:Array<Array<{text:string;callback_data:string}>>=[];
         for(const kind of documentKinds) {
@@ -72,6 +338,14 @@ export async function handleUpdate(db:Db,input:unknown) {
       }
       if(["cancel_request","return_request","issue"].includes(action.action)) {
         if(!canOperate)return;
+        if(action.action==="issue") {
+          if(group) {
+            const url=await botPrivateLink("issue",orderContext);
+            await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
+          }
+          await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});
+          await promptPrivate("issue",orderContext);return;
+        }
         const nonce=randomBytes(16).toString("hex");
         await db.collection("telegram_callbacks").insertOne({_id:nonce as never,chat,topicId:topic??null,operator:user,orderId:order._id,action:action.action,expiresAt:new Date(Date.now()+300000)});
         await telegram(token,"sendMessage",{...target,text:"ثبت این درخواست را تأیید می‌کنید؟",reply_markup:{inline_keyboard:[[{text:"تأیید ثبت درخواست",callback_data:"confirm:"+nonce}]]}});
@@ -88,12 +362,37 @@ export async function handleUpdate(db:Db,input:unknown) {
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:ok?"تأیید شد":"تأیید مجاز نیست"});return;
       }
       if(action.action==="tracking") {
-        await telegram(token,"sendMessage",{...target,text:"برای ثبت ارسال از دستور /track NUMBER CODE استفاده کنید. شماره سفارش: "+String(order.number)});
+        if(group) {
+          const url=await botPrivateLink("track",orderContext);
+          await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
+        }
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});
+        await promptPrivate("track",orderContext);return;
+      }
+      if(action.action==="check") {
+        if(order.status!=="paid") {
+          await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"چک‌لیست فقط برای سفارش پرداخت‌شده در دسترس است",show_alert:true});return;
+        }
+        if(group) {
+          const url=await botPrivateLink("check",orderContext);
+          await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
+        }
+        const view=await checklistView(db,token,chat,topic,user,order as unknown as Order);
+        await send(view.text,{reply_markup:view.reply_markup});
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});return;
+      }
+      if(action.action==="note"||action.action==="assign") {
+        const kind=action.action;
+        if(group) {
+          const url=await botPrivateLink(kind,orderContext);
+          await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
+        }
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});
+        await promptPrivate(kind,orderContext);return;
       }
       if(action.action==="prepare") {
         if(!canPack)return;
-        if(String(order.updatedAt)!==action.version) {
+        if(String(order.updatedAt??"")!==String(action.version??"")) {
           await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"سفارش تغییر کرده است"});return;
         }
         const result=await updateInvoiceProgress(String(order._id),"in-progress");
@@ -101,55 +400,163 @@ export async function handleUpdate(db:Db,input:unknown) {
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:result.ok?"ثبت شد":"عملیات مجاز نیست"});return;
       }
       if(action.action==="details") {
-        const text=renderOrder(order as unknown as Order,"",undefined,settings);
-        await telegram(token,"sendMessage",{...target,text:text.length<=3900?text:renderOrder({...order,lines:[],campaignSnapshot:undefined} as unknown as Order,"",undefined,settings),parse_mode:"HTML"});
+        if(group) {
+          const url=await botPrivateLink("order",orderContext);
+          await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
+        }
+        await sendOrderDetails(order as unknown as Order);
       } else if(action.action==="gifts") {
-        if(!settings.fields.campaign)return;
+        if(!settings.fields.campaign) {
+          await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"نمایش اطلاعات جشنواره در تنظیمات غیرفعال است",show_alert:true});return;
+        }
         const gifts=(order.campaignSnapshot?.gifts??[]) as Array<{title?:string;sku?:string}>;
+        if(group) {
+          const url=await botPrivateLink("order",orderContext);
+          await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
+        }
         await telegram(token,"sendMessage",{...target,text:gifts.map(g=>String(g.title??"")+" | "+String(g.sku??"")).join("\n")||"هدیه ثبت نشده"});
       } else if(action.action==="images") {
         const index=settings.destinations.findIndex(d=>d.chatId===chat&&(d.topicId??undefined)===cb.message?.message_thread_id);
-        if(index<0)return;
+        if(index<0) {
+          await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"مقصد ارسال تصاویر در دسترس نیست",show_alert:true});return;
+        }
         await enqueueManual(db,String(order._id),"created",settings,index,true);
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"در صف ارسال تصاویر ثبت شد"});return;
       }
       await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});
       return;
     }
-    if(!canPack||!/^pack:[a-f0-9]{32}$/.test(cb.data??""))return;
+    if(!/^pack:[a-f0-9]{32}$/.test(cb.data??"")) {
+      await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"این گزینه معتبر نیست",show_alert:true});return;
+    }
+    if(!canPack) {
+      await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"نقش شما اجازه ثبت چک‌لیست را نمی‌دهد",show_alert:true});return;
+    }
     const action=await db.collection("telegram_callbacks").findOneAndDelete({
-      _id:cb.data!.slice(5) as never,chat,topicId:topic??null,expiresAt:{$gt:new Date()},
+      _id:cb.data!.slice(5) as never,chat,topicId:topic??null,operator:user,expiresAt:{$gt:new Date()},
     });
-    if(!action)return;
+    if(!action) {
+      await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"این گزینه دیگر فعال نیست",show_alert:true});return;
+    }
     const order=await InvoiceModel.findById(action.orderId).lean();
-    if(!order||checklistHash(checklistLabels(order as unknown as Order))!==action.labelsHash)return;
-    await db.collection("telegram_checklists").updateOne({_id:String(action.orderId) as never,labelsHash:action.labelsHash},{
+    if(!order||action.action!=="check"||typeof action.index!=="number"||checklistHash(checklistLabels(order as unknown as Order))!==action.labelsHash) {
+      await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"سفارش تغییر کرده است؛ چک‌لیست را دوباره باز کنید",show_alert:true});return;
+    }
+    const changed=await db.collection("telegram_checklists").updateOne({_id:String(action.orderId) as never,labelsHash:action.labelsHash,["items."+action.index+".done"]:{$ne:true}},{
       $set:{["items."+action.index]:{done:true,user,at:new Date()},updatedAt:new Date()},
-    },{upsert:true});
+    });
+    if(!changed.matchedCount) {
+      await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"این مورد قبلاً ثبت شده است"});return;
+    }
     await writeTelegramAudit(db,{action:"check",orderId:action.orderId,index:action.index,user,chat,at:new Date()});
+    if(cb.message?.message_id) {
+      const view=await checklistView(db,token,chat,topic,user,order as unknown as Order);
+      await telegram(token,"editMessageText",{...target,message_id:cb.message.message_id,text:view.text,parse_mode:"HTML",reply_markup:view.reply_markup});
+    }
     await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"ثبت شد"});
     return;
   }
   if(!msg?.text)return;
-  const [command,...args]=msg.text.trim().split(/\s+/);
+  let commandText=msg.text.trim();
+  let boundOrder:InputContext|undefined;
+  if(msg.reply_to_message) {
+    const replyQuery={chat,topicId:topic??null,operator:user,promptMessageId:msg.reply_to_message.message_id,action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(kind=>"input:"+kind)},expiresAt:{$gt:new Date()}};
+    const pending=await db.collection("telegram_callbacks").findOne(replyQuery);
+    if(!pending)return;
+    const kind=String(pending.action).slice("input:".length) as InputKind;
+    const context:InputContext={orderId:pending.orderId,orderNumber:typeof pending.orderNumber==="string"?pending.orderNumber:undefined};
+    const hasBoundOrder=Boolean(context.orderId||context.orderNumber);
+    if(!validInput(kind,msg.text,settings.users,hasBoundOrder)) {
+      const example=kind==="track"&&hasBoundOrder?"نمونه: 0451234567":kind==="assign"&&hasBoundOrder?"نمونه: 496346732":kind==="note"&&hasBoundOrder?"نمونه: تماس با مشتری":kind==="issue"&&hasBoundOrder?"نمونه: کمبود کالا":inputPrompts[kind].example;
+      await send("قالب ورودی درست نیست. "+example);
+      return;
+    }
+    const consumed=await db.collection("telegram_callbacks").findOneAndDelete({_id:pending._id,...replyQuery});
+    if(!consumed)return;
+    boundOrder=context;
+    const number=context.orderNumber??"";
+    commandText="/"+kind+" "+(hasBoundOrder&&kind!=="order"&&kind!=="check"&&kind!=="prepare"&&kind!=="pack"&&kind!=="packed"&&kind!=="confirm"?number+" ":"")+msg.text.trim();
+  }
+  const [command,...args]=commandText.split(/\s+/);
   const cmd=command.split("@")[0].toLowerCase(), query=args.join(" ").slice(0,100);
-  if((["/pack","/packed","/track","/check"].includes(cmd)&&!canPack)||(["/issue","/note","/assign"].includes(cmd)&&!canOperate))return;
-  const send=(text:string,extra:Record<string,unknown>={})=>telegram(token,"sendMessage",{...target,text,parse_mode:"HTML",disable_web_page_preview:true,...extra});
-  if(cmd==="/start"||cmd==="/help") {
-    await send("ربات مدیریت طب احمدی\n/orders /order /pending /paid /packing /shipped /stats /report /status /search /settings /check /confirm /pack /packed /track /issue /note /assign");
+  if(cmd==="/start"&&/^p_[a-f0-9]{32}$/.test(args[0]??"")) {
+    if(!group&&chat===user) {
+      const continuation=await db.collection("telegram_callbacks").findOneAndDelete({_id:args[0].slice(2) as never,operator:user,action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(kind=>"continue:"+kind)},expiresAt:{$gt:new Date()}});
+      if(continuation) {
+        const kind=String(continuation.action).slice("continue:".length) as InputKind;
+        const context:InputContext={orderId:continuation.orderId,orderNumber:typeof continuation.orderNumber==="string"?continuation.orderNumber:undefined};
+        const order=context.orderId
+          ?await InvoiceModel.findById(context.orderId).lean()
+          :context.orderNumber?await InvoiceModel.findOne({number:context.orderNumber}).lean():null;
+        if((context.orderId||context.orderNumber)&&!order) {await send("سفارش یافت نشد");return;}
+        if(order&&kind==="check") {
+          const view=await checklistView(db,token,chat,topic,user,order as unknown as Order);
+          await send(view.text,{reply_markup:view.reply_markup});return;
+        }
+        if(order&&["track","note","issue","assign"].includes(kind)) {
+          await promptPrivate(kind,{orderId:order._id,orderNumber:String(order.number)});return;
+        }
+        if(order&&(kind==="order"||context.orderNumber)) {
+          await sendOrderDetails(order as unknown as Order);return;
+        }
+        if(kind!=="order"&&kind!=="check"&&context.orderNumber) {
+          await promptPrivate(kind,context);return;
+        }
+        if(kind==="order"||kind==="check") {await send("سفارش یافت نشد");return;}
+        await promptPrivate(kind,context);return;
+      }
+    }
+    await send(menuPageText.home,{reply_markup:menuKeyboard(role,"home",group)});return;
+  }
+  if(cmd==="/start"||cmd==="/menu"||cmd==="/help") {
+    await send(menuPageText.home,{reply_markup:menuKeyboard(role,"home",group)});
     return;
   }
+  const inputCommand=cmd.slice(1) as InputKind;
+  if(Object.hasOwn(inputPrompts,inputCommand)) {
+    const required=commandRole[cmd];
+    if(required&&roleRank[role]<roleRank[required]) {
+      await send("نقش شما اجازه این عملیات را نمی‌دهد.");return;
+    }
+    if(group) {
+      const context:InputContext={...(args[0]&&inputCommand!=="search"?{orderNumber:args[0]}:{})};
+      const url=await botPrivateLink(inputCommand,context);
+      await send("برای حفظ حریم خصوصی، ادامهٔ این عملیات را در گفت‌وگوی خصوصی انجام دهید.",{reply_markup:{inline_keyboard:[[{text:"ادامه در گفت‌وگوی خصوصی",url}]]}});
+      return;
+    }
+    if(!args.length) {
+      await promptPrivate(inputCommand);return;
+    }
+    if(!validInput(inputCommand,args.join(" "),settings.users)) {
+      await send("قالب فرمان درست نیست. "+inputPrompts[inputCommand].example);return;
+    }
+  }
   if(cmd==="/track"&&args.length===2&&/^[a-zA-Z0-9-]{4,80}$/.test(args[1])) {
-    const order=await InvoiceModel.findOne({number:args[0]}).select("_id").lean();
+    const order=boundOrder?.orderId?{_id:boundOrder.orderId}:await InvoiceModel.findOne({number:args[0]}).select("_id").lean();
     if(!order){await send("سفارش یافت نشد");return;}
     const result=await updateInvoiceProgress(String(order._id),"packaged-posted",{trackingCode:args[1]});
     await writeTelegramAudit(db,{action:"tracking",orderId:order._id,user,chat,ok:result.ok,at:new Date()});
     await send(result.ok?"رهگیری ثبت شد":"ثبت رهگیری مجاز نیست");return;
   }
+  if(cmd==="/check") {
+    const order=boundOrder?.orderId?await InvoiceModel.findById(boundOrder.orderId).lean():await InvoiceModel.findOne({number:args[0]}).lean();
+    if(!order||order.status!=="paid") {await send("سفارش پرداخت‌شده یافت نشد");return;}
+    const view=await checklistView(db,token,chat,topic,user,order as unknown as Order);
+    await telegram(token,"sendMessage",{...target,text:view.text,parse_mode:"HTML",reply_markup:view.reply_markup});return;
+  }
   if(cmd==="/confirm"&&query&&canOperate) {
     const order=await InvoiceModel.findOne({number:query}).select("_id").lean();
-    const ok=order?await recordFulfillment(String(order._id),"confirmed","telegram:"+user):false;
-    await send(ok?"تأیید شد":"تأیید مجاز نیست");return;
+    if(!order){await send("سفارش یافت نشد");return;}
+    const ok=await recordFulfillment(String(order._id),"confirmed","telegram:"+user);
+    await send(ok?"سفارش تأیید شد":"تأیید مجاز نیست یا وضعیت سفارش تغییر کرده است");return;
+  }
+  if(cmd==="/prepare"&&query&&canPack) {
+    const order=await InvoiceModel.findOne({number:query}).select("_id status").lean();
+    if(!order){await send("سفارش یافت نشد");return;}
+    if(order.status!=="paid"){await send("برای شروع آماده‌سازی، سفارش باید پرداخت‌شده باشد.");return;}
+    const result=await updateInvoiceProgress(String(order._id),"in-progress");
+    await writeTelegramAudit(db,{action:"prepare",orderId:order._id,user,chat,ok:result.ok,at:new Date()});
+    await send(result.ok?"آماده‌سازی سفارش شروع شد":"شروع آماده‌سازی مجاز نیست یا وضعیت سفارش تغییر کرده است");return;
   }
   if((cmd==="/pack"||cmd==="/packed")&&query) {
     const order=await InvoiceModel.findOne({number:query}).lean();
@@ -160,45 +567,50 @@ export async function handleUpdate(db:Db,input:unknown) {
     await send(ok?"ثبت شد":"قبلاً ثبت شده یا سفارش تغییر کرده است");return;
   }
   if(cmd==="/issue"&&args.length) {
-    const order=await InvoiceModel.findOne({number:args[0]}).select("_id").lean();
-    if(!order)return;
+    const order=boundOrder?.orderId?{_id:boundOrder.orderId}:await InvoiceModel.findOne({number:args[0]}).select("_id").lean();
+    if(!order){await send("سفارش یافت نشد");return;}
     await InvoiceModel.updateOne({_id:order._id},{$push:{telegramEvents:{id:randomUUID(),kind:"processing_error",at:new Date()}}});
     await writeTelegramAudit(db,{action:"issue",orderId:order._id,user,chat,note:args.slice(1).join(" ").slice(0,250),at:new Date()});
     await send("گزارش مشکل ثبت شد");return;
   }
   if(cmd==="/note"&&args.length>1) {
-    const order=await InvoiceModel.findOne({number:args[0]}).select("_id").lean();
-    if(!order)return;
+    const order=boundOrder?.orderId?{_id:boundOrder.orderId}:await InvoiceModel.findOne({number:args[0]}).select("_id").lean();
+    if(!order){await send("سفارش یافت نشد");return;}
     await writeTelegramAudit(db,{action:"note",orderId:order._id,user,chat,note:args.slice(1).join(" ").slice(0,250),at:new Date()});
     await send("یادداشت داخلی ثبت شد");return;
   }
   if(cmd==="/assign"&&args.length===2&&settings.users.includes(args[1])) {
-    const order=await InvoiceModel.findOne({number:args[0]}).select("_id").lean();
-    if(!order)return;
+    const order=boundOrder?.orderId?{_id:boundOrder.orderId}:await InvoiceModel.findOne({number:args[0]}).select("_id").lean();
+    if(!order){await send("سفارش یافت نشد");return;}
     await db.collection("telegram_assignments").updateOne({_id:String(order._id) as never},{$set:{user:args[1],assignedBy:user,at:new Date()}},{upsert:true});
     await writeTelegramAudit(db,{action:"assign",orderId:order._id,user,assignee:args[1],chat,at:new Date()});
     await send("مسئول سفارش ثبت شد");return;
   }
   if(cmd==="/status"||cmd==="/settings") {
-    await send("اتصال فعال است. تنظیمات از پنل مدیریت انجام می‌شود.");return;
+    if(cmd==="/settings") {
+      const base=(process.env.STORE_PUBLIC_URL??"").replace(/\/$/,"");
+      if(/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(base)) {
+        await send("تنظیمات اتصال و نقش‌های ربات در پنل مدیریت نگهداری می‌شوند.",{reply_markup:{inline_keyboard:[[{text:"بازکردن پنل مدیریت",url:base+"/admin/telegram"}],[{text:"بازگشت به راهنما",callback_data:"menu:page:help"},{text:"منوی اصلی",callback_data:"menu:page:home"}]]}});return;
+      }
+    }
+    await send(cmd==="/status"?"اتصال ربات فعال است. نقش شما: "+(role==="operator"?"اپراتور":role==="packer"?"بسته‌بند":"مشاهده‌گر")+".":"اتصال فعال است. تنظیمات از پنل مدیریت انجام می‌شود.",{reply_markup:returnKeyboard("reports")});return;
   }
   if(cmd==="/stats"||cmd==="/report") {
     const start=new Date(Date.now()-86400000);
-    await send(await buildReport(start,new Date(),settings.reportFields));
+    await send(await buildReport(start,new Date(),settings.reportFields),{reply_markup:returnKeyboard("reports")});
     return;
   }
   if(cmd==="/order"&&query) {
     const order=await InvoiceModel.findOne({number:query}).lean();
-    await send(order?renderOrder(order as unknown as Order,"",undefined,settings):"سفارش یافت نشد");return;
+    if(!order){await send("سفارش یافت نشد");return;}
+    await sendOrderDetails(order as unknown as Order);return;
   }
   if(cmd==="/search"&&query) {
     const escaped=query.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
     const products=await ProductModel.find({title:{$regex:escaped,$options:"i"}}).select("title slug").limit(10).lean();
-    await send(products.map(p=>escapeHtml(p.title)+" | "+escapeHtml(p.slug)).join("\n")||"یافت نشد");return;
+    await send(products.map(p=>escapeHtml(p.title)+" | "+escapeHtml(p.slug)).join("\n")||"یافت نشد",{reply_markup:returnKeyboard("orders")});return;
   }
-  const filters:Record<string,object>={"/orders":{},"/pending":{status:"pending"},"/paid":{status:"paid"},"/packing":{"progress.current":"in-progress"},"/shipped":{"progress.current":"packaged-posted"}};
-  if(Object.hasOwn(filters,cmd)) {
-    const orders=await InvoiceModel.find(filters[cmd]).sort({createdAt:-1}).limit(10).select("number status").lean();
-    await send(orders.map(o=>escapeHtml(o.number)+" | "+escapeHtml(o.status)).join("\n")||"سفارشی یافت نشد");
-  }
+  const filters:Record<string,OrderListFilter>={"/orders":"orders","/pending":"pending","/paid":"paid","/packing":"packing","/shipped":"shipped","/delivered":"delivered","/canceled":"canceled","/refunded":"refunded"};
+  if(Object.hasOwn(filters,cmd)) {await sendOrderList(filters[cmd]!);return;}
+  if(cmd.startsWith("/"))await send("این فرمان شناخته‌شده نیست. برای دیدن فرمان‌ها /help را بفرستید.");
 }

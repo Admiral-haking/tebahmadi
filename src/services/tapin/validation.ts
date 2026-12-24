@@ -97,6 +97,7 @@ export const tapinManualInvoiceRequestSchema = z
     prePaidPrice: z.coerce.number().int().nonnegative().optional(),
     presenterCode: z.coerce.number().int().positive().optional(),
     kioskId: z.coerce.number().int().positive().optional(),
+    assistantExpectedAddressHash: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
     itemWeights: z
       .array(
         z.object({

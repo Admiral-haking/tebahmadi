@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { assistantMcpActionSchema, assistantOperationSchema } from './contracts';
+
+describe('assistant operation contracts', () => {
+  it('accepts named, allow-listed draft operations only', () => {
+    expect(assistantOperationSchema.safeParse({
+      type: 'product.create',
+      payload: { title: 'روغن نمونه', status: 'active' },
+    }).success).toBe(false);
+
+    expect(assistantOperationSchema.safeParse({
+      type: 'invoice.status',
+      invoiceId: '0123456789abcdef01234567',
+      status: 'paid',
+    }).success).toBe(false);
+    expect(assistantOperationSchema.safeParse({
+      type: 'http.request',
+      url: 'https://example.com',
+    }).success).toBe(false);
+  });
+
+  it('rejects recipient PII and unknown fields from stored Tapin registration plans', () => {
+    expect(assistantOperationSchema.safeParse({
+      type: 'tapin.register',
+      invoiceId: '0123456789abcdef01234567',
+      input: {
+        provinceCode: 1,
+        cityCode: 1,
+        boxId: 1,
+        packageWeight: 100,
+        orderType: 0,
+        registerType: 1,
+        contentType: 1,
+        hasInsurance: false,
+        recipient: {
+          fname: 'علی', lname: 'خیری', phone: '09121234567', state: 'تهران', city: 'تهران',
+          address: 'نشانی مشتری', postalCode: '1234567890',
+        },
+      },
+    }).success).toBe(false);
+
+    expect(assistantOperationSchema.safeParse({
+      type: 'tapin.edit',
+      invoiceId: '0123456789abcdef01234567',
+      input: {
+        provinceCode: 1, cityCode: 1, boxId: 1, packageWeight: 100,
+        orderType: 0, registerType: 0, contentType: 1, hasInsurance: false,
+        expectedQuote: { sendPrice: 1000, totalPrice: 2000 },
+      },
+    }).success).toBe(true);
+    expect(assistantOperationSchema.safeParse({
+      type: 'tapin.edit',
+      invoiceId: '0123456789abcdef01234567',
+      input: {
+        provinceCode: 1, cityCode: 1, boxId: 1, packageWeight: 100,
+        orderType: 0, registerType: 0, contentType: 1, hasInsurance: false,
+        expectedQuote: { sendPrice: 1000, totalPrice: 2000 },
+        recipient: { fname: 'علی', lname: 'خیری', phone: '09121234567', state: 'تهران', city: 'تهران', address: 'نشانی', postalCode: '1234567890' },
+      },
+    }).success).toBe(false);
+  });
+
+  it('forces AI-created products to remain drafts and blocks unrelated import side effects', () => {
+    expect(assistantOperationSchema.safeParse({ type: 'product.create', payload: {
+      productTypeId: '0123456789abcdef01234567', title: 'روغن گیاهی', status: 'active',
+    } }).success).toBe(false);
+    expect(assistantOperationSchema.safeParse({ type: 'product.create', payload: {
+      productTypeId: '0123456789abcdef01234567', title: 'روغن گیاهی', status: 'draft', dgkImport: { vendorId: 'x' },
+    } }).success).toBe(false);
+  });
+
+  it('allows only the fixed MCP read, plan, and status actions', () => {
+    expect(assistantMcpActionSchema.safeParse({ action: 'campaigns.list' }).success).toBe(true);
+    expect(assistantMcpActionSchema.safeParse({ action: 'orders.search', query: 'INV-2026' }).success).toBe(true);
+    expect(assistantMcpActionSchema.safeParse({ action: 'plans.status', planId: '4fc4bc2f-518e-4be8-8ed3-53f014cfcc98' }).success).toBe(true);
+    expect(assistantMcpActionSchema.safeParse({ action: 'exec', command: 'rm -rf /' }).success).toBe(false);
+  });
+});

@@ -16,7 +16,14 @@ export default function TelegramAdmin() {
   async function action(payload:object) {
     try {
       const r=await fetch("/api/admin/telegram",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-      const result=await r.json();if(!r.ok)throw Error(result.error??"خطا");
+      const result=await r.json();
+      if("action" in payload&&payload.action==="webhook") {
+        setMessage(result.webhookConfigured
+          ?result.commandsConfigured?"وب‌هوک و منوی فرمان‌های فارسی در گفت‌وگوی خصوصی و گروه همگام شدند.":"وب‌هوک فعال است، اما منوی فرمان‌ها کامل همگام نشد. برای تلاش دوباره «ثبت وب‌هوک» را بزنید."
+          :"ثبت وب‌هوک ناموفق بود. نشانی HTTPS و اتصال ربات را بررسی کنید.");
+        await load();return;
+      }
+      if(!r.ok)throw Error(result.error??"خطا");
       if("action" in payload&&payload.action==="health") {
         setMessage("اتصال: "+String(result.bot)+" | وب‌هوک: "+(result.webhookMatches?"فعال":"بررسی لازم")+" | پیام معلق: "+result.pendingUpdates);
         return;
@@ -25,12 +32,36 @@ export default function TelegramAdmin() {
     } catch(e){setMessage(e instanceof Error?e.message:"خطا");}
   }
   if(!settings||!data)return <main dir="rtl">{message||"در حال دریافت…"}</main>;
+  const currentSettings=settings;
+  const currentData=data;
   const change=(patch:Partial<Settings>)=>setSettings({...settings,...patch});
+  function saveSettings() {
+    const normalizedUsers=users.split(",").map(x=>x.trim()).filter(Boolean);
+    if(currentSettings.enabled&&!token.trim()&&!currentData.tokenConfigured) {
+      setMessage("برای فعال‌کردن ربات، توکن BotFather را در فیلد توکن وارد کنید.");
+      return;
+    }
+    if(currentSettings.enabled&&!currentSettings.destinations.length) {
+      setMessage("برای فعال‌کردن ربات، ابتدا یک مقصد اضافه کنید و Chat ID آن را وارد کنید.");
+      return;
+    }
+    const invalidDestination=currentSettings.destinations.findIndex(d=>! /^-?\d+$/.test(d.chatId.trim()));
+    if(invalidDestination>=0) {
+      setMessage(`Chat ID مقصد ${invalidDestination+1} خالی یا نامعتبر است؛ شناسه را وارد کنید یا این مقصد را حذف کنید.`);
+      return;
+    }
+    if(token.trim()&&!/^\d+:[A-Za-z0-9_-]+$/.test(token.trim())) {
+      setMessage("قالب توکن واردشده معتبر نیست.");
+      return;
+    }
+    void action({action:"save",settings:{...currentSettings,users:normalizedUsers,roles:Object.fromEntries(Object.entries(currentSettings.roles??{}).filter(([id])=>normalizedUsers.includes(id)))},...(token.trim()?{token:token.trim()}:{})});
+  }
   return <main dir="rtl" style={{maxWidth:1000,margin:"auto",padding:24,display:"grid",gap:18}}>
     <h1>مدیریت ربات تلگرام</h1>
-    <p role="status">{message}</p>
+    <p role="status" aria-live="polite">{message}</p>
     <section><h2>اتصال</h2>
       <label><input type="checkbox" checked={settings.enabled} onChange={e=>change({enabled:e.target.checked})}/> فعال</label>
+      <p>برای فعال‌سازی، توکن ربات و دست‌کم یک مقصد با Chat ID معتبر لازم است. توکن را فقط در همین فیلد وارد کنید.</p>
       <p><label>توکن ربات {data.tokenConfigured?"(ذخیره شده)":"(تنظیم نشده)"} <input type="password" autoComplete="new-password" value={token} onChange={e=>setToken(e.target.value)}/></label></p>
       <label>شناسه کاربران مجاز، با ویرگول <input value={users} onChange={e=>setUsers(e.target.value)}/></label>
       {users.split(",").map(x=>x.trim()).filter(x=>/^\d+$/.test(x)).map(id=><p key={id}>{id} <select value={settings.roles?.[id]??"viewer"} onChange={e=>change({roles:{...settings.roles,[id]:e.target.value as "viewer"|"packer"|"operator"}})}>
@@ -39,7 +70,7 @@ export default function TelegramAdmin() {
     </section>
     <section><h2>گروه‌ها و موضوع‌ها</h2>
       {settings.destinations.map((d,i)=><div key={i}>
-        <label>Chat ID <input dir="ltr" value={d.chatId} onChange={e=>change({destinations:settings.destinations.map((x,j)=>j===i?{...x,chatId:e.target.value}:x)})}/></label>
+        <label>Chat ID <input dir="ltr" inputMode="text" placeholder="شناسه عددی گروه یا گفت‌وگو" value={d.chatId} onChange={e=>change({destinations:settings.destinations.map((x,j)=>j===i?{...x,chatId:e.target.value}:x)})}/></label>
         <label> Topic ID <input type="number" value={d.topicId??""} onChange={e=>change({destinations:settings.destinations.map((x,j)=>j===i?{...x,topicId:e.target.value?Number(e.target.value):undefined}:x)})}/></label>
         <button onClick={()=>change({destinations:settings.destinations.filter((_,j)=>j!==i),routes:{},reportDestination:0})}>حذف مقصد</button>
         <button onClick={()=>void action({action:"test",destination:i})}>آزمایش مقصد ذخیره‌شده</button>
@@ -71,7 +102,7 @@ export default function TelegramAdmin() {
       <p><label>نگهداری گزارش عملیات به روز، صفر برای دائمی <input type="number" min={0} max={3650} value={settings.auditRetentionDays??0} onChange={e=>change({auditRetentionDays:Number(e.target.value)})}/></label></p>
       <p><label>روز نگهداری <input type="number" min={7} max={365} value={settings.retentionDays} onChange={e=>change({retentionDays:Number(e.target.value)})}/></label></p>
     </section>
-    <button onClick={()=>void action({action:"save",settings:{...settings,users:users.split(",").map(x=>x.trim()).filter(Boolean),roles:Object.fromEntries(Object.entries(settings.roles??{}).filter(([id])=>users.split(",").map(x=>x.trim()).includes(id)))},...(token?{token}:{})})}>ذخیره تنظیمات</button>
+    <button onClick={saveSettings}>ذخیره تنظیمات</button>
     <section><h2>عملیات</h2>
       <button onClick={()=>void action({action:"webhook"})}>ثبت وب‌هوک</button>{" "}
       <button onClick={()=>void action({action:"health"})}>بررسی سلامت اتصال</button>{" "}

@@ -9,6 +9,7 @@ import { enqueueManual, runTelegram } from "@/telegram/queue";
 import { telegram } from "@/telegram/api";
 import { actorFromUser, logAudit, requestContext } from "@/observability/audit-log";
 import { InvoiceModel } from "@/orders/models/Invoice";
+import { commandDefinitions } from "@/telegram/menu";
 
 export const runtime="nodejs";
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"private, no-store"}});
@@ -18,6 +19,15 @@ async function admin(req:NextRequest) {
   return user;
 }
 function failure(e:unknown) {
+  if(e instanceof z.ZodError) {
+    const path=e.issues[0]?.path.map(String).join(".")??"";
+    if(path.endsWith("chatId"))return reply({error:"Chat ID مقصد باید یک شناسه عددی معتبر باشد؛ مقصد خالی را حذف کنید یا شناسه گروه/گفت‌وگو را وارد کنید."},400);
+    if(path.endsWith("destinations"))return reply({error:"برای فعال‌کردن ربات، دست‌کم یک مقصد با Chat ID معتبر اضافه کنید."},400);
+    if(path.endsWith("roles"))return reply({error:"هر کاربری که برایش نقش انتخاب شده باید در فهرست کاربران مجاز هم باشد."},400);
+    if(path.endsWith("reportDestination")||path.includes("routes"))return reply({error:"مقصد گزارش یا رویداد معتبر نیست؛ مقصدها را بررسی کنید."},400);
+    if(path.endsWith("token"))return reply({error:"قالب توکن ربات معتبر نیست. توکن کامل BotFather را وارد کنید."},400);
+    return reply({error:"بعضی از تنظیمات معتبر نیستند. مقصدها، نقش کاربران و گزینه‌های گزارش را بررسی کنید."},400);
+  }
   return reply({error:e instanceof HttpError?"دسترسی مجاز نیست":"درخواست انجام نشد. تنظیمات و اتصال را بررسی کنید."},e instanceof HttpError?e.status:400);
 }
 export async function GET(req:NextRequest) {
@@ -100,7 +110,21 @@ export async function POST(req:NextRequest) {
       } else {
         const base=process.env.STORE_PUBLIC_URL??"";
         if(!/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(base)||!webhookSecret)return reply({error:"نشانی HTTPS لازم است"},400);
-        await telegram(token,"setWebhook",{url:base+"/api/telegram/webhook",secret_token:webhookSecret,allowed_updates:["message","callback_query"]});
+        try {
+          await telegram(token,"setWebhook",{url:base+"/api/telegram/webhook",secret_token:webhookSecret,allowed_updates:["message","callback_query"]});
+        } catch {
+          await logAudit({action:"update",entity:"telegram",actor:actorFromUser(user),...requestContext(req),metadata:{operation:cmd.action,webhookConfigured:false}});
+          return reply({ok:false,webhookConfigured:false,commandsConfigured:false,error:"وب‌هوک ثبت نشد. نشانی HTTPS و اتصال ربات را بررسی و دوباره تلاش کنید."},502);
+        }
+        const commands=commandDefinitions.map(({command,description})=>({command,description}));
+        const commandResults=await Promise.allSettled([
+          telegram(token,"setMyCommands",{commands,scope:{type:"all_private_chats"}}),
+          telegram(token,"setMyCommands",{commands,scope:{type:"all_group_chats"}}),
+        ]);
+        const commandsConfigured=commandResults.every(result=>result.status==="fulfilled");
+        await logAudit({action:"update",entity:"telegram",actor:actorFromUser(user),...requestContext(req),metadata:{operation:cmd.action,webhookConfigured:true,commandsConfigured}});
+        if(!commandsConfigured)return reply({ok:false,webhookConfigured:true,commandsConfigured:false,error:"وب‌هوک فعال است، اما همگام‌سازی منوی فرمان‌ها کامل نشد. ثبت وب‌هوک را دوباره اجرا کنید."},502);
+        return reply({ok:true,webhookConfigured:true,commandsConfigured:true});
       }
     }
     await logAudit({action:"update",entity:"telegram",actor:actorFromUser(user),...requestContext(req),metadata:{operation:cmd.action}});
