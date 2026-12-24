@@ -8,6 +8,7 @@ import OptimizedImage from "../image";
 import { TEB_COLORS } from "@/theme/tokens";
 import { PriceBlock } from "@/components/ui/PriceBlock";
 import { calculateDiscountPercent, formatFaNumber, formatCommerceUnit } from "@/lib/format";
+import FavoriteButton from '@/features/favorites/FavoriteButton';
 
 export type ProductCardProps = {
     id: string;
@@ -49,7 +50,7 @@ function ProductArtworkPlaceholder() {
 }
 
 export function ProductCard({
-    slug, href: customHref, title, variantSubtitle, campaignPrice, campaignUnit, finalPrice, originalPrice, discountPercent,
+    id, slug, href: customHref, title, variantSubtitle, campaignPrice, campaignUnit, finalPrice, originalPrice, discountPercent,
     inStock, stockCount, imageUrl, sizes = [], imageSizes, priorityImage = false,
 }: ProductCardProps) {
     const [failedImage, setFailedImage] = useState<string | undefined>();
@@ -125,6 +126,7 @@ export function ProductCard({
                 display: "flex", flexDirection: "column", gap: { xs: 1, sm: 1.25 }, flex: 1, minWidth: 0,
             }}>
                 <Box sx={{ minWidth: 0, flex: "1 0 auto" }}>
+                    <Stack direction="row" alignItems="flex-start" justifyContent="space-between" gap={0.5}>
                     <Typography
                         component={Link} href={href} title={title}
                         sx={{
@@ -138,6 +140,8 @@ export function ProductCard({
                     >
                         {title}
                     </Typography>
+                    <FavoriteButton id={id} title={title} />
+                    </Stack>
                     {variantLabel && (
                         <Typography variant="caption" sx={{ display: "block", mt: 0.5, color: TEB_COLORS.textSecondary, overflowWrap: "anywhere" }}>
                             {variantLabel}

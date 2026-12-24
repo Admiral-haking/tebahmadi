@@ -17,6 +17,8 @@ describe('InstagramBannerCarousel', () => {
     const markup = renderToStaticMarkup(<InstagramBannerCarousel initialSlides={[]} />);
 
     expect((markup.match(/alt="محصولات طبیعی طب احمدی"/g) ?? []).length).toBe(1);
+    expect(markup).toContain('/tebahmadi-hero-botanical-480.webp 480w');
+    expect(markup).toContain('sizes="(max-width: 899px)');
   });
 
   it('renders slide image and navigation controls when slides are provided', () => {

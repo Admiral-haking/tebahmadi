@@ -4,6 +4,7 @@ import OptionalLoginPrompt from "@/auth/optional-login-prompt";
 import { loadSiteConfig } from "@/lib/cache";
 import { Suspense } from "react";
 import { YaldaFloatingEntry } from "@/components/yalda/YaldaEntries";
+import { FavoritesProvider } from '@/features/favorites/FavoritesProvider';
 
 export const dynamic = "force-dynamic";
 
@@ -15,12 +16,12 @@ export default async function Layout({
     const config = await loadSiteConfig();
 
     return (
-        <>
+        <FavoritesProvider>
             {children}
             <OptionalLoginPrompt />
             <CartRecoveryPrompt />
-            <SmartPopup config={config?.smartPopup ?? null} />
+            {config?.smartPopup?.enabled && <SmartPopup config={config.smartPopup} />}
             <Suspense fallback={null}><YaldaFloatingEntry /></Suspense>
-        </>
+        </FavoritesProvider>
     );
 }

@@ -6,6 +6,9 @@ import { useLoginDialog } from "@/auth/login-dialog";
 import type { readFortune } from "@/campaigns/fortune";
 import { appearanceStyle, defaultAppearance, type Appearance } from "@/campaigns/appearance";
 import { useAmbientAudio } from "./useAmbientAudio";
+import GiftArtwork from "./GiftArtwork";
+import LandingInfo from "./LandingInfo";
+import type { LandingInformation } from "@/campaigns/landing-information";
 import s from "./night.module.css";
 
 export default function Divan({
@@ -14,6 +17,7 @@ export default function Divan({
   headline,
   copy,
   appearance = defaultAppearance,
+  information,
   preview,
   children,
 }: {
@@ -22,6 +26,7 @@ export default function Divan({
   headline: string;
   copy: NonNullable<import("@/campaigns/definition").Definition["copy"]>;
   appearance?: Appearance;
+  information?: LandingInformation;
   preview: boolean;
   children?: ReactNode;
 }) {
@@ -170,9 +175,8 @@ export default function Divan({
       </button>
       {poem && copy.gift && <section className={s.giftSection}>
         <p>{copy.gift.intro}</p>
-        <div className={s.giftBox} data-open={giftOpen} aria-hidden="true">
-          <span className={s.giftBody} /><span className={s.giftLid} />
-        </div>
+        <GiftArtwork key={[appearance.giftClosedArtworkId, appearance.giftOpenArtworkId].join(":")}
+          open={giftOpen} appearance={appearance} />
         {!giftOpen && <button aria-expanded={false} aria-controls="yalda-gift-result"
           onClick={() => setGiftOpen(true)}>{copy.gift.open}</button>}
         <div id="yalda-gift-result" hidden={!giftOpen} className={s.giftResult}>
@@ -188,6 +192,7 @@ export default function Divan({
       </section>}
       <div role="status">{message}</div>
       {children}
+      <LandingInfo information={information} preview={preview} />
     </section>
   );
 }

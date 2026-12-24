@@ -5,6 +5,7 @@ import {
   type Rule,
   type Scenario,
 } from "./definition";
+import { matchesTargeting } from "./targeting";
 function safe(n: bigint) {
   const v = Number(n);
   if (!Number.isSafeInteger(v)) throw Error("مقدار خارج از محدوده");
@@ -108,7 +109,8 @@ export function evaluate(raw: Definition, input: Scenario) {
     d.start &&
     d.end &&
     Date.parse(d.start) <= Date.parse(s.at) &&
-    Date.parse(s.at) < Date.parse(d.end)
+    Date.parse(s.at) < Date.parse(d.end) &&
+    matchesTargeting(d.targeting, s.target ?? { guest: true, lines: [] })
   );
   const stocks = new Map<string, number>();
   for (const r of d.groups.flatMap((g) => g.rules)) {

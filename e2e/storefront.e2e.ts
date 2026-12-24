@@ -23,6 +23,7 @@ async function authenticate(context: BrowserContext, role: 'admin' | 'customer',
     sub: id, phone, roles: [role],
   }, process.env.E2E_JWT_SECRET!, { expiresIn: '10m' });
   await context.addCookies([{ name: 'auth_token', value: token, url: baseURL, httpOnly: true, sameSite: 'Lax' }]);
+  return id;
 }
 
 test.beforeEach(async ({ context }) => {
@@ -44,7 +45,97 @@ test('guest browses a product and adds it to the cart', async ({ page, context }
   await expect(page.getByText(fixture.title, { exact: true }).first()).toBeVisible();
 });
 
-test('administrator previews a fortune and downloads its image without issuing a reward', async ({ page, context, baseURL }) => {
+test('cart and store keep their mobile gutters after hydration', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [path, selector] of [
+    ['/cart', '.teb-cart-container'],
+    ['/store', '.teb-store-container'],
+  ]) {
+    await page.goto(path);
+    const container = page.locator(selector);
+    await expect(container).toBeVisible();
+    await expect(container).toHaveCSS('padding-left', '16px');
+    await expect(container).toHaveCSS('padding-right', '16px');
+  }
+});
+
+test('the payment trust badge loads when the footer approaches the viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto('/product/' + fixture.slug);
+  const badge = page.locator('#zibal');
+  await expect(badge).not.toBeInViewport();
+  await expect(page.locator('#zibal-trust-script')).toHaveCount(0);
+  await badge.scrollIntoViewIfNeeded();
+  await expect(page.locator('#zibal-trust-script')).toHaveCount(1);
+});
+
+test('account profile remains available when opened on desktop', async ({ page, context, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await authenticate(context, 'customer', baseURL!);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'حساب کاربری' }).click();
+  await page.getByText('ویرایش پروفایل', { exact: true }).click();
+  await expect(page.getByLabel('نام خانوادگی')).toBeVisible();
+  await page.getByRole('button', { name: 'بستن پنل حساب کاربری' }).click();
+  await expect(page.getByText('ویرایش پروفایل', { exact: true })).not.toBeVisible();
+});
+
+test('guest cart merges into the account and stays private across sessions', async ({ page, context, browser, baseURL }) => {
+  await page.goto('/product/' + fixture.slug);
+  await page.getByRole('button', { name: 'افزودن به سبد خرید' }).first().click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('app:cart:v1') ?? '')).toContain(fixture.title);
+  await page.evaluate(() => {
+    const cart = JSON.parse(localStorage.getItem('app:cart:v1')!);
+    cart.address = { fname: 'قدیمی', lname: 'آزمایشی', phone: '09120000000' };
+    localStorage.setItem('app:cart:v1', JSON.stringify(cart));
+  });
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('app:cart:v1') ?? '{}').address)).toBeUndefined();
+  const owner = await authenticate(context, 'customer', baseURL!);
+  const merged = page.waitForResponse(response => response.url().endsWith('/api/account/cart') &&
+    response.request().method() === 'POST' && response.status() === 200);
+  await page.goto('/cart');
+  const response = await merged;
+  expect((await response.json()).cart.lines).toMatchObject([{ variantId: fixture.variant, qty: 1 }]);
+  await expect(page.getByText(fixture.title, { exact: true }).first()).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('app:cart:v1'))).toBeNull();
+  const anotherDevice = await browser.newContext({ baseURL });
+  try {
+    await anotherDevice.addCookies(await context.cookies());
+    const otherPage = await anotherDevice.newPage();
+    await otherPage.goto('/cart');
+    await expect(otherPage.getByText(fixture.title, { exact: true }).first()).toBeVisible();
+    const otherOwner = await authenticate(anotherDevice, 'customer', baseURL!);
+    expect(otherOwner).not.toBe(owner);
+    const loaded = otherPage.waitForResponse(response => response.url().endsWith('/api/account/cart') &&
+      response.request().method() === 'GET' && response.status() === 200);
+    await otherPage.reload();
+    expect((await (await loaded).json()).cart.lines).toEqual([]);
+    await expect(otherPage.getByText('سبد خرید شما خالی است', { exact: true })).toBeVisible();
+    expect((await anotherDevice.request.get('/api/account/cart', { headers: { 'x-cart-owner': owner } })).status()).toBe(401);
+  } finally { await anotherDevice.close(); }
+});
+
+test('favorites show current campaign prices and merge into the account', async ({ page, context, baseURL }) => {
+  await page.goto('/product/e2e-gift');
+  await page.getByRole('button', { name: 'افزودن به علاقه‌مندی‌ها · محصول هدیه آزمایشی' }).click();
+  await page.goto('/favorites');
+  await expect(page.getByText(/جشنواره از ۱۵۰ تومان/)).toBeVisible();
+  const owner = await authenticate(context, 'customer', baseURL!);
+  await page.reload();
+  await expect(page.getByText(/جشنواره از ۱۵۰ تومان/)).toBeVisible();
+  await expect.poll(async () => {
+    const response = await context.request.get('/api/favorites', { headers: { 'x-favorites-owner': owner } });
+    return (await response.json()).ids;
+  }).toContain(fixture.giftProduct);
+  const other = await authenticate(context, 'customer', baseURL!);
+  expect((await context.request.get('/api/favorites', { headers: { 'x-favorites-owner': owner } })).status()).toBe(401);
+  expect((await (await context.request.get('/api/favorites', { headers: { 'x-favorites-owner': other } })).json()).ids).toEqual([]);
+  await page.reload();
+  await expect(page.getByText('هنوز محصولی ذخیره نکرده‌اید.')).toBeVisible();
+});
+
+test('administrator previews a fortune and downloads its image without issuing a reward', async ({ page, context, baseURL }, testInfo) => {
   await authenticate(context, 'admin', baseURL!);
   expect((await page.goto('/yalda'))?.status()).toBe(200);
   await page.getByRole('button', { name: 'نیت کردم، فالم را بگیر' }).click();
@@ -56,6 +147,12 @@ test('administrator previews a fortune and downloads its image without issuing a
   expect(download.suggestedFilename()).toMatch(/^hafez-\d+\.png$/);
   await page.getByRole('button', { name: 'هدیه‌ام را باز کن' }).click();
   await expect(page.getByText('در پیش‌نمایش هدیه واقعی صادر نمی‌شود.')).toBeVisible();
+  const opened = page.locator('img[src*="yalda-gift-open"]');
+  await expect.poll(() => opened.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  if (process.env.E2E_CAPTURE_DIR) {
+    await page.getByRole('heading', { name: 'پیشنهادهای یلدایی' }).locator('..').locator('..')
+      .screenshot({ path: process.env.E2E_CAPTURE_DIR + '/yalda-gift-art-' + testInfo.project.name + '.png', animations: 'disabled' });
+  }
 });
 
 test('customer cannot read policy settings', async ({ context, baseURL }) => {
@@ -64,7 +161,7 @@ test('customer cannot read policy settings', async ({ context, baseURL }) => {
 });
 
 test('customer selects and confirms a physical gift in the real cart', async ({ page, context, baseURL }) => {
-  await authenticate(context, 'customer', baseURL!);
+  const owner = await authenticate(context, 'customer', baseURL!);
   await page.goto('/product/' + fixture.slug);
   await page.getByRole('button', { name: 'افزودن به سبد خرید' }).first().click();
   await page.goto('/cart?campaign=e2e');
@@ -79,10 +176,21 @@ test('customer selects and confirms a physical gift in the real cart', async ({ 
   await dialog.getByRole('button', { name: 'تأیید', exact: true }).click();
   await dialog.getByRole('button', { name: 'بستن', exact: true }).click();
   await expect(page.getByText(/هدیه · محصول هدیه آزمایشی/)).toBeVisible();
+  await expect.poll(async () => {
+    const response = await context.request.get('/api/account/cart', { headers: { 'x-cart-owner': owner } });
+    return (await response.json()).cart.campaignSelection?.ids ?? [];
+  }).toHaveLength(1);
+  await page.reload();
+  await page.getByRole('button', { name: 'ثبت نشانی و ادامه' }).first().click();
+  await page.getByLabel('کد پستی *').fill('1234567890');
+  await page.getByRole('radio', { name: /ارسال آزمایشی/ }).or(
+    page.getByRole('button', { name: /ارسال آزمایشی/ }),
+  ).first().click();
+  await expect(page.getByText(/هدیه · محصول هدیه آزمایشی/)).toBeVisible({ timeout: 20_000 });
 });
 
 test('checkout verifies the local Zibal fixture once and preserves the paid gift order', async ({ page, context, baseURL }) => {
-  await authenticate(context, 'customer', baseURL!);
+  const owner = await authenticate(context, 'customer', baseURL!);
   const dbClient = await MongoClient.connect(process.env.E2E_MONGO_URI!);
   try {
     const db = dbClient.db();
@@ -112,6 +220,10 @@ test('checkout verifies the local Zibal fixture once and preserves the paid gift
     expect(payment).toMatchObject({ status: 'paid', gateway: 'zibal' });
     expect(invoice?.lines.some((line: { sku: string; unitPrice: number }) => line.sku === 'E2E-GIFT')).toBe(true);
     expect((await product())!.variants[0].inventory.quantity).toBe(before - 1);
+    await expect.poll(async () => {
+      const response = await context.request.get('/api/account/cart', { headers: { 'x-cart-owner': owner } });
+      return (await response.json()).cart.lines.length;
+    }).toBe(0);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'پرداخت موفق بود' })).toBeVisible();
     expect((await product())!.variants[0].inventory.quantity).toBe(before - 1);
@@ -134,4 +246,91 @@ test('administrator saves versioned refund policies through the panel', async ({
   expect((await response.json()).policy).toMatchObject({
     shippingRefund: 'full_order_only', giftReturn: 'require_received', couponRestore: 'full_refund',
   });
+});
+
+test('administrator sees paid product amounts and refunds in campaign reports', async ({ page, context, baseURL }) => {
+  await authenticate(context, 'admin', baseURL!);
+  const slug = 'report_' + randomInt(1_000_000_000), pool = slug + '_1';
+  await page.goto('/admin/campaigns');
+  await page.getByLabel('نام', { exact: true }).fill('گزارش آزمایشی');
+  await page.getByLabel('شناسه لاتین').fill(slug);
+  await page.getByLabel('پیام اصلی').fill('گزارش آزمایشی');
+  const saved = page.waitForResponse(r => r.url().endsWith('/api/admin/campaigns') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'ذخیره پیش‌نویس' }).click();
+  expect((await saved).status()).toBe(200);
+  const client = await MongoClient.connect(process.env.E2E_MONGO_URI!);
+  try {
+    const db = client.db(), order = new ObjectId(), customer = new ObjectId(), created = new Date();
+    await db.collection<{ _id: string; [key: string]: unknown }>('campaign_pools').insertOne({ _id: pool, version: 1, enabled: false,
+      remaining: 0, held: 0, consumed: 0, checkout: {}, data: { slug } });
+    await db.collection('invoices').insertOne({ _id: order, userId: customer, status: 'paid',
+      subtotal: 200, grandTotal: 140, shippingTotal: 20, discountTotal: 80,
+      lines: [{ sku: 'REPORT-A', title: 'کالای اول', lineTotal: 100 }, { sku: 'REPORT-B', title: 'کالای دوم', lineTotal: 100 }],
+      campaignSnapshot: { pool, version: 1, productSavings: 50, savings: 80, shippingSavings: 0, gifts: [],
+        items: [{ original: 100, saving: 50, sku: 'REPORT-A' }, { original: 100, saving: 0, sku: 'REPORT-B' }] } });
+    await db.collection('campaign_ledger').insertOne({ pool, version: 1, order: String(order), account: String(customer),
+      status: 'redeemed', created, refunded: 30, allocated: { 0: 10, 1: 20 }, quote: { payable: 140, cost: 0 } });
+  } finally { await client.close(); }
+  await page.getByRole('button', { name: 'بررسی آمادگی و گزارش' }).click();
+  await page.getByRole('button', { name: 'دریافت گزارش', exact: true }).click();
+  const row = page.getByRole('row').filter({ hasText: 'REPORT-A' });
+  await expect(row).toContainText('۴۰');
+  await expect(row).toContainText('۳۰');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'خروجی CSV کالا و هدیه' }).click();
+  expect((await download).suggestedFilename()).toContain('-products.csv');
+});
+
+test('administrator saves customer targeting in a draft without publishing', async ({ page, context, baseURL }) => {
+  await authenticate(context, 'admin', baseURL!);
+  const slug = 'target_' + randomInt(1_000_000_000);
+  await page.goto('/admin/campaigns');
+  await page.getByLabel('نام', { exact: true }).fill('آزمون محدودیت');
+  await page.getByLabel('شناسه لاتین').fill(slug);
+  await page.getByLabel('پیام اصلی').fill('آزمون محدودیت');
+  await page.getByText('محدودیت مشتری و سبد', { exact: true }).click();
+  await page.getByLabel('دارای سفارش پرداخت‌شده یا بازپرداخت‌شده قبلی').check();
+  const saved = page.waitForResponse(r => r.url().endsWith('/api/admin/campaigns') &&
+    r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'ذخیره پیش‌نویس' }).click();
+  const response = await saved;
+  expect(response.status()).toBe(200);
+  expect((await response.json()).result).toMatchObject({
+    operation: 'save', data: { slug, targeting: { cohorts: ['returning'], accounts: [], skus: [], categories: [] } },
+  });
+  expect((await context.request.get('/api/admin/campaigns/target-options?type=accounts&q=مشتری')).status()).toBe(200);
+});
+
+test('administrator previews configured terms and FAQ without publishing', async ({ page, context, baseURL }) => {
+  await authenticate(context, 'admin', baseURL!);
+  const slug = 'info_' + randomInt(1_000_000_000);
+  await page.goto('/admin/campaigns');
+  await page.getByRole('button', { name: 'قالب یلدا' }).click();
+  await page.getByLabel('شناسه لاتین').fill(slug);
+  await page.getByText('شرایط و پرسش‌های متداول صفحه جشنواره', { exact: true }).click();
+  await page.getByRole('button', { name: 'افزودن بند' }).click();
+  await page.getByLabel('بند 1').fill('شرط آزمایشی');
+  await page.getByRole('button', { name: 'افزودن پرسش' }).click();
+  await page.getByLabel('پرسش 1').fill('پرسش آزمایشی');
+  await page.getByLabel('پاسخ 1').fill('پاسخ آزمایشی');
+  const saved = page.waitForResponse(r => r.url().endsWith('/api/admin/campaigns') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'ذخیره پیش‌نویس' }).click();
+  expect((await saved).status()).toBe(200);
+  expect((await page.goto('/yalda?campaign=' + slug + '&version=1'))?.status()).toBe(200);
+  await expect(page.getByText('شرط آزمایشی')).toBeVisible();
+  await page.getByText('پرسش آزمایشی').click();
+  await expect(page.getByText('پاسخ آزمایشی')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'اشتراک‌گذاری جشنواره' })).toHaveCount(0);
+});
+
+test('login dialog loads on demand and can be closed and reopened', async ({ page }) => {
+  await page.goto('/');
+  const entry = page.getByRole('button', { name: /^ورود(?:$| یا ثبت‌نام)/ }).first();
+  await entry.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('شماره همراه')).toBeVisible();
+  await dialog.getByRole('button', { name: 'بستن' }).click();
+  await expect(dialog).toBeHidden();
+  await entry.click();
+  await expect(dialog.getByLabel('شماره همراه')).toBeVisible();
 });

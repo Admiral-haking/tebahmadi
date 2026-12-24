@@ -14,6 +14,8 @@ describe("campaign appearance", () => {
   it("rejects unsafe colors, media paths and out-of-range volume", () => {
     expect(appearanceSchema.safeParse({ ...defaultAppearance, accent: "url(https://example.com)" }).success).toBe(false);
     expect(appearanceSchema.safeParse({ ...defaultAppearance, artworkId: "../private" }).success).toBe(false);
+    expect(appearanceSchema.safeParse({ ...defaultAppearance, giftOpenArtworkId: "../private" }).success).toBe(false);
+    expect(appearanceSchema.safeParse({ ...defaultAppearance, giftClosedArtworkId: "0123456789abcdef01234567" }).success).toBe(true);
     expect(appearanceSchema.safeParse({ ...defaultAppearance, volume: 101 }).success).toBe(false);
     expect(appearanceReadable({ ...defaultAppearance, text: defaultAppearance.background })).toBe(false);
   });
@@ -29,6 +31,8 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")("accepts only gallery images
     ]);
     expect(await validAppearanceAsset(client.db(), { ...defaultAppearance, artworkId: String(id) })).toBe(true);
     expect(await validAppearanceAsset(client.db(), { ...defaultAppearance, artworkId: String(privateId) })).toBe(false);
+    expect(await validAppearanceAsset(client.db(), { ...defaultAppearance, giftOpenArtworkId: String(id) })).toBe(true);
+    expect(await validAppearanceAsset(client.db(), { ...defaultAppearance, giftClosedArtworkId: String(privateId) })).toBe(false);
     expect(await validAppearanceAsset(client.db(), { ...defaultAppearance, text: defaultAppearance.background })).toBe(false);
   } finally { await client.close(); }
 });

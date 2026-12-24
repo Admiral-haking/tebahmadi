@@ -34,9 +34,11 @@ type Report = {
 export default function Operations({
   slug,
   version,
+  targeted = false,
 }: {
   slug: string;
   version: number;
+  targeted?: boolean;
 }) {
   const [report, set] = useState<Report>(),
     [message, say] = useState(""),
@@ -160,13 +162,14 @@ export default function Operations({
                   </select>
                 </label>
                 <label>
-                  <input type="checkbox" name="catalog" />
+                  <input type="checkbox" name="catalog" disabled={targeted} />
                   نمایش قیمت مشروط در فروشگاه برای نسخهٔ دارای بالاترین اولویت
                 </label>
                 <label>
-                  <input type="checkbox" name="guestPricing" />
+                  <input type="checkbox" name="guestPricing" disabled={targeted} />
                   اعمال قیمت کالا برای مهمان، فقط در جشنوارهٔ بدون قوانین فردی، هدیه و ارسال
                 </label>
+                {targeted && <small>قیمت دارای شرط مشتری یا سبد فقط هنگام ارزیابی سبد اعمال می‌شود.</small>}
                 <label>
                   بازگردانی بودجه پس از بازپرداخت
                   <select name="refund" required>

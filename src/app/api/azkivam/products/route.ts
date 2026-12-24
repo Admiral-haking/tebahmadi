@@ -6,6 +6,7 @@ import { effectiveUnitPrice } from '@/catalog/services/productService';
 import { connectMongoose } from '@/lib/mongoose';
 import { SiteInfoModel } from '@/settings/models/SiteInfo';
 import { resolveSiteBaseUrl, toAbsoluteUrl } from '@/seo/utils/url';
+import { publicCatalogPrices, publicVariantPrice } from '@/campaigns/catalog';
 
 export const runtime = 'nodejs';
 
@@ -60,7 +61,7 @@ function readFirstMediaId(product: { variants?: unknown }): string {
   return '';
 }
 
-function resolveProductPricing(product: { variants?: unknown }, now: Date) {
+function resolveProductPricing(product: { variants?: unknown }, now: Date, prices: ReadonlyMap<string, number>) {
   const variants = Array.isArray(product.variants) ? product.variants : [];
   let selected:
     | {
@@ -81,7 +82,7 @@ function resolveProductPricing(product: { variants?: unknown }, now: Date) {
       continue;
     }
 
-    const finalPrice = effectiveUnitPrice(leanVariant, now);
+    const finalPrice = publicVariantPrice(leanVariant, effectiveUnitPrice(leanVariant, now), prices);
     if (!Number.isFinite(finalPrice)) {
       continue;
     }
@@ -128,7 +129,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   const now = new Date();
   const baseUrl = resolveSiteBaseUrl();
 
-  const [merchant, products, total] = await Promise.all([
+  const [merchant, products, total, prices] = await Promise.all([
     resolveMerchantName(),
     ProductModel.find({ status: 'active' })
       .sort({ updatedAt: -1, createdAt: -1 })
@@ -137,6 +138,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       .lean()
       .exec(),
     ProductModel.countDocuments({ status: 'active' }),
+    publicCatalogPrices(),
   ]);
 
   const categoryIds = Array.from(
@@ -165,7 +167,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           .map((categoryId) => categoryMap.get(toStringId(categoryId)))
           .find((name): name is string => Boolean(name))
         : undefined) ?? '';
-    const pricing = resolveProductPricing(product, now);
+    const pricing = resolveProductPricing(product, now, prices);
 
     return {
       merchant,
@@ -197,7 +199,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     },
     {
       headers: {
-        'Cache-Control': 'public, max-age=300, s-maxage=300',
+        'Cache-Control': process.env.CAMPAIGN_CHECKOUT === '1'
+          ? 'no-store' : 'public, max-age=300, s-maxage=300',
       },
     },
   );

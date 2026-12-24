@@ -25,6 +25,9 @@ import {
 } from '@/features/cart/cart-domain';
 import { reconcileCartAvailabilityAction } from '@/app/(public)/cart/actions';
 import { toast } from 'sonner';
+import { cartReducer, defaultCartState as defaultState, normalizeOfferCode } from '@/features/cart/cart-reducer';
+export { cartReducer, moveLineToSaved, moveSavedLineToCart } from '@/features/cart/cart-reducer';
+import { providerCartReducer, useAccountCartSync } from './useAccountCartSync';
 
 export type {
   CartAddress,
@@ -39,11 +42,6 @@ export const CART_STORAGE_KEY = 'app:cart:v1';
 export const CART_UPDATED_AT_STORAGE_KEY = 'app:cart:updated-at:v1';
 export const CART_RECOVERY_DISMISSED_UNTIL_STORAGE_KEY = 'app:cart:recovery-dismissed-until:v1';
 
-const normalizeOfferCode = (code: string | null | undefined): string | null => {
-  const normalized = code?.trim().toUpperCase().slice(0, 40);
-  return normalized || null;
-};
-
 function normalizeAttribution(value: unknown): CartAttribution | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const record = value as Record<string, unknown>;
@@ -52,213 +50,6 @@ function normalizeAttribution(value: unknown): CartAttribution | undefined {
   const medium = typeof record.medium === 'string' ? record.medium.trim().slice(0, 120) : undefined;
   if (!campaign && !source && !medium) return undefined;
   return { campaign, source, medium };
-}
-
-const defaultState: CartState = {
-  lines: [],
-  savedLines: [],
-  offerCode: null,
-  transportId: null,
-  address: null,
-  shippingPaymentMethod: STOREFRONT_SHIPPING_PAYMENT_METHOD,
-};
-
-type CartAction =
-  | { type: 'ADD_LINE'; payload: CartLine }
-  | { type: 'UPDATE_QTY'; variantId: string; qty: number }
-  | { type: 'UPDATE_REQUESTED_QTY'; variantId: string; requestedQty: number }
-  | { type: 'REMOVE_LINE'; variantId: string }
-  | { type: 'REMOVE_UNAVAILABLE_LINES'; variantIds: string[] }
-  | { type: 'SAVE_FOR_LATER'; variantId: string }
-  | { type: 'MOVE_TO_CART'; variantId: string }
-  | { type: 'REMOVE_SAVED_LINE'; variantId: string }
-  | {
-      type: 'SYNC_LINE_CONSTRAINTS';
-      variantId: string;
-      minimumOrderQuantity?: number;
-      maximumOrderQuantity?: number;
-    }
-  | { type: 'CLEAR' }
-  | { type: 'SET_OFFER_CODE'; code: string | null }
-  | { type: 'SET_TRANSPORT_ID'; transportId: string | null }
-  | { type: 'SET_ADDRESS'; address: CartAddress | null }
-  | { type: 'SET_ATTRIBUTION'; attribution: CartAttribution | undefined };
-
-const isPerUnit = (line: CartLine) => line.priceModel === 'per_unit';
-
-function mergeLines(existing: CartLine, incoming: CartLine): CartLine {
-  if (isPerUnit(existing)) {
-    const merged: CartLine = {
-      ...existing,
-      requestedQty: (existing.requestedQty ?? 0) + (incoming.requestedQty ?? 0),
-      requestedUnit: existing.requestedUnit ?? incoming.requestedUnit,
-      minimumOrderQuantity: existing.minimumOrderQuantity ?? incoming.minimumOrderQuantity,
-      maximumOrderQuantity: existing.maximumOrderQuantity ?? incoming.maximumOrderQuantity,
-    };
-    return applyQuantityConstraints(merged);
-  }
-  const merged: CartLine = {
-    ...existing,
-    qty: ((existing.qty ?? 0) + (incoming.qty ?? 0) || 1),
-    minimumOrderQuantity: existing.minimumOrderQuantity ?? incoming.minimumOrderQuantity,
-    maximumOrderQuantity: existing.maximumOrderQuantity ?? incoming.maximumOrderQuantity,
-  };
-  return applyQuantityConstraints(merged);
-}
-
-export function moveLineToSaved(state: CartState, variantId: string): CartState {
-  const line = state.lines.find((item) => item.variantId === variantId);
-  if (!line) return state;
-  return {
-    ...state,
-    lines: state.lines.filter((item) => item.variantId !== variantId),
-    savedLines: [line, ...state.savedLines.filter((item) => item.variantId !== variantId)],
-  };
-}
-
-export function moveSavedLineToCart(state: CartState, variantId: string): CartState {
-  const line = state.savedLines.find((item) => item.variantId === variantId);
-  if (!line) return state;
-  const nextState = {
-    ...state,
-    savedLines: state.savedLines.filter((item) => item.variantId !== variantId),
-  };
-  const existingIdx = nextState.lines.findIndex(
-    (item) =>
-      item.productId === line.productId &&
-      item.variantId === line.variantId &&
-      item.priceModel === line.priceModel &&
-      (isPerUnit(item) ? item.requestedUnit === line.requestedUnit : true),
-  );
-  if (existingIdx < 0) {
-    return { ...nextState, lines: [...nextState.lines, applyQuantityConstraints(line)] };
-  }
-  const nextLines = [...nextState.lines];
-  nextLines[existingIdx] = mergeLines(nextLines[existingIdx], line);
-  return { ...nextState, lines: nextLines };
-}
-
-export function cartReducer(state: CartState, action: CartAction): CartState {
-  switch (action.type) {
-    case 'ADD_LINE': {
-      const incoming = applyQuantityConstraints(action.payload);
-      const idx = state.lines.findIndex(
-        (line) =>
-          line.productId === incoming.productId &&
-          line.variantId === incoming.variantId &&
-          line.priceModel === incoming.priceModel &&
-          (isPerUnit(line)
-            ? line.requestedUnit === incoming.requestedUnit
-            : true),
-      );
-      if (idx >= 0) {
-        const nextLines = [...state.lines];
-        nextLines[idx] = mergeLines(nextLines[idx], incoming);
-        return { ...state, lines: nextLines };
-      }
-      return { ...state, lines: [...state.lines, incoming] };
-    }
-    case 'UPDATE_QTY': {
-      const nextLines = state.lines
-        .map((line) => {
-          if (line.variantId !== action.variantId) return line;
-          if (isPerUnit(line)) return line;
-          if (action.qty <= 0) return null;
-          const updated = applyQuantityConstraints({ ...line, qty: action.qty });
-          return updated;
-        })
-        .filter(Boolean) as CartLine[];
-      return { ...state, lines: nextLines };
-    }
-    case 'UPDATE_REQUESTED_QTY': {
-      const nextLines = state.lines
-        .map((line) => {
-          if (line.variantId !== action.variantId) return line;
-          if (!isPerUnit(line)) return line;
-          if (action.requestedQty <= 0) return null;
-          const updated = applyQuantityConstraints({ ...line, requestedQty: action.requestedQty });
-          return updated;
-        })
-        .filter(Boolean) as CartLine[];
-      return { ...state, lines: nextLines };
-    }
-    case 'REMOVE_LINE': {
-      return { ...state, lines: state.lines.filter((line) => line.variantId !== action.variantId) };
-    }
-    case 'REMOVE_UNAVAILABLE_LINES': {
-      const unavailable = new Set(action.variantIds);
-      const lines = state.lines.filter((line) => !unavailable.has(line.variantId));
-      return lines.length === state.lines.length ? state : { ...state, lines };
-    }
-    case 'SAVE_FOR_LATER': {
-      return moveLineToSaved(state, action.variantId);
-    }
-    case 'MOVE_TO_CART': {
-      return moveSavedLineToCart(state, action.variantId);
-    }
-    case 'REMOVE_SAVED_LINE': {
-      return {
-        ...state,
-        savedLines: state.savedLines.filter((line) => line.variantId !== action.variantId),
-      };
-    }
-    case 'SYNC_LINE_CONSTRAINTS': {
-      const lineIdx = state.lines.findIndex((line) => line.variantId === action.variantId);
-      const savedIdx = state.savedLines.findIndex((line) => line.variantId === action.variantId);
-      if (lineIdx < 0 && savedIdx < 0) {
-        return state;
-      }
-      const nextLines = [...state.lines];
-      const nextSavedLines = [...state.savedLines];
-      let changed = false;
-
-      if (lineIdx >= 0) {
-        const previous = nextLines[lineIdx];
-        const merged = applyQuantityConstraints({
-          ...previous,
-          minimumOrderQuantity: action.minimumOrderQuantity ?? previous.minimumOrderQuantity,
-          maximumOrderQuantity: action.maximumOrderQuantity ?? previous.maximumOrderQuantity,
-        });
-        if (JSON.stringify(merged) !== JSON.stringify(previous)) {
-          nextLines[lineIdx] = merged;
-          changed = true;
-        }
-      }
-
-      if (savedIdx >= 0) {
-        const previous = nextSavedLines[savedIdx];
-        const merged = applyQuantityConstraints({
-          ...previous,
-          minimumOrderQuantity: action.minimumOrderQuantity ?? previous.minimumOrderQuantity,
-          maximumOrderQuantity: action.maximumOrderQuantity ?? previous.maximumOrderQuantity,
-        });
-        if (JSON.stringify(merged) !== JSON.stringify(previous)) {
-          nextSavedLines[savedIdx] = merged;
-          changed = true;
-        }
-      }
-
-      return changed ? { ...state, lines: nextLines, savedLines: nextSavedLines } : state;
-    }
-    case 'CLEAR': {
-      return { ...defaultState };
-    }
-    case 'SET_OFFER_CODE': {
-      return { ...state, offerCode: normalizeOfferCode(action.code) };
-    }
-    case 'SET_TRANSPORT_ID': {
-      return { ...state, transportId: action.transportId };
-    }
-    case 'SET_ADDRESS': {
-      if (JSON.stringify(state.address) === JSON.stringify(action.address)) return state;
-      return { ...state, address: action.address };
-    }
-    case 'SET_ATTRIBUTION': {
-      return { ...state, attribution: action.attribution };
-    }
-    default:
-      return state;
-  }
 }
 
 type StoredCartState = {
@@ -302,7 +93,7 @@ function readStoredState(requirePersistentIds: boolean): StoredCartState {
       savedLines,
       offerCode: normalizeOfferCode(parsed.offerCode),
       transportId: parsed.transportId ?? null,
-      address: parsed.address ?? null,
+      address: null,
       shippingPaymentMethod: STOREFRONT_SHIPPING_PAYMENT_METHOD,
       attribution: normalizeAttribution(parsed.attribution),
     };
@@ -331,10 +122,12 @@ type CartContextValue = {
   moveSavedToCart: (variantId: string) => void;
   removeSavedLine: (variantId: string) => void;
   clear: () => void;
+  flush: () => Promise<boolean>;
   setOfferCode: (code: string | null) => void;
   setTransportId: (transportId: string | null) => void;
   setAddress: (address: CartAddress | null) => void;
   setAttribution: (attribution: CartAttribution | undefined) => void;
+  setCampaignSelection: (selection: CartState['campaignSelection']) => void;
   syncLineConstraints: (
     variantId: string,
     constraints: { minimumOrderQuantity?: number; maximumOrderQuantity?: number },
@@ -352,9 +145,12 @@ export function CartProvider({
 }) {
   const [hydrated, setHydrated] = useState(false);
   const [restoredCart] = useState(() => readStoredState(requirePersistentIds));
-  const [storedState, dispatch] = useReducer(cartReducer, restoredCart.state);
+  const [storedState, dispatch] = useReducer(providerCartReducer, restoredCart.state);
+  const { dispatchCart, hidePrevious, flush } = useAccountCartSync(
+    storedState, dispatch, hydrated, requirePersistentIds, CART_STORAGE_KEY, CART_UPDATED_AT_STORAGE_KEY,
+  );
   // Match server markup on the first render without discarding early cart actions.
-  const state = hydrated ? storedState : defaultState;
+  const state = hydrated && !hidePrevious ? storedState : defaultState;
   const staleNoticeShown = useRef(false);
 
   useEffect(() => {
@@ -366,17 +162,6 @@ export function CartProvider({
   }, [restoredCart.removedLegacyLines]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    if (typeof window === 'undefined') return;
-    try {
-      window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(state));
-      window.localStorage.setItem(CART_UPDATED_AT_STORAGE_KEY, String(Date.now()));
-    } catch (error) {
-      console.warn('Failed to persist cart state', error);
-    }
-  }, [state, hydrated]);
-
-  useEffect(() => {
     if (!hydrated || state.lines.length === 0) return;
     let cancelled = false;
     const reconcile = async () => {
@@ -386,7 +171,7 @@ export function CartProvider({
       if (variantIds.length === 0) return;
       const result = await reconcileCartAvailabilityAction(variantIds);
       if (!cancelled && result.ok && result.unavailableVariantIds.length > 0) {
-        dispatch({ type: 'REMOVE_UNAVAILABLE_LINES', variantIds: result.unavailableVariantIds });
+        dispatchCart({ type: 'REMOVE_UNAVAILABLE_LINES', variantIds: result.unavailableVariantIds });
         toast.info('برخی کالاهایی که دیگر در فروشگاه وجود نداشتند از سبد خرید حذف شدند.');
       }
     };
@@ -399,47 +184,49 @@ export function CartProvider({
       window.removeEventListener('focus', onFocus);
       window.clearInterval(timer);
     };
-  }, [hydrated, state.lines]);
+  }, [hydrated, state.lines, dispatchCart]);
 
-  const addLine = useCallback((line: CartLine) => dispatch({ type: 'ADD_LINE', payload: line }), []);
-  const updateQty = useCallback((variantId: string, qty: number) => dispatch({ type: 'UPDATE_QTY', variantId, qty }), []);
+  const addLine = useCallback((line: CartLine) => dispatchCart({ type: 'ADD_LINE', payload: line }), [dispatchCart]);
+  const updateQty = useCallback((variantId: string, qty: number) => dispatchCart({ type: 'UPDATE_QTY', variantId, qty }), [dispatchCart]);
   const updateRequestedQty = useCallback(
-    (variantId: string, requestedQty: number) => dispatch({ type: 'UPDATE_REQUESTED_QTY', variantId, requestedQty }),
-    [],
+    (variantId: string, requestedQty: number) => dispatchCart({ type: 'UPDATE_REQUESTED_QTY', variantId, requestedQty }),
+    [dispatchCart],
   );
-  const removeLine = useCallback((variantId: string) => dispatch({ type: 'REMOVE_LINE', variantId }), []);
-  const saveForLater = useCallback((variantId: string) => dispatch({ type: 'SAVE_FOR_LATER', variantId }), []);
-  const moveSavedToCart = useCallback((variantId: string) => dispatch({ type: 'MOVE_TO_CART', variantId }), []);
-  const removeSavedLine = useCallback((variantId: string) => dispatch({ type: 'REMOVE_SAVED_LINE', variantId }), []);
-  const clear = useCallback(() => dispatch({ type: 'CLEAR' }), []);
-  const setOfferCode = useCallback((code: string | null) => dispatch({ type: 'SET_OFFER_CODE', code }), []);
-  const setTransportId = useCallback((transportId: string | null) => dispatch({ type: 'SET_TRANSPORT_ID', transportId }), []);
-  const setAddress = useCallback((address: CartAddress | null) => dispatch({ type: 'SET_ADDRESS', address }), []);
+  const removeLine = useCallback((variantId: string) => dispatchCart({ type: 'REMOVE_LINE', variantId }), [dispatchCart]);
+  const saveForLater = useCallback((variantId: string) => dispatchCart({ type: 'SAVE_FOR_LATER', variantId }), [dispatchCart]);
+  const moveSavedToCart = useCallback((variantId: string) => dispatchCart({ type: 'MOVE_TO_CART', variantId }), [dispatchCart]);
+  const removeSavedLine = useCallback((variantId: string) => dispatchCart({ type: 'REMOVE_SAVED_LINE', variantId }), [dispatchCart]);
+  const clear = useCallback(() => dispatchCart({ type: 'CLEAR' }), [dispatchCart]);
+  const setOfferCode = useCallback((code: string | null) => dispatchCart({ type: 'SET_OFFER_CODE', code }), [dispatchCart]);
+  const setTransportId = useCallback((transportId: string | null) => dispatchCart({ type: 'SET_TRANSPORT_ID', transportId }), [dispatchCart]);
+  const setAddress = useCallback((address: CartAddress | null) => dispatchCart({ type: 'SET_ADDRESS', address }), [dispatchCart]);
+  const setCampaignSelection = useCallback((selection: CartState['campaignSelection']) =>
+    dispatchCart({ type: 'SET_CAMPAIGN_SELECTION', selection }), [dispatchCart]);
   const setAttribution = useCallback(
-    (attribution: CartAttribution | undefined) => dispatch({ type: 'SET_ATTRIBUTION', attribution: normalizeAttribution(attribution) }),
-    [],
+    (attribution: CartAttribution | undefined) => dispatchCart({ type: 'SET_ATTRIBUTION', attribution: normalizeAttribution(attribution) }),
+    [dispatchCart],
   );
   const syncLineConstraints = useCallback(
     (variantId: string, constraints: { minimumOrderQuantity?: number; maximumOrderQuantity?: number }) =>
-      dispatch({
+      dispatchCart({
         type: 'SYNC_LINE_CONSTRAINTS',
         variantId,
         minimumOrderQuantity: constraints.minimumOrderQuantity,
         maximumOrderQuantity: constraints.maximumOrderQuantity,
       }),
-    [],
+    [dispatchCart],
   );
 
   const derived = useMemo(() => {
     const totalLines = state.lines.length;
     const itemsRaw = state.lines.reduce((sum, line) => {
-      if (isPerUnit(line)) {
+      if (line.priceModel === 'per_unit') {
         return sum + (line.requestedQty ?? 0);
       }
       return sum + (line.qty ?? 0);
     }, 0);
     const itemsCount = Math.max(0, Math.round(itemsRaw));
-    const hasPerUnit = state.lines.some((line) => isPerUnit(line));
+    const hasPerUnit = state.lines.some((line) => line.priceModel === 'per_unit');
     return { totalLines, itemsCount, hasPerUnit };
   }, [state.lines]);
 
@@ -459,10 +246,12 @@ export function CartProvider({
       moveSavedToCart,
       removeSavedLine,
       clear,
+      flush,
       setOfferCode,
       setTransportId,
       setAddress,
       setAttribution,
+      setCampaignSelection,
       syncLineConstraints,
     }),
     [
@@ -476,10 +265,12 @@ export function CartProvider({
       moveSavedToCart,
       removeSavedLine,
       clear,
+      flush,
       setOfferCode,
       setTransportId,
       setAddress,
       setAttribution,
+      setCampaignSelection,
       syncLineConstraints,
     ],
   );

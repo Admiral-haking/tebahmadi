@@ -35,6 +35,7 @@ export type CartAddress = {
 export const STOREFRONT_SHIPPING_PAYMENT_METHOD = 'online' as const;
 export type ShippingPaymentMethod = typeof STOREFRONT_SHIPPING_PAYMENT_METHOD;
 export type CartAttribution = { campaign?: string; source?: string; medium?: string };
+export type CampaignSelection = { context: string; ids: string[] };
 
 export type CartState = {
   lines: CartLine[];
@@ -44,6 +45,7 @@ export type CartState = {
   address?: CartAddress | null;
   shippingPaymentMethod: ShippingPaymentMethod;
   attribution?: CartAttribution;
+  campaignSelection?: CampaignSelection;
 };
 
 const MONGO_OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;

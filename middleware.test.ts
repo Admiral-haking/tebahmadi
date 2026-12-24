@@ -3,6 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { middleware } from './middleware';
 
 describe('disabled integration middleware boundary', () => {
+  it('allows public favorite catalog reads while protecting account mutations', async () => {
+    const url = 'http://localhost/api/favorites/catalog?ids=65a000000000000000000006';
+    expect((await middleware(new NextRequest(url, { method: 'GET' }))).status).toBe(200);
+    expect((await middleware(new NextRequest(url, { method: 'POST' }))).status).toBe(401);
+    expect((await middleware(new NextRequest('http://localhost/api/favorites', { method: 'GET' }))).status).toBe(401);
+  });
   it('allows guest cart recommendations to load on the public cart page', async () => {
     const response = await middleware(new NextRequest('http://localhost/api/cart/suggestions?limit=20', { method: 'GET' }));
 

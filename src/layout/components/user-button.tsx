@@ -2,6 +2,7 @@
 
 import { JSX, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
     Avatar,
     Box,
@@ -15,9 +16,13 @@ import {
 import { X } from "lucide-react";
 import { useAuth, useLoginDialog } from "@/auth";
 import type { AuthUser } from "@/auth";
-import ProfileForm from "./profile-form";
 import { TEB_COLORS } from "@/theme/tokens";
 import { BrandIcon } from "@/components/brand-icons";
+
+const ProfileForm = dynamic(() => import("./profile-form"), {
+    ssr: false,
+    loading: () => <span role="status">در حال آماده‌سازی پروفایل…</span>,
+});
 
 function hasElevatedRole(user: AuthUser | null | undefined): boolean {
     if (!user?.roles?.length) {
@@ -165,7 +170,7 @@ export default function UserButton(): JSX.Element {
                         </Typography>
                     </Stack>
 
-                    <ProfileForm user={user} onSuccess={setUser} />
+                    {open && <ProfileForm user={user} onSuccess={setUser} />}
 
                     <Divider sx={{ my: 2.5 }} />
 

@@ -9,6 +9,7 @@ import UserButton from '../components/user-button';
 import StorefrontSearch from '../components/storefront-search';
 import { glassSurface } from '@/theme/design-system';
 import { BrandIcon } from '@/components/brand-icons';
+import { Heart } from 'lucide-react';
 
 export default async function HeaderDesktop() {
   const categories = await loadCategoryTree();
@@ -41,6 +42,10 @@ export default async function HeaderDesktop() {
               <span className="teb-header-action__label">پشتیبانی</span>
             </Link>
             <UserButton />
+            <Link className="teb-header-action" href="/favorites" aria-label="علاقه‌مندی‌ها" title="علاقه‌مندی‌ها">
+              <span className="teb-header-action__icon"><Heart size={21} aria-hidden="true" /></span>
+              <span className="teb-header-action__label">علاقه‌مندی‌ها</span>
+            </Link>
             <CartButton />
           </div>
         </div>

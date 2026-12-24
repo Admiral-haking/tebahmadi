@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { appearanceSchema } from "./appearance-schema";
+import { targetingSchema } from "./targeting";
+import { landingInformationSchema } from "./landing-information";
 export const fields = {
   subtotal: "جمع سبد",
   eligible: "مبلغ مشمول",
@@ -173,6 +175,15 @@ export const scenario = z.strictObject({
   stock: z.record(id, money),
   draw: z.int().min(0).max(999999),
   at: z.iso.datetime(),
+  target: z.strictObject({
+    guest: z.boolean(),
+    account: z.string().max(100).optional(),
+    cohort: z.enum(["new", "returning"]).optional(),
+    lines: z.array(z.strictObject({
+      sku: z.string().max(100),
+      categoryIds: z.array(z.string().regex(/^[0-9a-f]{24}$/)).max(100),
+    })).max(100),
+  }).optional(),
 });
 export const definition = z
   .strictObject({
@@ -181,6 +192,8 @@ export const definition = z
     title,
     headline: title,
     appearance: appearanceSchema.optional(),
+    information: landingInformationSchema.optional(),
+    targeting: targetingSchema.optional(),
     featuredSkus: z.array(z.string().trim().min(1).max(100)).max(12).optional(),
     homeBanner: z.boolean().optional(),
     bannerLabel: title.optional(),

@@ -2,11 +2,20 @@ import {DateTime} from "luxon";
 import {randomInt} from "node:crypto";
 import {ObjectId,type Db,type ClientSession} from "mongodb";
 import type {Pool} from "./checkout";
+import type { CustomerCohort } from "./targeting";
 
 export async function customerFacts(db:Db,pools:Pool[],account:string,session?:ClientSession){
   const rules=pools.flatMap(p=>p.data.groups.flatMap(g=>g.rules));
   const fields=new Set(rules.flatMap(r=>[...r.conditions.map(c=>c.field),...(r.action==="percent"?[r.base]:[])]));
   let orders=0,spent=0;
+  let cohort: CustomerCohort | undefined;
+  if (pools.some(p => p.data.targeting?.cohorts.length) && ObjectId.isValid(account)) {
+    const prior = await db.collection("invoices").findOne(
+      { userId: new ObjectId(account), status: { $in: ["paid", "refunded"] } },
+      { session, projection: { _id: 1 }, maxTimeMS: 2000 },
+    );
+    cohort = prior ? "returning" : "new";
+  }
   if(fields.has("spent")||fields.has("orders")){
     const [row]=await db.collection("invoices").aggregate([
       {$match:{userId:new ObjectId(account),status:"paid"}},
@@ -23,7 +32,7 @@ export async function customerFacts(db:Db,pools:Pool[],account:string,session?:C
     ],{session}).toArray();
     for(const row of rows)uses.set(row._id,row.count);
   }
-  return {orders,spent,uses};
+  return {orders,spent,uses,cohort};
 }
 
 // One ticket per customer and immutable version. Repricing cannot reroll it.

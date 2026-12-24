@@ -4,6 +4,12 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { AuthContextValue, AuthStatus, AuthUser } from './types';
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+const AUTH_CHANGE_KEY = 'app:auth:changed:v1';
+
+function notifyOtherTabs() {
+  try { localStorage.setItem(AUTH_CHANGE_KEY, String(Date.now()) + Math.random()); }
+  catch { /* Storage may be unavailable. */ }
+}
 
 async function fetchJson<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
   const response = await fetch(input, {
@@ -61,6 +67,7 @@ export function AuthProvider({ children }: ChildrenProps) {
         throw new Error(message || 'Failed to sign out');
       }
       setError(null);
+      notifyOtherTabs();
     } catch (err) {
       if (err instanceof Error) {
         setError(err.message);
@@ -77,6 +84,7 @@ export function AuthProvider({ children }: ChildrenProps) {
     setStatus(value ? 'authenticated' : 'unauthenticated');
     if (value) {
       setError(null);
+      notifyOtherTabs();
     }
   }, []);
 
@@ -88,6 +96,14 @@ export function AuthProvider({ children }: ChildrenProps) {
     refresh().catch(() => {
       // refresh handles errors internally
     });
+  }, [refresh]);
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === AUTH_CHANGE_KEY) void refresh();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, [refresh]);
 
   const value: AuthContextValue = {

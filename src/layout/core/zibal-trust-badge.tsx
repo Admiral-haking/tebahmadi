@@ -12,16 +12,7 @@ export default function ZibalTrustBadge() {
     const container = containerRef.current;
     if (!container) return undefined;
 
-    const existingBadge = document.getElementById("zibal-trust-badge");
-    if (existingBadge && existingBadge.parentElement !== container) {
-      existingBadge.remove();
-    }
-
-    const script = document.createElement("script");
-    script.id = "zibal-trust-script";
-    script.src = ZIBAL_TRUST_SCRIPT;
-    script.type = "text/javascript";
-    script.async = true;
+    let script: HTMLScriptElement | undefined;
 
     const keepBadgeInsideContainer = () => {
       const badge = document.getElementById("zibal-trust-badge");
@@ -30,12 +21,32 @@ export default function ZibalTrustBadge() {
       }
     };
 
-    script.addEventListener("load", keepBadgeInsideContainer);
-    container.appendChild(script);
+    const loadBadge = () => {
+      if (script) return;
+      const existingBadge = document.getElementById("zibal-trust-badge");
+      if (existingBadge && existingBadge.parentElement !== container) existingBadge.remove();
+      script = document.createElement("script");
+      script.id = "zibal-trust-script";
+      script.src = ZIBAL_TRUST_SCRIPT;
+      script.type = "text/javascript";
+      script.async = true;
+      script.addEventListener("load", keepBadgeInsideContainer);
+      container.appendChild(script);
+    };
+
+    const observer = typeof IntersectionObserver === "undefined" ? undefined : new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer?.disconnect();
+        loadBadge();
+      }
+    }, { rootMargin: "200px" });
+    if (observer) observer.observe(container);
+    else loadBadge();
 
     return () => {
-      script.removeEventListener("load", keepBadgeInsideContainer);
-      script.remove();
+      observer?.disconnect();
+      script?.removeEventListener("load", keepBadgeInsideContainer);
+      script?.remove();
       container.querySelector("#zibal-trust-badge")?.remove();
     };
   }, []);
@@ -44,6 +55,7 @@ export default function ZibalTrustBadge() {
     <Box
       ref={containerRef}
       id="zibal"
+      role="group"
       aria-label="نماد اعتماد پرداخت آنلاین زیبال"
       sx={{
         width: 88,

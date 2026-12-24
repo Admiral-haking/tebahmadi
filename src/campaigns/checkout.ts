@@ -11,10 +11,12 @@ import { poolSchema, type Entry } from "./ledger";
 import { emptyScenario } from "./templates";
 import type { Definition } from "./definition";
 import { advanceCart, localSelection, scopedRule, stackPolicy } from "./stacking";
+import { matchesTargeting, type CustomerCohort } from "./targeting";
 
 export type Pool = z.infer<typeof poolSchema>;
 type Line = {
   sku: string;
+  categoryIds?: string[];
   qty?: number;
   requestedQty?: number;
   requestedUnit?: string;
@@ -54,7 +56,8 @@ export function calculate(
   now: Date,
   inventory = new Map<string, Gift>(),
   confirmed:string[]=[],
-  facts={orders:0,spent:0,participations:0,draw:0},
+  facts: {orders:number;spent:number;participations:number;draw:number;cohort?:CustomerCohort} =
+    {orders:0,spent:0,participations:0,draw:0},
 ) {
   const { data } = pool;
   checkScope(data);
@@ -63,7 +66,10 @@ export function calculate(
     !pool.enabled ||
     now.getTime() < Date.parse(data.start!) ||
     now.getTime() >= Date.parse(data.end!) ||
-    (cart.hasCoupon && pool.checkout.coupons === "exclude")
+    (cart.hasCoupon && pool.checkout.coupons === "exclude") ||
+    !matchesTargeting(data.targeting, {
+      guest: cart.guest, account: cart.account, cohort: facts.cohort, lines: cart.lines,
+    })
   )
     return null;
   const prices = new Map(data.prices.map((l) => [l.sku, l.price!]));
@@ -88,6 +94,10 @@ export function calculate(
   if (overhead > pool.remaining) return null;
   const input = emptyScenario();
   input.at = now.toISOString();
+  if (data.targeting) input.target = {
+    guest: cart.guest === true, account: cart.account, cohort: facts.cohort,
+    lines: cart.lines.map(l => ({ sku: l.sku, categoryIds: l.categoryIds ?? [] })),
+  };
   input.selected = cart.selected;
   input.confirmed=confirmed;
   input.draw=facts.draw;
@@ -271,7 +281,8 @@ export async function checkoutQuote(
       ? localSelection(cart.selected, p._id)
       : cart.selected;
     const result = calculate(p, { ...current, selected }, now, stock, limits.locks.get(p._id) ?? [],
-      { orders: history.orders, spent: history.spent, participations: history.uses.get(p._id) ?? 0, draw });
+      { orders: history.orders, spent: history.spent, participations: history.uses.get(p._id) ?? 0, draw,
+        cohort: "cohort" in history ? history.cohort : undefined });
     if (!result) continue;
     const { summary, quote } = result;
     if (summary.gifts.length) {

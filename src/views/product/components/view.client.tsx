@@ -23,6 +23,7 @@ import {
 
 import { useCart } from "@/components/cart/useCart";
 import ProductShareButton from "@/components/ui/ProductShareButton";
+import FavoriteButton from '@/features/favorites/FavoriteButton';
 import type {
     ProductDetailData,
     ProductVariantDetail,
@@ -1147,7 +1148,10 @@ export default function ProductDetailClient({
                                 >
                                     {product.title}
                                 </Typography>
-                                <ProductShareButton title={product.title} />
+                                <Stack direction="row" alignItems="center">
+                                    <FavoriteButton id={product.id} title={product.title} />
+                                    <ProductShareButton title={product.title} />
+                                </Stack>
                             </Stack>
 
                             {(product.brand || effectiveVariant?.barcode) && (

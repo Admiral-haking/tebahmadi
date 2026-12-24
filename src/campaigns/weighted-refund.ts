@@ -5,9 +5,14 @@ import { INVENTORY_QUANTITY_SCALE } from "@/lib/inventory-state";
 type Line = {
   lineTotal: number; priceModel: string; qty?: number; requestedQty?: number;
   requestedUnit?: string; unitOfMeasure?: string; receivedQty?: number; giftRule?: string;
+  variantId?: ObjectId | string; sku?: string;
 };
-type Invoice = { _id: ObjectId; lines: Line[]; grandTotal: number; shippingTotal: number;
-  campaignSnapshot?: { pool: string }; zibalRefundLock?: string; refundPolicySnapshot?: unknown };
+type PricedLine = Pick<Line, "lineTotal" | "giftRule" | "variantId" | "sku">;
+type PricingInvoice = { lines: PricedLine[]; grandTotal: number; shippingTotal: number;
+  campaignSnapshot?: { pool: string; items?: { original: number; saving: number; variant?: string; sku?: string }[] };
+};
+type Invoice = PricingInvoice & { _id: ObjectId; lines: Line[];
+  zibalRefundLock?: string; refundPolicySnapshot?: unknown };
 const review = (): never => { throw Error("REFUND_REVIEW"); };
 function units(value: number | undefined) {
   if (value === undefined || !Number.isFinite(value) || value < 0) return review();
@@ -19,20 +24,30 @@ function money(value: number) {
   if (!Number.isSafeInteger(value) || value < 0) return review();
   return BigInt(value);
 }
-// Allocate the paid merchandise total by original line value, with deterministic
-// largest remainders. Cumulative receipts prevent rounding drift across returns.
-export function weightedRefundQuote(invoice: Invoice, allocated: Record<string, number>, refunded: number) {
+// Apply recorded product savings first, then allocate remaining order discounts
+// by paid line value. Largest remainders keep integer Toman totals exact.
+export function paidMerchandiseLineAmounts(invoice: PricingInvoice): number[] {
   const net = money(invoice.grandTotal) - money(invoice.shippingTotal);
   const gross = invoice.lines.map(line => money(line.lineTotal));
-  const total = gross.reduce((a, b) => a + b, BigInt(0));
-  for (const [key, value] of Object.entries(allocated)) {
-    if (key === "shipping") {
-      if (money(value) > money(invoice.shippingTotal)) return review();
-    } else if (!/^(0|[1-9]\d*)$/.test(key) || Number(key) >= invoice.lines.length) return review();
-  }
-  if (net < BigInt(0) || net > total || money(refunded) > money(invoice.grandTotal) ||
-      Object.values(allocated).reduce((a, b) => a + money(b), BigInt(0)) !== money(refunded)) return review();
-  const shares = gross.map((value, index) => ({
+  const items = invoice.campaignSnapshot?.items;
+  if (invoice.campaignSnapshot && !Array.isArray(items)) return review();
+  if (items && items.length !== invoice.lines.filter(line => !line.giftRule).length) return review();
+  let itemIndex = 0;
+  const weights = gross.map((value, index) => {
+    const line = invoice.lines[index];
+    if (line.giftRule && value !== BigInt(0)) return review();
+    if (!items || line.giftRule) return value;
+    const item = items[itemIndex++];
+    if (!item || money(item.original) !== value ||
+        (item.variant !== undefined && line.variantId !== undefined && item.variant !== String(line.variantId)) ||
+        (item.sku !== undefined && line.sku !== undefined && item.sku !== line.sku)) return review();
+    const saving = money(item.saving);
+    if (saving > value) return review();
+    return value - saving;
+  });
+  const total = weights.reduce((a, b) => a + b, BigInt(0));
+  if (net < BigInt(0) || net > total) return review();
+  const shares = weights.map((value, index) => ({
     index, amount: total ? net * value / total : BigInt(0), remainder: total ? net * value % total : BigInt(0),
   }));
   let rest = net - shares.reduce((a, b) => a + b.amount, BigInt(0));
@@ -40,7 +55,20 @@ export function weightedRefundQuote(invoice: Invoice, allocated: Record<string, 
     if (!rest) break;
     share.amount++; rest--;
   }
-  const lines = shares.map(({ index, amount }) => {
+  return shares.map(share => Number(share.amount));
+}
+
+export function weightedRefundQuote(invoice: Invoice, allocated: Record<string, number>, refunded: number) {
+  const amounts = paidMerchandiseLineAmounts(invoice);
+  for (const [key, value] of Object.entries(allocated)) {
+    if (key === "shipping") {
+      if (money(value) > money(invoice.shippingTotal)) return review();
+    } else if (!/^(0|[1-9]\d*)$/.test(key) || Number(key) >= invoice.lines.length) return review();
+  }
+  if (money(refunded) > money(invoice.grandTotal) ||
+      Object.values(allocated).reduce((a, b) => a + money(b), BigInt(0)) !== money(refunded)) return review();
+  const lines = amounts.map((value, index) => {
+    const amount = money(value);
     const line = invoice.lines[index];
     const prior = money(allocated[index] ?? 0);
     if (prior > amount || !["fixed", "per_unit"].includes(line.priceModel) ||
