@@ -1,6 +1,19 @@
 export class TelegramError extends Error {
   constructor(public code:number,public retryAfter?:number,public unchanged=false) { super("Telegram API error "+code); }
 }
+// Telegram may require the local CONNECT proxy on self-hosted installations.
+// Keep the default fetch path for installations with direct connectivity.
+let proxy: { url: string; agent: import("undici").ProxyAgent } | undefined;
+async function telegramFetch(url:string, options:RequestInit) {
+  const proxyUrl=process.env.TELEGRAM_PROXY_URL?.trim();
+  if(!proxyUrl)return fetch(url,options);
+  const {ProxyAgent,fetch:proxyFetch}=await import("undici");
+  if(!proxy||proxy.url!==proxyUrl) {
+    if(proxy)void proxy.agent.close().catch(()=>{});
+    proxy={url:proxyUrl,agent:new ProxyAgent(proxyUrl)};
+  }
+  return proxyFetch(url,{...options,body:options.body as import("undici").RequestInit["body"],dispatcher:proxy.agent} as import("undici").RequestInit);
+}
 // Serialize outgoing chat messages within this process. The durable worker also
 // holds a database lease across instances.
 const sendSlots=new Map<string,{tail:Promise<void>;next:number}>();
@@ -23,9 +36,9 @@ async function reserveSendSlot(token:string,body:Record<string,unknown>|FormData
 export async function telegram<T>(token:string,method:string,body:Record<string,unknown>|FormData):Promise<T> {
   if(!/^\d+:[A-Za-z0-9_-]+$/.test(token))throw new TelegramError(401);
   await reserveSendSlot(token,body);
-  let response:Response;
+  let response:Awaited<ReturnType<typeof telegramFetch>>;
   try {
-    response=await fetch("https://api.telegram.org/bot"+token+"/"+method,{
+    response=await telegramFetch("https://api.telegram.org/bot"+token+"/"+method,{
       method:"POST",body:body instanceof FormData?body:JSON.stringify(body),
       ...(body instanceof FormData?{}:{headers:{"Content-Type":"application/json"}}),
       signal:AbortSignal.timeout(20000),cache:"no-store",
