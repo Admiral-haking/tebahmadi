@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Db, MongoClient } from 'mongodb';
 import { z } from 'zod';
 import { cache } from 'react';
-import poems from './hafez.json';
+import { builtinFingerprint, readCorpusInfo } from './poetry-corpus';
 import type { Definition } from './definition';
 import { activeFilter } from './catalog';
 import { connectMongoose, isMongoConfigured } from '@/lib/mongoose';
@@ -11,15 +11,15 @@ import { appearanceReadable } from './appearance';
 import { appearanceSchema } from './appearance-schema';
 import { landingInformationSchema } from './landing-information';
 
-export const poetryFingerprint = createHash('sha256').update(JSON.stringify(poems)).digest('hex');
+export const poetryFingerprint = builtinFingerprint;
 export type PoetryClearance = { approved: boolean; fingerprint: string; edition: string; reference: string };
 const clearanceInput = z.strictObject({
   approved: z.boolean(), edition: z.string().trim().max(200), reference: z.string().trim().max(500),
   version: z.int().nonnegative(),
 }).refine(value => !value.approved || Boolean(value.edition && value.reference));
 export type StoredPoetryClearance = PoetryClearance & { _id: string; version: number };
-export function isCurrentPoetryClearance(row: PoetryClearance | null | undefined) {
-  return Boolean(row?.approved && row.fingerprint === poetryFingerprint &&
+export function isCurrentPoetryClearance(row: PoetryClearance | null | undefined, fingerprint = poetryFingerprint) {
+  return Boolean(row?.approved && row.fingerprint === fingerprint &&
     row.edition?.trim() && row.reference?.trim());
 }
 export type YaldaPool = {
@@ -34,6 +34,7 @@ export function selectYaldaLanding(pools: YaldaPool[], now: Date) {
   const appearance = parsed.success && appearanceReadable(parsed.data) ? parsed.data : undefined;
   const information = landingInformationSchema.safeParse(match?.data.information);
   return match ? { pool: match._id, end: match.data.end!, maxReadings: match.data.maxReadings,
+    requireFortune: match.data.requireFortune === true,
     slug: match.data.slug, title: match.data.title, headline: match.data.headline,
     copy: match.data.copy!, appearance, information: information.success ? information.data : undefined,
     featuredSkus: match.data.featuredSkus, homeBanner: match.data.homeBanner === true, bannerLabel: match.data.bannerLabel,
@@ -61,10 +62,11 @@ export async function savePoetryClearance(client: MongoClient, input: unknown, a
   const db = client.db();
   try {
     return await client.withSession(session => session.withTransaction(async () => {
+      const { fingerprint } = await readCorpusInfo(db, session);
       const saved = await db.collection<StoredPoetryClearance>('campaign_publication_settings').findOneAndUpdate(
         { _id: 'hafez', version: value.version },
         { $set: { approved: value.approved, edition: value.edition, reference: value.reference,
-          fingerprint: poetryFingerprint }, $inc: { version: 1 } },
+          fingerprint }, $inc: { version: 1 } },
         { session, upsert: value.version === 0, returnDocument: 'after' },
       );
       if (!saved) throw new Error('VERSION_CONFLICT');
@@ -86,16 +88,18 @@ export const publicYaldaLanding = cache(async function publicYaldaLanding() {
     const mongo = await connectMongoose();
     if (!supportsMongoTransactions()) return null;
     const db = mongo.connection.db!;
-    if (!isCurrentPoetryClearance(await readPoetryClearance(db))) return null;
+    const [clearance, corpus] = await Promise.all([readPoetryClearance(db), readCorpusInfo(db)]);
+    if (!isCurrentPoetryClearance(clearance, corpus.fingerprint)) return null;
     const now = new Date();
     const pools = await db.collection<YaldaPool>('campaign_pools')
       .find({ ...activeFilter(now), 'data.slug': 'yalda' }, {
         projection: { enabled: 1, remaining: 1, 'checkout.priority': 1, 'data.slug': 1,
           'data.title': 1, 'data.headline': 1, 'data.copy': 1, 'data.appearance': 1, 'data.information': 1, 'data.featuredSkus': 1, 'data.start': 1, 'data.end': 1,
-          'data.homeBanner': 1, 'data.bannerLabel': 1, 'data.floatingButton': 1, 'data.maxReadings': 1 },
+          'data.homeBanner': 1, 'data.bannerLabel': 1, 'data.floatingButton': 1, 'data.maxReadings': 1, 'data.requireFortune': 1 },
       })
       .sort({ 'checkout.priority': -1, _id: 1 }).limit(32).toArray();
-    return selectYaldaLanding(pools, now);
+    const landing = selectYaldaLanding(pools, now);
+    return landing && { ...landing, poetryFingerprint: corpus.fingerprint };
   } catch {
     return null;
   }

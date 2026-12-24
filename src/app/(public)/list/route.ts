@@ -1,3 +1,4 @@
+import type { CatalogPrices } from "@/campaigns/catalog";
 import { NextRequest, NextResponse } from 'next/server';
 
 import ProductModel, { type ProductDocument } from '@/catalog/models/Product';
@@ -91,7 +92,7 @@ function pickCategoryName(
 function computePricingAndMedia(
   variants: unknown,
   now: Date,
-  prices: ReadonlyMap<string, number>,
+  prices: CatalogPrices,
 ): {
   price: number | null;
   oldPrice: number | null;

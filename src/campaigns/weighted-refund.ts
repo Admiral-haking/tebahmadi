@@ -1,6 +1,7 @@
 import { ObjectId, type Db } from "mongodb";
 import { policyForInvoice, readRefundPolicy } from "@/payments/refundPolicy";
 import { INVENTORY_QUANTITY_SCALE } from "@/lib/inventory-state";
+import type { RefundPart } from "./refundAllocation";
 
 type Line = {
   lineTotal: number; priceModel: string; qty?: number; requestedQty?: number;
@@ -83,6 +84,31 @@ export function weightedRefundQuote(invoice: Invoice, allocated: Record<string, 
   });
   return { lines, amount: lines.reduce((sum, line) => sum + line.amount, 0) };
 }
+// Enforced only for orders that explicitly opted into received-value limits.
+export function assertReceivedRefund(invoice: Invoice, allocated: Record<string, number>, refunded: number,
+  parts: RefundPart[] | undefined, amount: number) {
+  const quote = weightedRefundQuote(invoice, allocated, refunded);
+  const reject = (): never => { throw Error("REFUND_RECEIPT_REQUIRED"); };
+  if (!Number.isSafeInteger(amount) || amount <= 0 || amount > invoice.grandTotal - refunded) return reject();
+  if (!parts) {
+    const paid = paidMerchandiseLineAmounts(invoice);
+    if (amount !== invoice.grandTotal - refunded ||
+        quote.lines.some(line => line.amount !== paid[line.index] - (allocated[line.index] ?? 0))) return reject();
+    return;
+  }
+  let sum = 0;
+  const seen = new Set<number | "shipping">();
+  for (const part of parts) {
+    if (seen.has(part.line) || !Number.isSafeInteger(part.amount) || part.amount <= 0) return reject();
+    seen.add(part.line);
+    if (part.line !== "shipping" &&
+        (!Number.isSafeInteger(part.line) || !quote.lines[part.line] || part.amount > quote.lines[part.line].amount))
+      return reject();
+    sum += part.amount;
+  }
+  if (!Number.isSafeInteger(sum) || sum !== amount) return reject();
+}
+
 export async function readWeightedRefundQuote(db: Db, invoiceId: string, pool?: string) {
   if (!/^[a-f0-9]{24}$/.test(invoiceId)) return review();
   const id = new ObjectId(invoiceId);
@@ -91,7 +117,7 @@ export async function readWeightedRefundQuote(db: Db, invoiceId: string, pool?: 
   });
   if (!invoice || invoice.zibalRefundLock) return review();
   const current = invoice.refundPolicySnapshot == null ? await readRefundPolicy(db) : undefined;
-  if (policyForInvoice(invoice.refundPolicySnapshot, current).method !== "paid_value")
+  if (policyForInvoice(invoice.refundPolicySnapshot, current).method === "manual")
     throw Error("REFUND_POLICY_MANUAL");
   if (pool) {
     const entry = await db.collection<{ pool: string; order: string; status: string;

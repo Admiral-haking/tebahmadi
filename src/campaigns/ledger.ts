@@ -8,6 +8,7 @@ import {
   type Scenario,
 } from "./definition";
 import { evaluate } from "./evaluate";
+import { provisionFortuneGateIndexes } from "./fortune-gate";
 
 // Internal boundary. No HTTP body may be forwarded here. A pool pins its own
 // immutable definition and receives only stock allocated to that campaign.
@@ -27,6 +28,7 @@ export const poolSchema = z.strictObject({
       dailyBudget: z.int().positive().optional(),
       catalog: z.boolean().optional(),
       guestPricing: z.boolean().optional(),
+      guestRewards: z.boolean().optional(),
       giftFreightCap: units.optional(),
       mappings: z
         .array(z.object({ sku: z.string(), variant: z.string() }))
@@ -74,6 +76,7 @@ const reservation = z.strictObject({
 type Request = z.infer<typeof reservation>;
 type Facts = Pick<Scenario, "values" | "selected" | "confirmed">;
 export async function provisionIndexes(db: Db) {
+  await provisionFortuneGateIndexes(db);
   const events=db.collection("campaign_events");
   await events.createIndex({pool:1,created:1},{name:"campaign_event_period"});
   await events.createIndex({expiresAt:1},{expireAfterSeconds:0,name:"campaign_event_expiry"});
@@ -122,7 +125,7 @@ function quantities(d: Definition, quote: Entry["quote"]) {
       continue;
     const sku = key.parse(r.sku);
     if (Object.hasOwn(Object.prototype, sku)) throw Error("INVALID_SKU");
-    units[sku] = (units[sku] ?? 0) + 1;
+    units[sku] = (units[sku] ?? 0) + (r.giftQuantity ?? 1);
   }
   return units;
 }

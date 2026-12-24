@@ -6,6 +6,8 @@ import {
   type Scenario,
 } from "./definition";
 import { matchesTargeting } from "./targeting";
+import { evaluateFormula } from "./formula";
+import { nextWorkflowGroup } from "./workflow-transitions";
 function safe(n: bigint) {
   const v = Number(n);
   if (!Number.isSafeInteger(v)) throw Error("مقدار خارج از محدوده");
@@ -15,7 +17,9 @@ function match(r: Rule, s: Scenario) {
   const checks = r.conditions.map((c) => {
     const a = BigInt(s.values[c.field]),
       b = BigInt(c.operand);
-    const result = safe(
+    let result: number;
+    try {
+      result = c.formula ? evaluateFormula(c.formula, s.values) : safe(
       {
         identity: () => a,
         add: () => a + b,
@@ -26,7 +30,11 @@ function match(r: Rule, s: Scenario) {
         min: () => (a < b ? a : b),
         max: () => (a > b ? a : b),
       }[c.math](),
-    );
+      );
+    } catch {
+      // An invalid calculation must never grant a benefit or interrupt checkout.
+      return { result: null, pass: false };
+    }
     const v = c.value;
     return {
       result,
@@ -67,7 +75,7 @@ function match(r: Rule, s: Scenario) {
   }
   for (const b of [...r.branches].reverse())
     results.set(b.id, combine(b.id, b.join, b.count));
-  return { checks, pass: combine(undefined, r.join, r.count) };
+  return { checks, pass: checks.every(c => c.result !== null) && combine(undefined, r.join, r.count) };
 }
 function compute(r: Rule, s: Scenario) {
   if (r.action === "percent")
@@ -91,7 +99,8 @@ function totals(items: Rule[], s: Scenario) {
     );
     if (r.action === "shipping") shipping -= amount;
     else subtotal -= amount;
-    cost += BigInt(amount) + BigInt(r.cost);
+    const rewardUnits = r.action === "gift" ? (r.giftQuantity ?? 1) : 1;
+    cost += BigInt(amount) + BigInt(r.cost) * BigInt(rewardUnits);
     return { id: r.id, action: r.action, amount, title: r.title };
   });
   return {
@@ -133,10 +142,30 @@ export function evaluate(raw: Definition, input: Scenario) {
   let chosen: Rule[] = [];
   const trace = [] as {
     id: string;
-    checks: { pass: boolean; result: number }[];
+    checks: { pass: boolean; result: number | null }[];
     reason: string;
   }[];
-  for (const g of d.groups) {
+  const selectionRequirements: {
+    groupId: string;
+    title: string;
+    minimum: number;
+    selected: number;
+  }[] = [];
+  const unavailableRequirements: {
+    groupId: string;
+    title: string;
+    ruleId: string;
+    ruleTitle: string;
+    reason: string;
+  }[] = [];
+  let nextGroup = 0;
+  for (const [groupIndex, g] of d.groups.entries()) {
+    if (groupIndex !== nextGroup) {
+      if (active && g.lock && g.rules.some(rule => s.confirmed.includes(rule.id)))
+        throw Error("انتخاب قطعی دیگر معتبر نیست؛ ابتدا قفل باید بررسی شود");
+      for (const rule of g.rules) trace.push({ id: rule.id, checks: [], reason: "مسیر اجرا نشده" });
+      continue;
+    }
     const before = chosen;
     const locked =
       active && g.lock ? g.rules.filter((r) => s.confirmed.includes(r.id)) : [];
@@ -148,7 +177,8 @@ export function evaluate(raw: Definition, input: Scenario) {
           ? "شرط برقرار نیست"
           : r.requires.some((x) => !chosen.some((c) => c.id === x))
             ? "وابستگی برقرار نیست"
-            : r.action === "gift" && (!r.sku || !stocks.get(r.sku))
+            : r.action === "gift" &&
+                (!r.sku || (stocks.get(r.sku) ?? 0) < (r.giftQuantity ?? 1))
               ? "موجودی کافی نیست"
               : locked.length && !locked.includes(r)
                 ? "انتخاب قفل شده"
@@ -217,7 +247,9 @@ export function evaluate(raw: Definition, input: Scenario) {
       }
       if (
         r.action === "gift" &&
-        next.filter((c) => c.action === "gift" && c.sku === r.sku).length >
+        next
+          .filter((c) => c.action === "gift" && c.sku === r.sku)
+          .reduce((count, c) => count + (c.giftQuantity ?? 1), 0) >
           (stocks.get(r.sku) ?? 0)
       ) {
         row.reason = "موجودی مشترک کافی نیست";
@@ -231,9 +263,42 @@ export function evaluate(raw: Definition, input: Scenario) {
       n++;
       row.reason = "انتخاب شد";
     }
+    if (p === "cumulative") {
+      for (const rule of g.rules) {
+        const row = trace.find((item) => item.id === rule.id)!;
+        if ((rule.action === "gift" || rule.action === "shipping") &&
+            ["موجودی کافی نیست", "موجودی مشترک کافی نیست", "بودجه کافی نیست"].includes(row.reason))
+          unavailableRequirements.push({ groupId: g.id, title: g.title, ruleId: rule.id,
+            ruleTitle: rule.title, reason: row.reason });
+      }
+    }
+    if (p === "choice" && g.minSelections) {
+      const conditionPassed = g.rules.some((rule) => {
+        const row = trace.find((item) => item.id === rule.id)!;
+        return row.reason !== "شرط برقرار نیست" && row.reason !== "خارج از زمان اجرا" &&
+          row.reason !== "وابستگی برقرار نیست" && row.checks.every(check => check.pass);
+      });
+      const available = g.rules.filter(rule => {
+        const reason = trace.find(row => row.id === rule.id)?.reason;
+        return reason === "در انتظار انتخاب" || reason === "انتخاب شد";
+      }).length;
+      if (conditionPassed && available < g.minSelections)
+        unavailableRequirements.push({ groupId: g.id, title: g.title, ruleId: g.id,
+          ruleTitle: g.title, reason: "تعداد هدیه‌های دارای موجودی یا بودجه کافی نیست" });
+      else if (conditionPassed && n < g.minSelections)
+        selectionRequirements.push({
+          groupId: g.id,
+          title: g.title,
+          minimum: g.minSelections,
+          selected: n,
+        });
+    }
     if ((p === "minimum" || p === "exact") && n < g.limit) chosen = before;
     if (locked.some((r) => !chosen.includes(r)))
       throw Error("انتخاب قطعی دیگر معتبر نیست؛ ابتدا قفل باید بررسی شود");
+    const destination = active ? nextWorkflowGroup(d.transitions ?? [], g.id, new Set(chosen.map(rule => rule.id))) : undefined;
+    nextGroup = destination === null ? d.groups.length : destination === undefined
+      ? groupIndex + 1 : d.groups.findIndex(group => group.id === destination);
   }
   for (const row of trace)
     if (row.reason === "انتخاب شد" && !chosen.some((r) => r.id === row.id))
@@ -243,6 +308,8 @@ export function evaluate(raw: Definition, input: Scenario) {
     active,
     values: s.values,
     trace,
+    selectionRequirements,
+    unavailableRequirements,
     ...final,
     remaining: s.values.budget - final.cost,
   };

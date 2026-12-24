@@ -37,6 +37,9 @@ import { logCartRecommendationEvents } from "./cart-suggestions.api";
 import CartUpsellCard, { type CartUpsellProduct } from "./CartUpsellCard";
 import { normalizeAndValidateShippingAddress } from "@/orders/validation/shipping-address";
 import { isCityInProvince } from "@/utils/location";
+import { useAuth } from "@/auth/auth-context";
+import type { CartState } from "@/features/cart/cart-domain";
+import type { CartLinePrice } from "@/campaigns/cart-line-prices";
 
 export type UpsellProduct = CartUpsellProduct & {
   algo?: "copurchase" | "category" | "curated" | "explicit_bundle";
@@ -70,6 +73,16 @@ const collectVariantIdentityKeys = (variant: Record<string, unknown>): string[] 
 export default function CartPageContent({ campaignFocus }: { campaignFocus?: string } = {}) {
   usePaymentCleanup();
   const { state, lines, savedLines, clear, addFixedLine, addPerUnitLine, syncLineConstraints } = useCart();
+  const { user } = useAuth();
+  const [lineQuote, setLineQuote] = React.useState<{ state: CartState; userId?: string; prices: CartLinePrice[] }>();
+  const onLinePrices = React.useCallback((quotedState: CartState, userId: string | undefined, prices?: CartLinePrice[]) => {
+    setLineQuote(prices ? { state: quotedState, userId, prices } : undefined);
+  }, []);
+  const quotedPrices = React.useMemo(
+    () => new Map(lineQuote?.state === state && lineQuote.userId === user?.id
+      ? lineQuote.prices.map(price => [price.variantId, price] as const) : []),
+    [lineQuote, state, user?.id],
+  );
   const [upsellProducts, setUpsellProducts] = React.useState<UpsellProduct[]>([]);
   const [isUpsellLoading, setIsUpsellLoading] = React.useState(false);
   const carouselRef = React.useRef<HTMLDivElement | null>(null);
@@ -557,7 +570,8 @@ export default function CartPageContent({ campaignFocus }: { campaignFocus?: str
                     ) : (
                       <Stack spacing={1.5}>
                         {lines.map((line: CartLine) => (
-                          <CartLineItem key={line.variantId} line={line} availability={availability.get(line.variantId)} />
+                          <CartLineItem key={line.variantId} line={line} availability={availability.get(line.variantId)}
+                            quotedPrice={quotedPrices.get(line.variantId)} />
                         ))}
                         <SavedCartLines availability={availability} />
                       </Stack>
@@ -647,6 +661,7 @@ export default function CartPageContent({ campaignFocus }: { campaignFocus?: str
                 )}
                 <CartSummary
                   campaignFocus={campaignFocus}
+                  onLinePrices={onLinePrices}
                   show={activeStep === 1}
                   action={activeStep === 0 ? renderStepper : undefined}
                   beforeCheckout={activeStep === 1 ? validateCheckoutDetails : undefined}

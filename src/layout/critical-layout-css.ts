@@ -8,7 +8,7 @@ export const criticalLayoutCss = `
   *, *::before, *::after { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; min-width: 0; overflow-x: hidden; }
   @media (max-width: 899px) {
-    .teb-cart-container, .teb-store-container { padding-inline: 16px; }
+    html[dir="rtl"] .teb-cart-container, html[dir="rtl"] .teb-store-container { padding-inline: 16px; }
   }
 
   .teb-desktop-header { display: none; }
@@ -23,7 +23,7 @@ export const criticalLayoutCss = `
     background: rgba(255, 255, 255, .97);
     border-bottom: 1px solid #dee0d0;
   }
-  .teb-mobile-header__row {
+  html[dir="rtl"] .teb-mobile-header__row {
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -150,8 +150,8 @@ export const criticalLayoutCss = `
     color: #fff;
     border-bottom: 1px solid #c5a059;
   }
-  .teb-announcement__container { width: 100%; min-width: 0; margin: 0 auto; padding: 0 12px; }
-  .teb-announcement__inner {
+  html[dir="rtl"] .teb-announcement__container { width: 100%; min-width: 0; margin: 0 auto; padding: 0 12px; }
+  html[dir="rtl"] .teb-announcement__inner {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -161,7 +161,7 @@ export const criticalLayoutCss = `
     min-height: 56px;
     padding: 4px 0;
   }
-  .teb-announcement__content {
+  html[dir="rtl"] .teb-announcement__content {
     display: flex;
     align-items: center;
     justify-content: flex-start;
@@ -262,8 +262,8 @@ export const criticalLayoutCss = `
     .teb-announcement__link { display: inline-flex; }
   }
   @media (max-width: 379px) {
-    .teb-announcement__inner { gap: 5px; }
-    .teb-announcement__content { gap: 7px; }
+    html[dir="rtl"] .teb-announcement__inner { gap: 5px; }
+    html[dir="rtl"] .teb-announcement__content { gap: 7px; }
     .teb-announcement__ornament { flex-basis: 33px; width: 33px; }
     .teb-announcement__ornament svg { width: 32px; }
     .teb-announcement__eyebrow { font-size: 9px; }
@@ -298,7 +298,7 @@ export const criticalLayoutCss = `
       background: rgba(255,255,255,.97);
       border-bottom: 1px solid #dee0d0;
     }
-    .teb-desktop-header__container {
+    html[dir="rtl"] .teb-desktop-header__container {
       width: min(1200px, calc(100% - 32px));
       max-width: 1200px;
       margin-inline: auto;
@@ -463,6 +463,10 @@ export const criticalLayoutCss = `
 
   @media (min-width: 900px) and (max-width: 1020px) {
     .teb-desktop-header__support .teb-header-action__label { display: none; }
+  }
+
+  @media (min-width: 600px) {
+    html[dir="rtl"] .teb-announcement__container { padding: 0 20px; }
   }
 
   @media (prefers-reduced-motion: reduce) {

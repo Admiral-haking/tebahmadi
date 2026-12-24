@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isCurrentPoetryClearance, selectYaldaLanding, poetryFingerprint } from './yalda-publication';
-import { yalda } from './templates';
+import { yalda } from './__fixtures__/yalda';
 import { MongoClient, ObjectId } from 'mongodb';
 
 describe('Yalda publication', () => {
@@ -15,6 +15,7 @@ describe('Yalda publication', () => {
     const data = { ...yalda, start: '2026-12-21T10:00:00Z', end: '2026-12-21T20:00:00Z' };
     const pool = { _id: 'yalda_1', enabled: true, remaining: 100, checkout: { priority: 1 }, data };
     expect(selectYaldaLanding([pool], now)?.slug).toBe('yalda');
+    expect(selectYaldaLanding([{ ...pool, data: { ...data, requireFortune: true } }], now)?.requireFortune).toBe(true);
     expect(selectYaldaLanding([{ ...pool, enabled: false }], now)).toBeNull();
     expect(selectYaldaLanding([{ ...pool, remaining: 0 }], now)).toBeNull();
     expect(selectYaldaLanding([pool], new Date(data.end))).toBeNull();

@@ -2,7 +2,7 @@ import { it, expect, afterAll, describe } from "vitest";
 import { randomUUID } from "node:crypto";
 import { disconnect } from "mongoose";
 import { appendVersion, liveVersion } from "./store";
-import { yalda } from "./templates";
+import { yalda } from "./__fixtures__/yalda";
 const isolated =
   process.env.MONGO_URI === "mongodb://127.0.0.1:27861/campaign_test";
 describe.runIf(isolated)("isolated Mongo revisions", () => {

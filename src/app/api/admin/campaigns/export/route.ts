@@ -3,7 +3,7 @@ import { z } from "zod";
 import { HttpError, requirePermission } from "@/lib/auth";
 import { connectMongoose } from "@/lib/mongoose";
 import { allowCampaignRequest } from "@/campaigns/rateLimit";
-import { dailyReport, fillReportDays, productReport, reportPeriod, rewardReport } from "@/campaigns/report";
+import { dailyReport, fillReportDays, paymentDayReport, productReport, reportPeriod, rewardReport } from "@/campaigns/report";
 import { customerCohortReport } from "@/campaigns/customer-cohorts";
 import { campaignOrderReport } from "@/campaigns/order-report";
 import { writeCampaignWorkbook } from "@/campaigns/campaign-workbook";
@@ -27,14 +27,14 @@ export async function GET(req: NextRequest) {
       return errorResponse("تعداد درخواست‌های خروجی بیش از حد مجاز است.", 429);
     const ids = await reportPoolIds(db, slug);
     if (!ids.length) return errorResponse("نسخه مالی برای گزارش پیدا نشد.", 404);
-    const [days, products, rewards, cohorts, orders] = await Promise.all([
-      dailyReport(db, ids, period), productReport(db, ids, period, 1001), rewardReport(db, ids, period, 1001),
-      customerCohortReport(db, ids, period), campaignOrderReport(db, ids, period, {}),
+    const [days, paymentDays, products, rewards, cohorts, orders] = await Promise.all([
+      dailyReport(db, ids, period), paymentDayReport(db, ids, period), productReport(db, ids, period, 1001),
+      rewardReport(db, ids, period, 1001), customerCohortReport(db, ids, period), campaignOrderReport(db, ids, period, {}),
     ]);
     if (products.length > 1000 || rewards.length > 1000)
       return errorResponse("تعداد کالا یا پاداش زیاد است. بازه گزارش را کوتاه‌تر کنید.", 422);
     const buffer = await writeCampaignWorkbook({ slug, start, end, truncated: false,
-      days: fillReportDays(start, end, days), products, rewards, cohorts, orders });
+      days: fillReportDays(start, end, days), paymentDays, products, rewards, cohorts, orders });
     return new Response(new Uint8Array(buffer), { headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "Content-Disposition": `attachment; filename="${slug}-report.xlsx"`,

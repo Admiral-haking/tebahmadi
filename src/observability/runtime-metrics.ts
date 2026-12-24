@@ -40,13 +40,13 @@ export function startRuntimeMetrics() {
     const eventLoopP95Ms = loop.count ? Math.round(loop.percentile(95) / 1e4) / 100 : null;
     const eventLoopP99Ms = loop.count >= 100 ? Math.round(loop.percentile(99) / 1e4) / 100 : null;
     const eventLoopMaxMs = loop.count ? Math.round(loop.max / 1e4) / 100 : null;
-    console.info("[store-runtime]", {
+    console.info("[store-runtime]", JSON.stringify({
       pid: process.pid, intervalMs: Math.round(elapsed),
       cpuPercent: elapsed > 0 ? Math.round((cpu.user + cpu.system) / (elapsed * 10) * 100) / 100 : null,
       eventLoopUtilization: Math.round(utilization * 1000) / 1000, eventLoopP95Ms, eventLoopP99Ms, eventLoopMaxMs,
       rssMiB: Math.round(memory.rss / 1048576), heapUsedMiB: Math.round(memory.heapUsed / 1048576),
       gcCount, gcMs: Math.round(gcMs), mongo: current.counters.drain(),
-    });
+    }));
     previousCPU = process.cpuUsage(); previousTime = now;
     previousLoop = performance.eventLoopUtilization();
     gcCount = 0; gcMs = 0; loop.reset();

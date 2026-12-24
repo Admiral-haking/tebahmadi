@@ -33,6 +33,10 @@ export default function CartUpsellCard({
   isRecentlyAdded: boolean;
   onAdd: () => void;
 }) {
+  const currentPrice = product.campaignPrice ?? product.finalPrice;
+  const discountPercent = product.originalPrice && product.originalPrice > currentPrice
+    ? Math.round((product.originalPrice - currentPrice) * 100 / product.originalPrice)
+    : product.discountPercent;
   return (
     <ButtonBase
       focusRipple
@@ -125,7 +129,7 @@ export default function CartUpsellCard({
           {product.title}
         </Typography>
         <Stack direction="row" spacing={1} alignItems="baseline">
-          {typeof product.originalPrice === "number" && product.originalPrice > product.finalPrice && (
+          {typeof product.originalPrice === "number" && product.originalPrice > currentPrice && (
             <Typography
               variant="caption"
               color="text.secondary"
@@ -140,17 +144,17 @@ export default function CartUpsellCard({
             color={TEB_COLORS.primaryDark}
             sx={{ fontVariantNumeric: "tabular-nums" }}
           >
-            {formatPrice(product.finalPrice)}
+            {formatPrice(currentPrice)}
           </Typography>
           {product.campaignPrice !== undefined && (
             <Typography variant="caption" color="success.dark">
-              قیمت جشنواره {formatPrice(product.campaignPrice)} {product.line.priceModel === "per_unit" && "برای هر " + formatCommerceUnit(product.line.unitOfMeasure)} · مشروط به تأیید سبد
+              قیمت جشنواره {product.line.priceModel === "per_unit" && "برای هر " + formatCommerceUnit(product.line.unitOfMeasure)} · مشروط به تأیید سبد
             </Typography>
           )}
         </Stack>
-        {typeof product.discountPercent === "number" && product.discountPercent > 0 ? (
+        {typeof discountPercent === "number" && discountPercent > 0 ? (
           <Typography variant="caption" fontWeight={700} color={TEB_COLORS.error}>
-            {product.discountPercent.toLocaleString("fa-IR")}٪ تخفیف
+            {discountPercent.toLocaleString("fa-IR")}٪ تخفیف
           </Typography>
         ) : null}
         <Typography

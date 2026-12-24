@@ -1,5 +1,4 @@
 import type { Definition, Scenario, Rule } from "./definition";
-import sample from "./yalda-template.json";
 export const blank: Definition = {
   schema: 1,
   slug: "",
@@ -12,7 +11,6 @@ export const blank: Definition = {
   groups: [],
   scenarios: [],
 };
-export const yalda: Definition = { ...blank, ...sample };
 export function emptyScenario(): Scenario {
   return {
     values: {

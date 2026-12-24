@@ -1,11 +1,12 @@
 import {allocationLimits,customerFacts,customerDraw} from "./customerFacts";
-import { giftInventory, giftRules, type Gift } from "./gifts";
+import { giftInventoryForRules, giftRules, type Gift } from "./gifts";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { ClientSession, Db } from "mongodb";
-import { activeFilter } from "./catalog";
+import { activeFilter, displayPrices, reducedPriceSources } from "./catalog";
 import { campaignLinePrice } from "./line-pricing";
-import { guestPriceEligible } from "./guest-pricing";
+import { guestCampaignEligible, guestPriceEligible } from "./guest-pricing";
+import { fortuneClaims } from "./fortune-gate";
 import { evaluate } from "./evaluate";
 import { poolSchema, type Entry } from "./ledger";
 import { emptyScenario } from "./templates";
@@ -41,6 +42,7 @@ export type CartFacts = {
 export function checkScope(data: Definition) {
   if (!data.start || !data.end || data.prices.some((l) => l.price === null))
     throw Error("INCOMPLETE");
+  if (data.requireFortune && !data.copy?.gift) throw Error("INCOMPLETE");
 
   for (const g of data.groups) {
 
@@ -105,10 +107,10 @@ export function calculate(
   for (const r of rules) {
     const gift = inventory.get(r.sku);
     if (
-      pool.checkout.mappings &&
+      !gift || (gift.source === "catalog" && pool.checkout.mappings &&
       !pool.checkout.mappings.some(
         (m) => m.sku === r.sku && m.variant === gift?.variantId,
-      )
+      ))
     ) {
       input.stock[r.id] = 0;
       continue;
@@ -144,14 +146,20 @@ export function calculate(
         cap: r.cap,
         description: r.description,
         gift: r.action === "gift" ? inventory.get(r.sku)?.title : undefined,
+        giftQuantity: r.action === "gift" ? (r.giftQuantity ?? 1) : undefined,
+        giftSource: r.action === "gift" ? inventory.get(r.sku)?.source : undefined,
         locked:g.lock && g.rules.some(rule=>confirmed.includes(rule.id)),
         confirmed:g.lock && confirmed.includes(r.id),
         group: g.id,
         groupTitle:g.title,
+        minimum: g.minSelections ?? 0,
         replaces:r.replaces,
         requires:r.requires,
         requirements:r.requires.map(id=>data.groups.flatMap(group=>group.rules).find(rule=>rule.id===id)?.title).filter(Boolean),
-        giftSku:r.action==="gift"?r.sku:undefined,
+        giftSku:r.action==="gift" && inventory.get(r.sku)?.source === "catalog" ? r.sku : undefined,
+        giftProductId:r.action==="gift"?inventory.get(r.sku)?.productId:undefined,
+        giftMediaId:r.action==="gift"?inventory.get(r.sku)?.mediaId:undefined,
+        giftAttributes:r.action==="gift"?inventory.get(r.sku)?.variantAttributes:undefined,
         limit: g.limit,
         excludes: r.excludes,
         reason: evaluation.trace.find((t) => t.id === r.id)!.reason,
@@ -160,6 +168,8 @@ export function calculate(
   if (
     !cost &&
     !evaluation.effects.length &&
+    !evaluation.selectionRequirements.length &&
+    !evaluation.unavailableRequirements.length &&
     !options.some((o) => o.reason === "در انتظار انتخاب")
   )
     return null;
@@ -171,9 +181,12 @@ export function calculate(
         rule: r.id,
         sku: r.sku,
         title: item.title,
-        productId: item.productId,
-        variantId: item.variantId,
+        ...(item.productId ? { productId: item.productId } : {}),
+        ...(item.variantId ? { variantId: item.variantId } : {}),
+        source: item.source,
         retail: item.retail,
+        quantity: r.giftQuantity ?? 1,
+        ...(item.weightGrams !== undefined ? { weightGrams: item.weightGrams } : {}),
       };
     });
   const summary = {
@@ -195,6 +208,8 @@ export function calculate(
     payable: evaluation.payable,
     selected: cart.selected,
     effects: evaluation.effects,
+    selectionRequirements: evaluation.selectionRequirements,
+    unavailableRequirements: evaluation.unavailableRequirements,
   };
   const token = createHash("sha256")
     .update(JSON.stringify([cart.guest ? "guest" : cart.account, summary]))
@@ -215,15 +230,23 @@ export async function checkoutQuote(
 ) {
   const now = new Date();
   const pools = db.collection<Pool>("campaign_pools");
-  if (cart.guest && cart.selected.length) throw Error("CAMPAIGN_CHANGED");
   const rows = await pools
     .find(activeFilter(now), { session })
     .sort({ "checkout.priority": -1, _id: 1 })
     .limit(32)
     .toArray();
-  const candidates = cart.guest ? rows.filter(guestPriceEligible) : rows;
+  const eligible = cart.guest ? rows.filter(guestCampaignEligible) : rows;
+  const gated = eligible.filter(row => row.data.requireFortune).map(row => row._id);
+  const unlocked = cart.guest ? new Set<string>() : await fortuneClaims(db, gated, cart.account, now, session);
+  const candidates = eligible.filter(row => !row.data.requireFortune || unlocked.has(row._id));
 
   const limits=await allocationLimits(db,candidates,cart.account,now,session);
+  const publicOffers = displayPrices(candidates.filter(guestPriceEligible).map(pool => {
+    const dailyBudget = pool.checkout?.dailyBudget;
+    if (dailyBudget === undefined) return pool;
+    const available = dailyBudget - (limits.budgets.get(pool._id) ?? 0);
+    return { ...pool, remaining: Math.min(pool.remaining, Math.max(0, available)) };
+  }), now);
   const history=cart.guest ? {orders:0,spent:0,uses:new Map<string,number>()} :
     await customerFacts(db,candidates,cart.account,session);
   const capped = candidates
@@ -247,14 +270,11 @@ export async function checkoutQuote(
         )
         .toArray()
     : [];
-  const inventory = await giftInventory(
+  const inventory = await giftInventoryForRules(
     db,
-    [
-      ...new Set(
-        candidates.flatMap((p) => giftRules(p.data).map((r) => r.sku)),
-      ),
-    ],
+    candidates.flatMap((p) => giftRules(p.data)),
     session,
+    { includeUnavailable: true },
   );
   type Stage = { pool: Pool; draw: number; result: NonNullable<ReturnType<typeof calculate>> };
   const stages: Stage[] = [];
@@ -275,24 +295,32 @@ export async function checkoutQuote(
       p.remaining = Math.min(p.remaining, available);
     }
     const draw = await customerDraw(db, p, cart.account, session);
-    const stock = new Map([...inventory].map(([sku, gift]) =>
-      [sku, { ...gift, available: Math.max(0, gift.available - (usedStock.get(sku) ?? 0)) }]));
+    const stock = new Map([...inventory].map(([sku, gift]) => [sku, {
+      ...gift,
+      available: Math.max(0, Math.min(gift.available, p.stock[sku] ?? gift.available) - (usedStock.get(sku) ?? 0)),
+    }]));
     const selected = stages.length || stackPolicy(p.checkout?.stacking) === "stack"
       ? localSelection(cart.selected, p._id)
       : cart.selected;
     const result = calculate(p, { ...current, selected }, now, stock, limits.locks.get(p._id) ?? [],
       { orders: history.orders, spent: history.spent, participations: history.uses.get(p._id) ?? 0, draw,
         cohort: "cohort" in history ? history.cohort : undefined });
-    if (!result) continue;
+    if (!result) {
+      const publicPriceInCart = p.checkout?.catalog && p.checkout.guestPricing &&
+        cart.lines.some(line => reducedPriceSources(line.unitPriceEffective, publicOffers.get(line.sku)).includes(p._id));
+      if (publicPriceInCart && p.checkout?.coupons === "after") throw Error("CAMPAIGN_PRICE_UNAVAILABLE");
+      continue;
+    }
     const { summary, quote } = result;
     if (summary.gifts.length) {
       if (!cart.prepareGifts) throw Error("GIFT_UNAVAILABLE");
-      const nextGifts = [...gifts, ...summary.gifts.map(g => inventory.get(g.sku)!)];
+      const nextGifts = [...gifts, ...summary.gifts.map(g => ({ ...inventory.get(g.sku)!, quantity: g.quantity }))];
       const totalFreight = await cart.prepareGifts(nextGifts);
       const extra = totalFreight - giftFreight;
       if (!Number.isSafeInteger(extra) || extra < 0 || extra > quote.remaining ||
           extra > (p.checkout?.giftFreightCap ?? 0)) {
-        if (summary.gifts.some(g => selected.includes(g.rule))) throw Error("GIFT_UNAVAILABLE");
+        if (p.checkout?.guestRewards || summary.gifts.some(g => selected.includes(g.rule)))
+          throw Error("CAMPAIGN_REWARD_UNAVAILABLE");
         continue;
       }
       summary.giftFreight = extra;
@@ -301,8 +329,8 @@ export async function checkoutQuote(
       summary.token = createHash("sha256").update(JSON.stringify([summary.token, extra])).digest("hex");
       giftFreight = totalFreight;
       for (const gift of summary.gifts) {
-        gifts.push(inventory.get(gift.sku)!);
-        usedStock.set(gift.sku, (usedStock.get(gift.sku) ?? 0) + 1);
+        gifts.push({ ...inventory.get(gift.sku)!, quantity: gift.quantity });
+        usedStock.set(gift.sku, (usedStock.get(gift.sku) ?? 0) + gift.quantity);
       }
     }
     if (!stages.length) stacked = stackPolicy(p.checkout?.stacking) === "stack";
@@ -348,6 +376,8 @@ export async function checkoutQuote(
       selected: cart.selected,
       gifts: components.flatMap(c => c.gifts.map(g => ({ ...g, rule: scope(c.pool, g.rule) }))),
       effects: components.flatMap(c => c.effects.map(e => ({ ...e, id: scope(c.pool, e.id) }))),
+      selectionRequirements: components.flatMap(c => c.selectionRequirements),
+      unavailableRequirements: components.flatMap(c => c.unavailableRequirements),
       token: "",
     };
     summary.token = createHash("sha256").update(JSON.stringify([cart.guest ? "guest" : cart.account, summary])).digest("hex");
@@ -358,21 +388,51 @@ export async function checkoutQuote(
       excludes: o.excludes.map(id => scope(pool._id, id)),
     })));
   }
+  const selectableIds = new Set(options.map(option => option.id));
+  const appliedIds = new Set(summary.effects.map(effect => effect.id));
+  if (cart.selected.some(id => !selectableIds.has(id) && !appliedIds.has(id)))
+    throw Error("CAMPAIGN_CHANGED");
   if (order) {
     if (!session?.inTransaction()) throw Error("TRANSACTIONS_REQUIRED");
+    if (summary.unavailableRequirements.length) throw Error("CAMPAIGN_REWARD_UNAVAILABLE");
+    if (summary.selectionRequirements.length) throw Error("CAMPAIGN_SELECTION_REQUIRED");
     if (summary.payable <= 0 || cart.selected.some(id => !summary.effects.some(e => e.id === id)))
       throw Error("CAMPAIGN_CHANGED");
     for (const { pool: p, draw, result: { quote, summary: part } } of committed) {
+      const units: Record<string, number> = {};
+      for (const gift of part.gifts)
+        units[gift.sku] = (units[gift.sku] ?? 0) + gift.quantity;
+      for (const [sku, amount] of Object.entries(units)) {
+        if (p.stock[sku] !== undefined) continue;
+        const available = inventory.get(sku)?.available ?? 0;
+        if (!Number.isSafeInteger(available) || available < amount)
+          throw Error("CAMPAIGN_REWARD_UNAVAILABLE");
+        const initialized = await pools.updateOne(
+          { _id: p._id, enabled: true, version: p.version, [`stock.${sku}`]: { $exists: false } },
+          { $set: { [`stock.${sku}`]: available } },
+          { session },
+        );
+        if (!initialized.matchedCount) throw Error("CAMPAIGN_CHANGED");
+        p.stock[sku] = available;
+      }
+      const stockFilter = Object.fromEntries(Object.entries(units).map(([sku, amount]) => [
+        `stock.${sku}`, { $gte: amount },
+      ]));
+      const stockChanges = Object.fromEntries(Object.entries(units).map(([sku, amount]) => [
+        `stock.${sku}`, -amount,
+      ]));
+      if (Object.entries(units).some(([sku, amount]) => (p.stock[sku] ?? 0) < amount))
+        throw Error("CAMPAIGN_REWARD_UNAVAILABLE");
       const updated = await pools.updateOne(
-        { _id: p._id, enabled: true, version: p.version, remaining: { $gte: quote.cost } },
-        { $inc: { remaining: -quote.cost, held: quote.cost, allocations: 1 } }, { session });
-      if (!updated.matchedCount) throw Error("CAMPAIGN_CHANGED");
+        { _id: p._id, enabled: true, version: p.version, remaining: { $gte: quote.cost }, ...stockFilter },
+        { $inc: { remaining: -quote.cost, held: quote.cost, allocations: 1, ...stockChanges } }, { session });
+      if (!updated.matchedCount) throw Error("CAMPAIGN_REWARD_UNAVAILABLE");
       await entries.insertOne({
         _id: p._id + ":" + cart.account + ":" + order, order, pool: p._id,
         ...(stacked ? { primaryPool: primary.pool._id } : {}),
         version: p.version, account: cart.account, created: now,
         expires: new Date(Math.min(Date.parse(part.end), now.getTime() + p.timeoutMs)),
-        draw, status: "reserved", units: {}, quote: { ...quote, payable: summary.payable },
+        draw, status: "reserved", units, quote: { ...quote, payable: summary.payable },
       }, { session });
     }
   }

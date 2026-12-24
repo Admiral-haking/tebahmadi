@@ -62,3 +62,14 @@ it("keeps the production preview private without an administrator", async () => 
     expect((await POST(preview)).status).toBe(404);
   } finally { vi.unstubAllEnvs(); }
 });
+
+it("rejects cross-site fortune requests before checking publication", async () => {
+  vi.stubEnv("YALDA_PREVIEW", "0");
+  vi.stubEnv("CAMPAIGN_EVENTS", "0");
+  try {
+    const req = new NextRequest("http://localhost/api/campaigns/yalda/fortune", {
+      method: "POST", headers: { origin: "https://untrusted.example", "sec-fetch-site": "cross-site" },
+    });
+    expect((await POST(req)).status).toBe(403);
+  } finally { vi.unstubAllEnvs(); }
+});

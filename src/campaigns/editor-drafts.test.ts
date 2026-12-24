@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { MongoClient, ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
 import { definition, editorDefinition } from "./definition";
-import { blank, yalda, newRule } from "./templates";
+import { blank, newRule } from "./templates";
+import { yalda } from "./__fixtures__/yalda";
 import { deleteEditorDraft, listEditorDrafts, saveEditorDraft } from "./editor-drafts";
 
 describe("editor drafts", () => {

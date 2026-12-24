@@ -36,6 +36,9 @@ export interface InvoiceLineView {
   unitPriceBase: number;
   unitPriceEffective: number;
   lineTotal: number;
+  campaignPaidAmount?: number;
+  giftRule?: string;
+  customGift?: boolean;
   offerAmount?: number;
   priceModel: 'fixed' | 'per_unit';
   unitOfMeasure?: string;
@@ -100,7 +103,7 @@ export default function InvoiceLinesTable({ lines, presence }: InvoiceLinesTable
                         }}
                       />
                       <Stack spacing={0.5} minWidth={0}>
-                        {line.productSlug ? (
+                        {line.productSlug && !line.customGift ? (
                           <Typography
                             variant="body2"
                             component={Link}
@@ -126,6 +129,8 @@ export default function InvoiceLinesTable({ lines, presence }: InvoiceLinesTable
                             {line.variantSummary.replace(/\/ weightGrams: [0-9]+/g, "")}
                           </Typography>
                         ) : null}
+                        {line.customGift ? <Chip label="گیفت دستی" size="small" color="success" />
+                          : line.giftRule && <Chip label="هدیه" size="small" color="success" />}
                         <Typography variant='caption'>
                           {line.priceModel === 'per_unit' ? 'بر اساس واحد' : 'قیمت ثابت'}
                         </Typography>
@@ -134,11 +139,10 @@ export default function InvoiceLinesTable({ lines, presence }: InvoiceLinesTable
                   </TableCell>
                   <TableCell>
                     <Stack spacing={0.25} alignItems="flex-start">
-                      <Tooltip disableFocusListener title={`بارکد: ${line.sku}`}>
-                        <Button sx={{ minWidth: 0 }}>
-                          {FilterText(line.sku)}
-                        </Button>
-                      </Tooltip>
+                      {line.customGift ? <Typography variant="caption" color="text.secondary">بدون شناسهٔ کالای فروشگاه</Typography>
+                        : <Tooltip disableFocusListener title={`بارکد: ${line.sku}`}>
+                          <Button sx={{ minWidth: 0 }}>{FilterText(line.sku)}</Button>
+                        </Tooltip>}
                       {line.variantId ? (
                         <Typography variant="caption" color="text.secondary" sx={{ direction: 'ltr', px: 1 }}>
                           واریانت: {line.variantId.slice(-8)}
@@ -164,8 +168,10 @@ export default function InvoiceLinesTable({ lines, presence }: InvoiceLinesTable
                   </TableCell>
                   <TableCell align="right">
                     <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                      {formatToman(line.lineTotal)}
+                      {formatToman(line.campaignPaidAmount ?? line.lineTotal)}
                     </Typography>
+                    {line.campaignPaidAmount !== undefined && line.campaignPaidAmount !== line.lineTotal &&
+                      <Typography variant="caption" color="text.secondary">پس از تخفیف سفارش</Typography>}
                   </TableCell>
                 </TableRow>
               ))}

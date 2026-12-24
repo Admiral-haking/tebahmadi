@@ -28,6 +28,7 @@ export default async function HeaderMobile({ title: _title }: { title: string })
     >
       <Stack
         direction="row"
+        dir="rtl"
         alignItems="center"
         className="teb-mobile-header__row"
         sx={{
@@ -38,7 +39,6 @@ export default async function HeaderMobile({ title: _title }: { title: string })
           display: 'flex',
           flexDirection: 'row',
           gap: { xs: 0.75, sm: 1.25 },
-          direction: 'rtl',
         }}
       >
         <Box className="teb-mobile-header__menu" sx={{ width: 40, height: 40, flex: '0 0 40px', display: 'flex', alignItems: 'center', justifyContent: 'flex-start' }}>

@@ -12,3 +12,19 @@ Before staging, take a consistent database snapshot covering invoices, transacti
 ## Reservation reconciliation timer
 
 The repository includes a systemd oneshot service and one-minute persistent timer. Set CAMPAIGN_CRON_SECRET in the service EnvironmentFile and keep the Next.js service listening on localhost port 3000, or set CAMPAIGN_RECONCILE_URL to its internal origin. Install both deploy/systemd/tebahmadi-campaign-reconcile files, run systemctl daemon-reload, then enable and start tebahmadi-campaign-reconcile.timer. Check systemctl list-timers and journalctl -u tebahmadi-campaign-reconcile.service. A missing secret fails closed. This job only reconciles existing payment evidence and does not activate a campaign.
+
+## Account carts
+
+Authenticated carts use the `account_carts` collection with the account ID as
+the unique `_id`. No address is stored there. The index script also creates
+`paid_account_cart_cleanup` on invoices. Keep the invoice maintenance scheduler
+enabled on a worker so pending paid-cart cleanup can be retried. A cart changed
+after checkout is preserved and the invoice cleanup status is `changed`.
+
+## Search indexes
+
+Before enabling search on a new database, review the existing text indexes
+and the index-build load window. Run `node scripts/search-indexes.mjs` with
+the intended `MONGO_URI` in the environment. Repeating it preserves compatible
+indexes. An incompatible text index requires manual review. The script never
+drops indexes or modifies documents.

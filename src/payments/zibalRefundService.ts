@@ -5,9 +5,9 @@ import { z } from 'zod';
 import { createZibalClient, type IZibalClient, type ZibalRefundInquiry } from './zibalAdapter';
 import { loadZibalRefundCredentials } from './zibalRefundConfig';
 import { allocateRefund, type RefundPart } from '@/campaigns/refundAllocation';
-import { paidMerchandiseLineAmounts } from '@/campaigns/weighted-refund';
+import { assertReceivedRefund, paidMerchandiseLineAmounts } from '@/campaigns/weighted-refund';
 import { hasCompleteWarehouseReceipt, recordRefund } from '@/campaigns/reconcile';
-import { couponModeForInvoice, giftModeForInvoice, shippingModeForInvoice } from './refundPolicy';
+import { couponModeForInvoice, giftModeForInvoice, policyForInvoice, shippingModeForInvoice } from './refundPolicy';
 import { assertShippingRefund } from './refundShipping';
 import { assertGiftReturn } from './refundGift';
 
@@ -196,6 +196,10 @@ export async function requestZibalRefund(client: MongoClient, input: RefundReque
     }, input.parts);
     if (input.parts) allocateRefund(input.parts, input.amount,
       paidLines(invoice), invoice.shippingTotal ?? 0, previousAllocation);
+    if (policyForInvoice(invoice.refundPolicySnapshot).method === 'received_value') {
+      assertReceivedRefund(invoice as unknown as Parameters<typeof assertReceivedRefund>[0],
+        previousAllocation, already, input.parts, input.amount);
+    }
     assertGiftReturn(giftModeForInvoice(invoice.refundPolicySnapshot), {
       grandTotal: invoice.grandTotal, already, amount: input.amount,
     }, invoice.lines ?? []);

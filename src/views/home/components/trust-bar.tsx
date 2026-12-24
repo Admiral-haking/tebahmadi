@@ -55,15 +55,16 @@ export default function TrustBar() {
             key={item.label}
             component="div"
             role="listitem"
-            direction="row"
+            direction={{ xs: "row", md: "column" }}
             alignItems="center"
-            spacing={{ xs: 1, sm: 1.25 }}
+            justifyContent="center"
+            spacing={{ xs: 1, sm: 1.25, md: 0.6 }}
             sx={{
               minWidth: 0,
-              minHeight: { xs: 76, sm: 72 },
-              px: { xs: 1.25, sm: 2, md: 2.5 },
-              py: { xs: 1, sm: 1.25 },
-              textAlign: "right",
+              minHeight: { xs: 76, sm: 76, md: 96 },
+              px: { xs: 1.25, sm: 2, md: 1.5 },
+              py: { xs: 1, sm: 1.25, md: 1.5 },
+              textAlign: { xs: "right", md: "center" },
               color: "text.primary",
               borderInlineStart: {
                 xs: index % 2 === 1 ? "1px solid" : "none",

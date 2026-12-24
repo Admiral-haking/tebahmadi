@@ -25,6 +25,9 @@ it("exports RTL sheets with numeric amounts and untrusted names as text", async 
   const file = await writeCampaignWorkbook({
     slug: "test", start: "2026-12-21", end: "2026-12-21", truncated: false,
     days: fillReportDays("2026-12-21", "2026-12-21", []),
+    paymentDays: [{ _id: "2026-12-21", orders: 1, customers: 1, payable: 90,
+      grossMerchandise: 100, netMerchandise: 90, discount: 10, shipping: 0,
+      averageOrderValue: 90, reviewOrders: 0 }],
     products: [{ _id: "a", productSlug: "a", sku: "=1+1", title: "کالا", giftRule: null, gift: false,
       units: 2, lineAmount: 100, lineCount: 1, allocatedRefund: 25, afterAllocatedRefund: 75,
       paidAmount: 80, netAfterRefund: 55, pricingReviewOrders: 0, unallocatedOrders: 0, allocationReviewOrders: 0 }],
@@ -35,6 +38,7 @@ it("exports RTL sheets with numeric amounts and untrusted names as text", async 
   });
   const entries = zipEntries(file);
   expect(entries.get("xl/workbook.xml")).toContain("محصولات");
+  expect(entries.get("xl/workbook.xml")).toContain("روز پرداخت");
   const sheets = [...entries].filter(([name]) => /^xl\/worksheets\/sheet\d+\.xml$/.test(name)).map(([, xml]) => xml).join("");
   expect(sheets).toContain('rightToLeft="1"');
   expect(sheets).not.toMatch(/<f[ >]/);

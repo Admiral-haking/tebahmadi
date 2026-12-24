@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Box, Container, IconButton, Stack, Typography } from "@mui/material";
-import { Leaf, X } from "lucide-react";
+import { X } from "lucide-react";
 import { TEB_COLORS } from "@/theme/tokens";
 
 export type AnnouncementBarProps = {
@@ -12,16 +12,26 @@ export type AnnouncementBarProps = {
     ctaLabel?: string;
 };
 
-function StoreOrnament() {
+function BotanicalMark() {
     return (
         <Box className="teb-announcement__ornament" component="span" aria-hidden="true">
-            <Leaf size={24} color="#e6be73" />
+            <svg viewBox="0 0 48 62" focusable="false">
+                <defs>
+                    <linearGradient id="teb-announcement-leaf" x1="0" y1="0" x2="1" y2="1">
+                        <stop stopColor="#f5dda0" />
+                        <stop offset="1" stopColor="#b88736" />
+                    </linearGradient>
+                </defs>
+                <path d="M24 56V28" fill="none" stroke="url(#teb-announcement-leaf)" strokeLinecap="round" strokeWidth="2.2" />
+                <path d="M24 43C12 43 8 35 9 25c9 0 15 5 15 14m0-7c0-11 6-17 16-18 1 10-4 18-16 20" fill="none" stroke="url(#teb-announcement-leaf)" strokeLinejoin="round" strokeWidth="2" />
+                <path d="m15 29 9 12m10-15-10 12" fill="none" stroke="#f4f3e5" strokeLinecap="round" strokeWidth="1.2" />
+            </svg>
         </Box>
     );
 }
 
 export function AnnouncementBar({
-    message = "پیشنهادهای تازه طب احمدی را از دست ندهید",
+    message = "محصولات طبیعی و منتخب طب احمدی را ببینید",
     href = "/store",
     ctaLabel = "دیدن محصولات",
 }: AnnouncementBarProps) {
@@ -33,7 +43,7 @@ export function AnnouncementBar({
         <Box
             className="teb-announcement"
             role="region"
-            aria-label="اطلاعیه فروشگاه"
+            aria-label="اطلاعیه فروشگاه طب احمدی"
             sx={{
                 bgcolor: "#193d2e",
                 color: "#FFFFFF",
@@ -51,16 +61,17 @@ export function AnnouncementBar({
                 >
                     <Stack
                         className="teb-announcement__content"
+                        dir="rtl"
                         direction="row"
                         alignItems="center"
                         justifyContent="flex-start"
                         gap={{ xs: 1, sm: 1.5 }}
-                        sx={{ flex: 1, minWidth: 0, direction: "rtl" }}
+                        sx={{ flex: 1, minWidth: 0 }}
                     >
-                        <StoreOrnament />
+                        <BotanicalMark />
                         <Box className="teb-announcement__copy">
                             <Typography component="span" className="teb-announcement__eyebrow">
-                                طب احمدی
+                                پیشنهادهای تازه طب احمدی
                             </Typography>
                             <Typography
                                 className="teb-announcement__text"

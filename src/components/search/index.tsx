@@ -1,11 +1,8 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
 import { Box, Button, Fade, InputBase, InputProps, Stack, SxProps } from "@mui/material";
 import { useRouter } from "next/navigation";
-import { Controller, FormProvider, useForm } from "react-hook-form";
-import { useEffect, type ReactNode } from "react";
-import z from "zod";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 type Props = InputProps & {
     boxSx?: SxProps;
@@ -20,27 +17,19 @@ type Props = InputProps & {
 };
 
 export default function SearchBox({ boxSx = {}, boxClassName, onSearchUrl: url, alwaysShowSearch, initialQuery, preserveQueryParams, onSearch, leadingIcon, ...props }: Props) {
-    const methods = useForm<{ q: string }>({
-        resolver: zodResolver(z.object({ q: z.string() })),
-        defaultValues: { q: initialQuery ?? "" },
-    });
-
+    const [query, setQuery] = useState(initialQuery ?? "");
     const router = useRouter();
 
-    const {
-        handleSubmit,
-        reset,
-        control
-    } = methods;
-
     useEffect(() => {
-        reset({ q: initialQuery ?? "" });
-    }, [initialQuery, reset]);
+        setQuery(initialQuery ?? "");
+    }, [initialQuery]);
 
-    const onSubmit = handleSubmit(async ({ q }) => {
+    const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        const q = query;
         const [onSearchUrl, search] = url?.split("?") || []
 
-        reset({ q: preserveQueryParams ? q : "" });
+        setQuery(preserveQueryParams ? q : "");
 
         if (onSearch) return onSearch(q)
 
@@ -67,7 +56,7 @@ export default function SearchBox({ boxSx = {}, boxClassName, onSearchUrl: url, 
             targetPath = `${onSearchUrl}?${queryString}`;
         }
         router.push(targetPath, { scroll: true });
-    });
+    };
 
 
     return <Box
@@ -80,8 +69,6 @@ export default function SearchBox({ boxSx = {}, boxClassName, onSearchUrl: url, 
             ...boxSx
         }}
     >
-        <FormProvider  {...methods}>
-
             <form onSubmit={onSubmit} noValidate autoComplete="off" style={{ minWidth: 0 }}>
 
                 <Stack
@@ -109,10 +96,7 @@ export default function SearchBox({ boxSx = {}, boxClassName, onSearchUrl: url, 
                         <path fill="currentColor" d="M20.313 11.157a9.157 9.157 0 1 1-18.313 0a9.157 9.157 0 0 1 18.313 0" opacity={0.5}></path>
                         <path fill="currentColor" d="m17.1 18.122l3.666 3.666a.723.723 0 0 0 1.023-1.022L18.122 17.1a9 9 0 0 1-1.022 1.022"></path>
                     </svg>}
-                    <Controller
-                        control={control}
-                        name="q"
-                        render={({ field }) => <>
+                    <>
                             <InputBase
                                 {...props}
                                 placeholder="جستجوی محصول..."
@@ -122,19 +106,17 @@ export default function SearchBox({ boxSx = {}, boxClassName, onSearchUrl: url, 
                                     minWidth: 0,
                                 }}
                                 fullWidth
-                                value={field.value}
-                                onChange={e => field.onChange(e.target.value)}
+                                value={query}
+                                onChange={e => setQuery(e.target.value)}
                             />
 
-                            <Fade in={!!alwaysShowSearch || !!field.value}>
+                            <Fade in={!!alwaysShowSearch || !!query}>
                                 <Button size="small" type="submit" sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
                                     جستجو
                                 </Button>
                             </Fade>
-                        </>}
-                    />
+                    </>
                 </Stack>
             </form>
-        </FormProvider>
     </Box>
 }

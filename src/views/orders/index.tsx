@@ -57,6 +57,8 @@ interface InvoiceLine {
   variantOfferAmount?: number;
   unitPriceEffective: number;
   lineTotal: number;
+  giftRule?: string;
+  customGift?: boolean;
 }
 
 interface Invoice {
@@ -84,6 +86,7 @@ interface Invoice {
   discountTotal: number;
   shippingTotal: number;
   campaignSnapshot?:import('@/campaigns/checkout').CampaignSummary;
+  campaignLineAmounts?: number[] | null;
   grandTotal: number;
   shippingPrice: number;
   shippingPaymentMethod?: 'online' | 'on_delivery' | string;
@@ -608,7 +611,7 @@ function PrintableInvoice({ order, siteInfo }: { order: Invoice | null; siteInfo
               <th style={{ ...headerCellStyle, width: 52 }}></th>
               <th style={headerCellStyle}>کالا</th>
               <th style={{ ...headerCellStyle, width: 70, textAlign: 'center' }}>تعداد</th>
-              <th style={{ ...headerCellStyle, width: 120, textAlign: 'left' }}>قیمت (تومان)</th>
+              <th style={{ ...headerCellStyle, width: 120, textAlign: 'left' }}>{order.campaignLineAmounts ? 'مبلغ پس از تخفیف' : 'مبلغ'} (تومان)</th>
             </tr>
           </thead>
           <tbody>
@@ -626,6 +629,7 @@ function PrintableInvoice({ order, siteInfo }: { order: Invoice | null; siteInfo
                   </td>
                   <td style={cellStyle}>
                     <div style={{ fontWeight: 800, fontSize: 13 }}>{line.title}</div>
+                    {line.customGift ? <small>گیفت دستی</small> : line.giftRule && <small>هدیه</small>}
                     {specs ? (
                       <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>{specs}</div>
                     ) : null}
@@ -636,7 +640,7 @@ function PrintableInvoice({ order, siteInfo }: { order: Invoice | null; siteInfo
                       : `${line.requestedQty ?? 0} ${line.requestedUnit ?? line.unitOfMeasure ?? ''}`}
                   </td>
                   <td style={{ ...cellStyle, textAlign: 'left', fontWeight: 700 }}>
-                    {tomanFormatter.format(Math.max(0, line.lineTotal))}
+                    {tomanFormatter.format(Math.max(0, order.campaignLineAmounts?.[index] ?? line.lineTotal))}
                   </td>
                 </tr>
               );
@@ -645,6 +649,7 @@ function PrintableInvoice({ order, siteInfo }: { order: Invoice | null; siteInfo
         </table>
       </Box>
 
+      {order.campaignLineAmounts === null && <p>تفکیک تخفیف این سفارش نیازمند بررسی است.</p>}
       {order.campaignSnapshot&&<p>{order.campaignSnapshot.title} · صرفه‌جویی {formatPrice(order.campaignSnapshot.savings+order.campaignSnapshot.shippingSavings)}</p>}
       {/* ── Totals ── */}
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', mb: '8mm' }}>
@@ -1232,6 +1237,8 @@ export default function OrdersView() {
                               <Typography variant="body2" fontWeight={750} sx={{ overflowWrap: 'anywhere' }}>
                                 {line.title}
                               </Typography>
+                              {line.customGift ? <Chip size="small" label="گیفت دستی" color="success" />
+                                : line.giftRule && <Chip size="small" label="هدیه" color="success" />}
                               {line.variantSummary ? (
                                 <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
                                   {cleanVariantSummary(line.variantSummary)
@@ -1262,7 +1269,10 @@ export default function OrdersView() {
                             </Stack>
                           </Stack>
                           <Typography variant="body2" fontWeight={800} textAlign="end" sx={{ flexShrink: 0 }}>
-                            {formatPrice(line.lineTotal)}
+                            {formatPrice(order.campaignLineAmounts?.[index] ?? line.lineTotal)}
+                            {order.campaignLineAmounts?.[index] !== undefined &&
+                              order.campaignLineAmounts[index] !== line.lineTotal &&
+                              <Typography component="span" variant="caption" color="text.secondary" display="block">پس از تخفیف سفارش</Typography>}
                           </Typography>
                         </Stack>
                       ))}

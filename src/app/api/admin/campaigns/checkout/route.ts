@@ -1,7 +1,7 @@
 import {ObjectId} from "mongodb";
-import {dailyReport,rewardReport,productReport,reportPeriod} from "@/campaigns/report";
+import {dailyReport,paymentDayReport,rewardReport,productReport,reportPeriod} from "@/campaigns/report";
 import {customerCohortReport} from "@/campaigns/customer-cohorts";
-import { giftRules, giftInventory } from "@/campaigns/gifts";
+import { giftRules, giftInventoryForRules } from "@/campaigns/gifts";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { HttpError, requirePermission } from "@/lib/auth";
@@ -14,6 +14,8 @@ import { reconcileOrder } from "@/campaigns/reconcile";
 import { reportPoolIds } from "@/campaigns/report-pools";
 import { hasTargeting } from "@/campaigns/targeting";
 import { validateTargetReferences } from "@/campaigns/target-references";
+import { hasFortuneGateIndexes } from "@/campaigns/fortune-gate";
+import { guestRewardsEligible } from "@/campaigns/guest-pricing";
 const key = z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/);
 const input = z.discriminatedUnion("operation", [
   z.strictObject({
@@ -30,6 +32,7 @@ const input = z.discriminatedUnion("operation", [
     dailyBudget:z.int().positive().optional(),
     catalog: z.boolean().optional(),
     guestPricing: z.boolean().optional(),
+    guestRewards: z.boolean().optional(),
     giftFreightCap: z.int().nonnegative().optional(),
     priority: z.int(),
     coupons: z.enum(["exclude", "after"]),
@@ -67,7 +70,7 @@ async function handle(req: NextRequest, write: boolean) {
       const rows = await pools
         .find(
           { "data.slug": slug, checkout: { $exists: true } },
-          { projection: { data: 0, stock: 0 } },
+          { projection: { data: 0 } },
         )
         .sort({ version: -1 })
         .limit(20)
@@ -80,10 +83,10 @@ async function handle(req: NextRequest, write: boolean) {
           cohorts:null,cohortsError:error instanceof Error && error.message==="COHORT_REPORT_TOO_LARGE"
             ? "بازهٔ گزارش مشتریان را کوتاه‌تر کنید." : "دریافت گزارش مشتریان ممکن نشد."
         }));
-        const [days,rewards,products,customers]=await Promise.all([
-          dailyReport(db,ids,period),rewardReport(db,ids,period,201),productReport(db,ids,period,201),cohortResult,
+        const [days,paymentDays,rewards,products,customers]=await Promise.all([
+          dailyReport(db,ids,period),paymentDayReport(db,ids,period),rewardReport(db,ids,period,201),productReport(db,ids,period,201),cohortResult,
         ]);
-        return reply({days,rewards:rewards.slice(0,200),products:products.slice(0,200),
+        return reply({days,paymentDays,rewards:rewards.slice(0,200),products:products.slice(0,200),
           rewardsTruncated:rewards.length>200,productsTruncated:products.length>200,...customers});
       }
       const recent = await ledger
@@ -175,6 +178,10 @@ async function handle(req: NextRequest, write: boolean) {
     if (!revision || revision.version !== version)
       return reply({ error: "نسخه تغییر کرده است" }, 409);
     const data = revision.data;
+    if (data.requireFortune && (command.catalog || command.guestPricing))
+      return reply({ error: "قیمت وابسته به فال را نمی‌توان عمومی نمایش داد." }, 422);
+    if (data.requireFortune && !await hasFortuneGateIndexes(db))
+      return reply({ error: "ابتدا ایندکس‌های اتصال فال را آماده کنید." }, 409);
     if (hasTargeting(data.targeting) && (command.catalog || command.guestPricing))
       return reply({ error: "جشنواره دارای شرط مشتری یا سبد را نمی‌توان به عنوان قیمت عمومی نمایش داد." }, 422);
     if (!(await validateTargetReferences(db, data.targeting)))
@@ -197,15 +204,54 @@ async function handle(req: NextRequest, write: boolean) {
     }
     if (Date.parse(data.end!) <= Date.now())
       return reply({ error: "زمان جشنواره پایان یافته است." }, 422);
+    const guestPool = {
+      checkout: { catalog: command.catalog, guestPricing: command.guestPricing,
+        guestRewards: command.guestRewards, limit: command.limit },
+      data,
+    };
+    if (command.guestRewards && !guestRewardsEligible(guestPool))
+      return reply({ error: "قوانین مهمان فقط می‌توانند هدیه و ارسال غیرشخصی باشند؛ بهای هدیه، SKU، انتخاب‌ها و تنظیم قیمت عمومی را بررسی کنید." }, 422);
     if (command.guestPricing && (!command.catalog || command.limit !== null ||
-        data.groups.length || data.freight !== null || !data.prices.length))
-      return reply({ error: "قیمت مهمان فقط برای قیمت کالا، بدون قوانین شخصی، ارسال و سقف فردی مجاز است." }, 422);
-    const giftSkus = [...new Set(giftRules(data).map((r) => r.sku))];
+        data.freight !== null || !data.prices.length ||
+        (data.groups.length > 0 && !guestRewardsEligible(guestPool))))
+      return reply({ error: "قیمت عمومی مهمان فقط با قیمت کالا و قواعد هدیه/ارسال امن، بدون شرط شخصی یا سقف هر مشتری مجاز است." }, 422);
+    const campaignGiftRules = giftRules(data);
+    const giftSkus = [...new Set(campaignGiftRules.map((r) => r.sku))];
+    if (campaignGiftRules.some((rule) => rule.giftSource === "custom" && rule.giftStock === undefined))
+      return reply({ error: "موجودی اولیهٔ هر گیفت دستی را در تعریف جایزه وارد کنید." }, 422);
     if (giftSkus.length && command.giftFreightCap === undefined)
       return reply({ error: "سقف هزینهٔ حمل اضافهٔ هدیه را تعیین کنید." }, 422);
-    const gifts = await giftInventory(db, giftSkus);
+    const gifts = await giftInventoryForRules(db, campaignGiftRules, undefined, { includeUnavailable: true });
     if (gifts.size !== giftSkus.length)
       return reply({ error: "موجودی یا شناسهٔ تنوع هدیه معتبر نیست." }, 422);
+    if (command.guestRewards) {
+      for (const group of data.groups) {
+        const giftRules = group.rules.filter((rule) => rule.action === "gift");
+        let canFulfill = true;
+        if (group.policy === "cumulative") {
+          const requiredBySku = new Map<string, number>();
+          for (const rule of giftRules)
+            requiredBySku.set(rule.sku, (requiredBySku.get(rule.sku) ?? 0) + (rule.giftQuantity ?? 1));
+          canFulfill = [...requiredBySku].every(([sku, quantity]) =>
+            (gifts.get(sku)?.available ?? 0) >= quantity);
+        } else {
+          let availableChoices = group.rules.filter((rule) => rule.action !== "gift").length;
+          const bySku = new Map<string, number[]>();
+          for (const rule of giftRules) bySku.set(rule.sku, [...(bySku.get(rule.sku) ?? []), rule.giftQuantity ?? 1]);
+          for (const [sku, quantities] of bySku) {
+            let remaining = gifts.get(sku)?.available ?? 0;
+            for (const quantity of quantities.sort((a, b) => a - b)) {
+              if (quantity > remaining) break;
+              remaining -= quantity;
+              availableChoices++;
+            }
+          }
+          canFulfill = availableChoices >= (group.minSelections ?? 0);
+        }
+        if (!canFulfill)
+          return reply({ error: `موجودی هدیه‌های گروه «${group.title}» برای اجرای وعده کافی نیست.` }, 422);
+      }
+    }
     const skus = data.prices.map((line) => line.sku);
     if (skus.length) {
       const matches = await db
@@ -239,7 +285,7 @@ async function handle(req: NextRequest, write: boolean) {
       _id,
       version,
       data,
-      stock: {},
+      stock: Object.fromEntries([...gifts].map(([sku, gift]) => [sku, gift.available])),
       enabled: true,
       timeoutMs: command.minutes * 60000,
       remaining: command.budget,
@@ -249,12 +295,13 @@ async function handle(req: NextRequest, write: boolean) {
       checkout: {
         refund: command.refund,
         stacking: command.stacking ?? "exclusive",
-        mappings: [...gifts.values()].map((g) => ({
+        mappings: [...gifts.values()].filter((g) => g.source === "catalog" && g.variantId).map((g) => ({
           sku: g.sku,
-          variant: g.variantId,
+          variant: g.variantId!,
         })),
         catalog: command.catalog === true,
         guestPricing: command.guestPricing === true,
+        guestRewards: command.guestRewards === true,
         ...(giftSkus.length ? { giftFreightCap: command.giftFreightCap } : {}),
         priority: command.priority,
         coupons: command.coupons,

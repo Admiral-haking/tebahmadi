@@ -1,3 +1,4 @@
+import type { CatalogPrices } from "@/campaigns/catalog";
 import { formatCommerceUnit } from "@/lib/format";
 import { Box, Container } from "@mui/material";
 import { Suspense } from "react";
@@ -56,7 +57,7 @@ type OfferEntry = {
     inStock: boolean;
 };
 
-function buildOfferEntries(product: ProductDetailData, productUrl: string, campaignPrices: Map<string,number>): OfferEntry[] {
+function buildOfferEntries(product: ProductDetailData, productUrl: string, campaignPrices: CatalogPrices): OfferEntry[] {
     const entries: OfferEntry[] = [];
     product.variants.forEach((variant) => {
         const priceValue = Number(variant.finalPrice);

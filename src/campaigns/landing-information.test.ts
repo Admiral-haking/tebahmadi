@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { landingInformationSchema } from "./landing-information";
 import { selectYaldaLanding } from "./yalda-publication";
-import { yalda } from "./templates";
+import { yalda } from "./__fixtures__/yalda";
 
 describe("landing information", () => {
   it("validates bounded, plain-text terms and FAQ", () => {

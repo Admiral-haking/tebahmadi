@@ -19,6 +19,8 @@ import { formatCommerceUnit } from '@/lib/format';
 import OptimizedImage from '@/components/image';
 import { useCart, type CartLine } from './useCart';
 import type { CartAvailabilityRow } from './cart-availability';
+import type { CartLinePrice } from '@/campaigns/cart-line-prices';
+import { estimateCartLine } from '@/features/cart/cart-estimate';
 
 const FALLBACK_IMAGE = '/product-placeholder.svg';
 
@@ -37,22 +39,16 @@ interface CartLineItemProps {
   line: CartLine;
   mode?: 'cart' | 'saved';
   availability?: CartAvailabilityRow;
+  quotedPrice?: CartLinePrice;
 }
 
-export default function CartLineItem({ line, mode = 'cart', availability }: CartLineItemProps) {
+export default function CartLineItem({ line, mode = 'cart', availability, quotedPrice }: CartLineItemProps) {
   const { updateQty, updateRequestedQty, removeLine, saveForLater, moveSavedToCart, removeSavedLine } = useCart();
 
-  const effectiveUnitPrice = useMemo(() => {
-    const discount = line.variantOfferAmount ?? 0;
-    return line.unitPriceBase - discount;
-  }, [line.unitPriceBase, line.variantOfferAmount]);
-
-  const { subtotal, baseSubtotal } = useMemo(() => {
-    const qty = line.priceModel === 'per_unit' ? line.requestedQty ?? 0 : line.qty ?? 1;
-    const base = (line.unitPriceBase ?? 0) * qty;
-    const effective = effectiveUnitPrice * qty;
-    return { subtotal: effective, baseSubtotal: base };
-  }, [line.priceModel, line.qty, line.requestedQty, line.unitPriceBase, effectiveUnitPrice]);
+  const estimate = useMemo(() => estimateCartLine(line), [line]);
+  const quote = mode === 'cart' && quotedPrice?.variantId === line.variantId ? quotedPrice : undefined;
+  const subtotal = quote?.total ?? estimate?.total ?? 0;
+  const baseSubtotal = quote?.base ?? estimate?.base ?? 0;
 
   const min =
     typeof line.minimumOrderQuantity === 'number' && line.minimumOrderQuantity > 0
@@ -258,7 +254,7 @@ export default function CartLineItem({ line, mode = 'cart', availability }: Cart
 
           <Stack gap={0.25} alignItems={{ xs: 'flex-start', sm: 'flex-end' }} minWidth={128}>
             {availability?.campaignPrice!==undefined && <Typography variant="caption" color="success.dark">هر واحد جشنواره {formatToman(availability.campaignPrice)} {availability.campaignUnit && "برای هر " + formatCommerceUnit(availability.campaignUnit)} · مشروط به تأیید سبد</Typography>}
-            {line.variantOfferAmount ? (
+            {baseSubtotal > subtotal ? (
               <Typography
                 variant="caption"
                 color="text.secondary"

@@ -15,6 +15,29 @@ type SelectionPlan =
   | { kind: "confirm"; conflicts: string[] }
   | { kind: "blocked"; message: string };
 
+// Display distinct SKUs together only when the configured group permits one
+// choice. Each SKU remains its own rule and is evaluated independently.
+export function groupGiftVariants<T extends {
+  id: string; group: string; limit: number; action: string; giftProductId?: string; giftSku?: string;
+}>(options: T[]): T[][] {
+  const groups: T[][] = [];
+  const byProduct = new Map<string, T[]>();
+  for (const option of options) {
+    if (option.action !== "gift" || option.limit !== 1 || !option.giftProductId || !option.giftSku) {
+      groups.push([option]);
+      continue;
+    }
+    const key = JSON.stringify([option.group, option.giftProductId]);
+    const group = byProduct.get(key);
+    if (!group || group.some(item => item.giftSku === option.giftSku)) {
+      const next = [option];
+      groups.push(next);
+      if (!group) byProduct.set(key, next);
+    } else group.push(option);
+  }
+  return groups;
+}
+
 // This only explains UI changes. The server evaluates every selection again.
 export function planRewardSelection(
   options: RewardChoice[], selected: string[], id: string, checked: boolean,

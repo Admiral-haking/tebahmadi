@@ -88,3 +88,98 @@
   z-index: 2;
   border-radius: 12px;
 }
+.giftBuilder {
+  border: 1px solid #b9d1c5 !important;
+  background: linear-gradient(145deg, #fff 20%, #edf6ef) !important;
+  box-shadow: 0 12px 30px rgb(22 69 54 / 7%);
+}
+.giftBuilder h3,
+.giftBuilder h4 {
+  margin: 0 0 6px;
+}
+.giftBuilderFields {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end !important;
+  gap: 12px;
+}
+.giftBuilderControls {
+  width: 100%;
+  margin: 0;
+}
+.giftBuilderConditionBox {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #d5e0dc;
+  border-radius: 12px;
+  margin: 8px 0 16px;
+  padding: 12px;
+}
+.giftBuilderConditionBox > legend {
+  color: #214f3e;
+  font-weight: 750;
+  padding: 0 6px;
+}
+.giftBuilderConditions {
+  display: grid !important;
+  gap: 8px !important;
+  margin: 8px 0 !important;
+}
+.giftBuilderConditionRow {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  align-items: end !important;
+  gap: 8px !important;
+  padding: 8px;
+  border: 1px solid #e0e8e2;
+  border-radius: 10px;
+  background: #f7faf7;
+}
+.giftBuilderManualFields {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  align-items: end !important;
+  gap: 8px !important;
+}
+.giftBuilderManualFields .giftBuilderHint {
+  grid-column: 1 / -1;
+}
+.giftBuilderHint {
+  display: block;
+  color: #536d62;
+  margin: 4px 0 18px;
+}
+.giftBuilderOptions {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: stretch !important;
+  gap: 10px;
+}
+.giftBuilderCurrent {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 10px;
+}
+.giftBuilderCurrent h4 {
+  grid-column: 1 / -1;
+}
+.giftBuilderOption {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+}
+.advancedRules {
+  border: 1px solid #d5e0dc;
+  border-radius: 14px;
+  background: #f9fbfa;
+  margin: 18px 0;
+  padding: 8px 14px;
+}
+.advancedRules > summary {
+  font-weight: 700;
+}
+@media (max-width: 700px) {
+  .giftBuilderFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,5 +1,5 @@
 import {useState} from "react";
-type Poem={number:number;count:number;lines:string[];reflection:string;enabled:boolean;version:number};
+type Poem={number:number;count:number;lines:string[];attribution?:string;reflection:string;enabled:boolean;version:number};
 export default function Poems(){
  const [poem,set]=useState<Poem>(),[message,say]=useState(""),[busy,wait]=useState(false);
  const url="/api/admin/campaigns/poems";
@@ -43,7 +43,7 @@ export default function Poems(){
  <form onSubmit={e=>{e.preventDefault();void run(Number(new FormData(e.currentTarget).get("number")))}}>
  <label>شمارهٔ غزل<input required name="number" type="number" min={1} max={poem?.count} defaultValue={1}/></label>
  <button disabled={busy}>خواندن غزل</button></form>
- {poem&&<fieldset disabled={busy}><legend>غزل {poem.number} از {poem.count} · گنجور</legend>
+ {poem&&<fieldset disabled={busy}><legend>غزل {poem.number} از {poem.count} · {poem.attribution}</legend>
  <p style={{whiteSpace:"pre-line"}}>{poem.lines.join("\n")}</p>
  <label>تعبیر اختصاصی<textarea maxLength={2000} value={poem.reflection} onChange={e=>set({...poem,reflection:e.target.value})}/></label>
  <label><input type="checkbox" checked={poem.enabled} onChange={e=>set({...poem,enabled:e.target.checked})}/>در فال نمایش داده شود</label>

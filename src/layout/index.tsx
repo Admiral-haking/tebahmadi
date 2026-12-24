@@ -15,7 +15,7 @@ export default async function Layout({ children }: ChildrenProps) {
         <AppShell
             desktopHeader={<HeaderDesktop />}
             mobileHeader={<HeaderMobile title={normalizePersianText(siteInfo?.appName || BRAND.name).trim()} />}
-            footer={<Footer />}
+            footer={<Footer siteInfo={siteInfo} />}
         >
             {children}
         </AppShell>

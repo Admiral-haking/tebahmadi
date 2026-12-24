@@ -1,4 +1,4 @@
-import { catalogPrices, reducedPrice } from "@/campaigns/catalog";
+import { catalogPrices, publicVariantPrice, reducedPrice, type CatalogPrices } from "@/campaigns/catalog";
 import { NextRequest, NextResponse } from 'next/server';
 import { Types } from 'mongoose';
 
@@ -129,13 +129,14 @@ function buildAttributesSummary(values: LeanAttributeValue[] | undefined): strin
   return parts.join(' / ');
 }
 
-function pickPrimaryVariant(variants: LeanVariant[] | undefined, now: Date): (LeanVariant & { finalPrice: number; originalPrice: number; discountPercent?: number }) | null {
+function pickPrimaryVariant(variants: LeanVariant[] | undefined, now: Date, prices: CatalogPrices): (LeanVariant & { finalPrice: number; originalPrice: number; discountPercent?: number }) | null {
   if (!Array.isArray(variants) || variants.length === 0) {
     return null;
   }
-  const active = variants.filter((variant) => variant?.active !== false);
-  const candidates = active.length > 0 ? active : variants;
+  const candidates = variants.filter((variant) => variant?.active !== false);
   let selected: (LeanVariant & { finalPrice: number; originalPrice: number; discountPercent?: number }) | null = null;
+  let selectedPrice = Infinity;
+  let selectedAvailable = false;
   candidates.forEach((variant) => {
     const pricing = computeFinalPrice(variant, now);
     if (!pricing) {
@@ -145,12 +146,18 @@ function pickPrimaryVariant(variants: LeanVariant[] | undefined, now: Date): (Le
     if (!Number.isFinite(finalPrice)) {
       return;
     }
-    if (!selected || finalPrice < selected.finalPrice) {
+    const available = (toNumber(variant.inventory?.quantity) ?? 0) > 0;
+    const displayPrice = publicVariantPrice(variant, finalPrice, prices);
+    if (!selected || (available && !selectedAvailable) ||
+        (available === selectedAvailable && displayPrice < selectedPrice)) {
+      selectedPrice = displayPrice;
+      selectedAvailable = available;
       selected = {
         ...variant,
         finalPrice,
         originalPrice: pricing.original,
-        discountPercent: pricing.discountPercent,
+        discountPercent: pricing.original > 0 && displayPrice < pricing.original
+          ? Math.round((pricing.original - displayPrice) * 100 / pricing.original) : undefined,
       };
     }
   });
@@ -213,7 +220,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   const prices = await catalogPrices();
   const products = rawProducts
     .map((product) => {
-      const variant = pickPrimaryVariant(product.variants, now);
+      const variant = pickPrimaryVariant(product.variants, now, prices);
       if (!variant || !variant._id) {
         // Legacy raw imports may contain variants without Mongo subdocument
         // ids. Do not emit an SKU as variantId: checkout requires a stable

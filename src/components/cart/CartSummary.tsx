@@ -22,28 +22,14 @@ import {
 } from './checkout-session';
 
 import type { PaymentGateway } from '@/payments/paymentTypes';
+import { estimateCart as computeLocalEstimate } from '@/features/cart/cart-estimate';
+import type { CartState } from '@/features/cart/cart-domain';
+import type { CartLinePrice } from '@/campaigns/cart-line-prices';
 
 const formatToman = (value: number) =>
   `${new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 }).format(Math.max(0, Math.floor(value)))} تومان`;
 const NO_SELECTIONS: string[] = [];
 
-
-const computeLocalEstimate = (lines: ReturnType<typeof useCart>['lines']) => {
-  return lines.reduce(
-    (acc, line) => {
-      const quantity =
-        line.priceModel === 'per_unit'
-          ? Math.max(0, line.requestedQty ?? 0)
-          : Math.max(0, Math.floor(line.qty ?? 0));
-      const base = (line.unitPriceBase ?? 0) * quantity;
-      const discount = (line.variantOfferAmount ?? 0) * quantity;
-      acc.subtotal += base - discount;
-      acc.discount += discount;
-      return acc;
-    },
-    { subtotal: 0, discount: 0 },
-  );
-};
 
 const cloneState = <T,>(value: T): T => {
   const structured = (globalThis as unknown as { structuredClone?: <V>(value: V) => V }).structuredClone;
@@ -58,11 +44,13 @@ export default function CartSummary({
   action,
   beforeCheckout,
   campaignFocus,
+  onLinePrices,
 }: {
   show: boolean;
   action?: ReactNode;
   beforeCheckout?: () => boolean;
   campaignFocus?: string;
+  onLinePrices?: (state: CartState, userId: string | undefined, prices?: CartLinePrice[]) => void;
 }) {
   const { lines, state, flush, setCampaignSelection } = useCart();
   const [isFlushing, setIsFlushing] = useState(false);
@@ -144,6 +132,7 @@ export default function CartSummary({
 
   useEffect(() => {
     let stale=false
+    onLinePrices?.(state, user?.id);
     setPricingResult({status:'incomplete', estimate: computeLocalEstimate(lines) });
 
     const snapshot = cloneState({
@@ -157,6 +146,7 @@ export default function CartSummary({
           .then((result) => {
             if(stale)return;
             setPricingResult(result);
+            if (result.status === 'success') onLinePrices?.(state, user?.id, result.linePrices);
             setQuotedSelectionKey(selectionKey);
             if (result.status === 'error' || result.status === 'incomplete') {
               setPricingMessage(result.message ?? null);
@@ -178,7 +168,7 @@ export default function CartSummary({
     }, 400);
 
     return () => {stale=true;clearTimeout(timer)};
-  }, [lines, state,campaignSelected,user?.id,selectedGateway,refresh,selectionKey]);
+  }, [lines, state,campaignSelected,user?.id,selectedGateway,refresh,selectionKey,onLinePrices]);
   const promotion=pricingResult.status==="success"?pricingResult.campaign:null
   const selectionContext = campaignSelectionContext(promotion?.summary);
   useEffect(()=>{
@@ -314,6 +304,8 @@ export default function CartSummary({
   const checkoutDisabled =
     !hasLines ||
     !pricingReady ||
+    Boolean(pricingResult.status === 'success' && pricingResult.campaign?.summary.unavailableRequirements.length) ||
+    Boolean(pricingResult.status === 'success' && pricingResult.campaign?.summary.selectionRequirements.length) ||
     (campaignSelected.length>0 && selectionPool!==selectionContext) ||
     campaignSelected.some(id=>!promotion?.summary.effects.some(e=>e.id===id)) ||
     !selectedGateway ||
@@ -385,6 +377,16 @@ export default function CartSummary({
 
       <Stack spacing={1.5}>
         {selectionNotice&&<Typography role="status">{selectionNotice}</Typography>}
+        {pricingReady && promotion?.summary.selectionRequirements.map(requirement =>
+          <Typography key={requirement.groupId} role="status" color="warning.dark" fontWeight={700}>
+            برای دریافت «{requirement.title}»، {requirement.minimum - requirement.selected} انتخاب دیگر لازم است.
+          </Typography>
+        )}
+        {pricingReady && promotion?.summary.unavailableRequirements.map(requirement =>
+          <Typography key={`${requirement.groupId}-${requirement.ruleId}`} role="alert" color="error.main" fontWeight={700}>
+            مزیت «{requirement.ruleTitle}» فعلاً موجود نیست یا بودجهٔ لازم را ندارد. پرداخت تا رفع این وضعیت متوقف است.
+          </Typography>
+        )}
         {campaignFocus && (!pricingReady || promotion?.summary.slug !== campaignFocus) &&
           <Typography variant="body2" role="status">برای بررسی هدایا، سبد و اطلاعات ارسال را تکمیل کنید. شرایط جشنواره هنگام محاسبه سبد بررسی می‌شود.</Typography>}
         <RewardPicker options={promotion?.options} selected={campaignSelected} onChange={changeCampaignSelection}

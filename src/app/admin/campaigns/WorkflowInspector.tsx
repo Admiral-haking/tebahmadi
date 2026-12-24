@@ -3,6 +3,7 @@
 import { useState, type DragEvent, type ReactNode } from "react";
 import { actions, fields, joins, math, operators, type Rule } from "@/campaigns/definition";
 import { moveBranch, moveCondition } from "@/campaigns/workflow-connections";
+import FormulaEditor from "./FormulaEditor";
 
 function Choice<T extends string>({ label, options, value, set }: {
   label: string; options: Record<T, string>; value: T; set: (value: T) => void;
@@ -11,10 +12,10 @@ function Choice<T extends string>({ label, options, value, set }: {
     {Object.entries(options).map(([key, title]) => <option key={key} value={key}>{String(title)}</option>)}
   </select></label>;
 }
-function Amount({ label, value, set }: { label: string; value: number; set: (value: number) => void }) {
-  return <label>{label}<input type="number" min="0" step="1" value={value} onChange={event => {
+function Amount({ label, value, set, min = 0 }: { label: string; value: number; set: (value: number) => void; min?: number }) {
+  return <label>{label}<input type="number" min={min} step="1" value={value} onChange={event => {
     const n = Number(event.target.value);
-    if (Number.isSafeInteger(n) && n >= 0) set(n);
+    if (Number.isSafeInteger(n) && n >= min) set(n);
   }} /></label>;
 }
 type Item = { kind: "branch"; id: string } | { kind: "condition"; index: number };
@@ -54,9 +55,13 @@ export default function WorkflowInspector({ rule, change }: {
             const next = moveCondition(rule, index, parentId || undefined);
             if (next) change(draft => Object.assign(draft, next));
           }} />
-        <Choice label="متغیر" options={fields} value={condition.field} set={value => change(d => { d.conditions[index].field = value; })} />
-        <Choice label="فرمول" options={math} value={condition.math} set={value => change(d => { d.conditions[index].math = value; })} />
-        {condition.math !== "identity" && <Amount label="عملوند" value={condition.operand} set={value => change(d => { d.conditions[index].operand = value; })} />}
+        <FormulaEditor value={condition.formula} field={condition.field}
+          change={value => change(d => { d.conditions[index].formula = value; })} />
+        {!condition.formula && <>
+          <Choice label="متغیر" options={fields} value={condition.field} set={value => change(d => { d.conditions[index].field = value; })} />
+          <Choice label="فرمول" options={math} value={condition.math} set={value => change(d => { d.conditions[index].math = value; })} />
+          {condition.math !== "identity" && <Amount label="عملوند" value={condition.operand} set={value => change(d => { d.conditions[index].operand = value; })} />}
+        </>}
         <Choice label="مقایسه" options={operators} value={condition.op} set={value => change(d => { d.conditions[index].op = value; })} />
         <Amount label="مقدار" value={condition.value} set={value => change(d => { d.conditions[index].value = value; })} />
         <button type="button" onClick={() => change(d => { d.conditions.splice(index, 1); })}>حذف شرط</button>
@@ -93,8 +98,34 @@ export default function WorkflowInspector({ rule, change }: {
       <Choice label="مبنای درصد" options={fields} value={rule.base} set={value => change(d => { d.base = value; })} />
       <Amount label="سقف تخفیف" value={rule.cap} set={value => change(d => { d.cap = value; })} />
     </>}
-    {rule.action === "gift" && <label>شناسه کالای هدیه<input value={rule.sku} onChange={event => change(d => { d.sku = event.target.value; })} /></label>}
-    <Amount label="هزینه اضافه" value={rule.cost} set={value => change(d => { d.cost = value; })} />
+    {rule.action === "gift" && <>
+      <Choice label="نوع جایزه" options={{ catalog: "کالای فروشگاه", custom: "گیفت دستی" }} value={rule.giftSource ?? "catalog"}
+        set={value => change(d => {
+          if (value === "custom") {
+            d.giftSource = value;
+            d.sku = d.sku.startsWith("MANUAL-GIFT-") ? d.sku : `MANUAL-GIFT-${crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase()}`;
+            d.giftWeightGrams ??= 200;
+            d.giftStock ??= 0;
+            d.giftQuantity ??= 1;
+          } else {
+            delete d.giftSource;
+            delete d.giftWeightGrams;
+            delete d.giftStock;
+            d.giftQuantity ??= 1;
+            if (d.sku.startsWith("MANUAL-GIFT-")) d.sku = "";
+          }
+        })} />
+      {rule.giftSource === "custom" ? <>
+      <Amount label="موجودی اولیهٔ گیفت" value={rule.giftStock ?? 0} set={value => change(d => { d.giftStock = value; })} />
+      <Amount label="وزن تقریبی هر گیفت (گرم)" min={1} value={rule.giftWeightGrams ?? 200} set={value => change(d => { d.giftWeightGrams = value; })} />
+        <label>شناسهٔ داخلی<input value={rule.sku} readOnly /></label>
+        <small>موجودی با فعال‌سازی نسخهٔ مالی ثبت و هنگام سفارش رزرو می‌شود.</small>
+      </> : <label>شناسه کالای هدیه<input value={rule.sku} onChange={event => change(d => { d.sku = event.target.value; })} /></label>}
+      <Amount label="تعداد این جایزه در هر سفارش واجدشرایط" min={1} value={rule.giftQuantity ?? 1} set={value => change(d => { d.giftQuantity = value; })} />
+    </>}
+    <Amount label={rule.action === "gift" ? "هزینه تأمین هر هدیه (تومان)" : "هزینه اضافه"}
+      min={rule.action === "gift" && rule.giftSource === "custom" ? 1 : 0}
+      value={rule.cost} set={value => change(d => { d.cost = value; })} />
     <fieldset style={box} {...dropProps()}><legend>شرط‌های قانون</legend>
       <Choice label="ترکیب شرط‌ها" options={joins} value={rule.join} set={value => change(d => { d.join = value; })} />
       {["min", "max", "exact"].includes(rule.join) && <Amount label="تعداد شرط" value={rule.count} set={value => change(d => { d.count = value; })} />}

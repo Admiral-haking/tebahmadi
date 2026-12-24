@@ -17,6 +17,7 @@ describe("CartUpsellCard", () => {
       slug: "sample-2",
       title: "دمنوش گیاهی نمونه",
       finalPrice: 80000,
+      originalPrice: 80000,
       campaignPrice: 60000,
       inStock: true,
       imageUrl: "/api/media/thumb-2",
@@ -37,6 +38,7 @@ describe("CartUpsellCard", () => {
 
     expect(markup).toContain('data-product-image="true"');
     expect(markup).toContain("۶۰٬۰۰۰");
+    expect(markup).toContain("line-through");
     expect(markup).toContain('loading="lazy"');
     expect(markup).toContain('sizes="184px"');
     expect(markup).toContain("افزودن سریع به سبد");

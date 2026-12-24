@@ -5,7 +5,8 @@ import CategoryModel from '@/catalog/models/Category';
 import MediaModel from '@/media/models/Media';
 import { effectiveUnitPrice } from '@/catalog/services/productService';
 import { connectMongoose } from '@/lib/mongoose';
-import { publicCatalogPrices, reducedPrice } from '@/campaigns/catalog';
+import { publicCatalogPrices } from '@/campaigns/catalog';
+import { summarizeFeedPrices } from '@/campaigns/catalog-feed';
 import { resolveSiteBaseUrl, toAbsoluteUrl } from '@/seo/utils/url';
 import { Types } from 'mongoose';
 
@@ -219,10 +220,11 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
     // --- قیمت و موجودی ---
     const variants = Array.isArray(product.variants) ? product.variants : [];
-    let availability: 'instock' | 'outofstock' = 'outofstock';
-    let currentPrice: number | null = null;
-    let oldPrice: number | null = null;
-    let inventoryTotal = 0;
+    const pricing = summarizeFeedPrices(variants, campaignPrices, variant => effectiveUnitPrice(variant, now));
+    const availability = pricing.inventory > 0 ? 'instock' : 'outofstock';
+    const currentPrice = pricing.price;
+    const oldPrice = currentPrice !== null && pricing.original !== null && currentPrice < pricing.original
+      ? pricing.original : null;
 
     // جمع‌آوری تصاویر از همه واریانت‌ها
     const allImageLinks: string[] = [];
@@ -230,31 +232,6 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
     for (const variant of variants) {
       if (variant.active === false) continue;
-
-      const basePrice = Number((variant as any).price?.amount ?? Number.NaN);
-      if (!Number.isFinite(basePrice)) continue;
-
-      const ordinaryPrice = effectiveUnitPrice(variant as any, now);
-      const finalPrice = Number((variant as any).inventory?.quantity)>0 && ["fixed","per_unit"].includes((variant as any).price?.model) ? reducedPrice(ordinaryPrice,campaignPrices.get((variant as any).sku)) ?? ordinaryPrice : ordinaryPrice;
-      if (!Number.isFinite(finalPrice)) continue;
-
-      // کمترین قیمت
-      if (currentPrice === null || finalPrice < currentPrice) {
-        currentPrice = finalPrice;
-      }
-
-      // مجموع موجودی
-      const quantity = Number((variant as any).inventory?.quantity ?? Number.NaN);
-      if (Number.isFinite(quantity)) {
-        inventoryTotal += quantity;
-      }
-
-      // قیمت قبل از تخفیف
-      if ((variant as any).offer && finalPrice < basePrice) {
-        if (oldPrice === null || basePrice < oldPrice) {
-          oldPrice = basePrice;
-        }
-      }
 
       // جمع‌آوری لینک تصاویر از mediaIds واریانت
       if (Array.isArray((variant as any).mediaIds)) {
@@ -270,10 +247,6 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
           }
         }
       }
-    }
-
-    if (inventoryTotal > 0) {
-      availability = 'instock';
     }
 
     // --- دسته‌بندی‌ها ---

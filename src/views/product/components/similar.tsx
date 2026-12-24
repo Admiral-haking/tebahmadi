@@ -1,3 +1,4 @@
+import type { CatalogPrices } from "@/campaigns/catalog";
 import {catalogPrices,reducedPrice} from "@/campaigns/catalog";
 import ProductCard, { type ProductCardProps } from "@/components/product";
 import ProductModel, { type ProductDocument, type VariantSchema } from "@/catalog/models/Product";
@@ -43,7 +44,7 @@ function toPlainAttrs(value: SimilarProductDoc["attrs"]): Record<string, unknown
 function formatSimilarProduct(
     product: SimilarProductDoc,
     mediaMap: Map<string, MediaProjection>,
-    now: Date, prices:Map<string,number>,
+    now: Date, prices:CatalogPrices,
 ): ProductCardProps | null {
     const variants = Array.isArray(product.variants)
         ? product.variants.filter((variant) => variant?.active)
@@ -69,26 +70,18 @@ function formatSimilarProduct(
         if (Number.isNaN(basePrice)) {
             return;
         }
-        if(quantity>0 && ["fixed","per_unit"].includes(variant.price.model)){
-          const offer=reducedPrice(finalPrice, prices.get(variant.sku));
-          if(offer!==undefined && (campaignPrice===undefined || offer<campaignPrice)) {
-            campaignPrice=offer;
-            campaignUnit=variant.price.model==="per_unit" ? variant.price.unitOfMeasure : undefined;
-          }
+        const offer = quantity > 0 && ["fixed", "per_unit"].includes(variant.price.model)
+            ? reducedPrice(finalPrice, prices.get(variant.sku)) : undefined;
+        if (offer !== undefined && (campaignPrice === undefined || offer < campaignPrice)) {
+            campaignPrice = offer;
+            campaignUnit = variant.price.model === "per_unit" ? variant.price.unitOfMeasure : undefined;
         }
-      if (finalPrice < selectedFinalPrice) {
-            selectedFinalPrice = finalPrice;
+        const displayPrice = offer ?? finalPrice;
+        if (quantity > 0 && displayPrice < selectedFinalPrice) {
+            selectedFinalPrice = displayPrice;
             selectedBasePrice = basePrice;
-            if (variant.offer && finalPrice < basePrice) {
-                const discount = variant.offer.amount ?? 0;
-                if (discount > 0 && basePrice > 0) {
-                    selectedDiscountPercent = Math.round((discount / basePrice) * 100);
-                } else {
-                    selectedDiscountPercent = undefined;
-                }
-            } else {
-                selectedDiscountPercent = undefined;
-            }
+            selectedDiscountPercent = basePrice > 0 && displayPrice < basePrice
+                ? Math.round((basePrice - displayPrice) * 100 / basePrice) : undefined;
         }
     });
 

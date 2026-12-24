@@ -1,13 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { planRewardSelection } from "./reward-selection";
+import { groupGiftVariants, planRewardSelection } from "./reward-selection";
 
 const option = (id: string, extra = {}) => ({
   id, group: "group", limit: 1, locked: false, confirmed: false,
+  action: "fixed", giftProductId: undefined as string | undefined, giftSku: undefined as string | undefined,
   replaces: [] as string[], excludes: [] as string[], requires: [] as string[],
   reason: "در انتظار انتخاب", ...extra,
 });
 
 describe("reward selection", () => {
+  it("groups variants only within the same single-choice reward group", () => {
+    const rows = [
+      option("red", { action: "gift", giftProductId: "tea", giftSku: "RED" }),
+      option("discount", { action: "fixed" }),
+      option("green", { action: "gift", giftProductId: "tea", giftSku: "GREEN" }),
+      option("other", { action: "gift", giftProductId: "tea", giftSku: "OTHER", group: "other" }),
+      option("bulk", { action: "gift", giftProductId: "tea", giftSku: "BULK", limit: 2 }),
+      option("duplicate", { action: "gift", giftProductId: "tea", giftSku: "RED" }),
+    ];
+    expect(groupGiftVariants(rows).map(group => group.map(row => row.id)))
+      .toEqual([["red", "green"], ["discount"], ["other"], ["bulk"], ["duplicate"]]);
+  });
   it("explains replacement of the current choice before changing it", () => {
     expect(planRewardSelection([option("a"), option("b")], ["a"], "b", true))
       .toEqual({ kind: "confirm", conflicts: ["a"] });

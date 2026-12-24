@@ -2,7 +2,8 @@
 
 Set `STORE_RUNTIME_METRICS=1` in the Node server environment and restart the
 application to enable metrics. It is off by default. Every process writes a
-`[store-runtime]` summary approximately once per minute to its server log.
+`[store-runtime]` summary as a JSON payload approximately once per minute to
+its server log.
 Restrict access to those logs and apply the existing retention policy.
 
 The summary contains process CPU percentage, RSS and heap usage, event-loop

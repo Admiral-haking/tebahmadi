@@ -15,6 +15,7 @@ type Report = {
     remaining: number;
     held: number;
     consumed: number;
+    stock?: Record<string, number>;
   }[];
   recent: {
     _id: string;
@@ -35,10 +36,12 @@ export default function Operations({
   slug,
   version,
   targeted = false,
+  hasGifts = false,
 }: {
   slug: string;
   version: number;
   targeted?: boolean;
+  hasGifts?: boolean;
 }) {
   const [report, set] = useState<Report>(),
     [message, say] = useState(""),
@@ -116,6 +119,7 @@ export default function Operations({
                     budget: Number(f.get("budget")),
                     catalog: f.has("catalog"),
                     guestPricing: f.has("guestPricing"),
+                    guestRewards: f.has("guestRewards"),
                     giftFreightCap: f.get("giftFreightCap")
                       ? Number(f.get("giftFreightCap"))
                       : undefined,
@@ -149,7 +153,7 @@ export default function Operations({
                 ))}
                 <label>
                   سقف هزینهٔ حمل اضافهٔ هدیه در هر سفارش (تومان)
-                  <input name="giftFreightCap" type="number" min="0" />
+                  <input name="giftFreightCap" type="number" min="0" required={hasGifts} />
                   <small>
                     برای هدیهٔ فیزیکی الزامی است. صفر یعنی فقط بدون افزایش هزینهٔ
                     حمل.
@@ -163,11 +167,17 @@ export default function Operations({
                 </label>
                 <label>
                   <input type="checkbox" name="catalog" disabled={targeted} />
-                  نمایش قیمت مشروط در فروشگاه برای نسخهٔ دارای بالاترین اولویت
+                  نمایش قیمت جشنواره در فروشگاه
                 </label>
                 <label>
                   <input type="checkbox" name="guestPricing" disabled={targeted} />
-                  اعمال قیمت کالا برای مهمان، فقط در جشنوارهٔ بدون قوانین فردی، هدیه و ارسال
+                  اعمال قیمت عمومی برای مهمان
+                </label>
+                {targeted && <small>قیمت دارای شرط مشتری یا سبد فقط هنگام ارزیابی سبد اعمال می‌شود.</small>}
+                <label>
+                  <input type="checkbox" name="guestRewards" disabled={targeted || !hasGifts} />
+                  هدیه‌های امن و انتخاب هدیه برای مهمان
+                  <small>برای مهمان، همهٔ قواعد باید فقط هدیه یا ارسال باشند و شرط مبلغ سبد و تعداد کالا مجاز است. SKU، بهای تأمین و موجودی هدیه را ثبت کنید.</small>
                 </label>
                 {targeted && <small>قیمت دارای شرط مشتری یا سبد فقط هنگام ارزیابی سبد اعمال می‌شود.</small>}
                 <label>
@@ -198,6 +208,9 @@ export default function Operations({
               نسخه {r.version} · مانده {r.remaining.toLocaleString("fa")} · رزرو{" "}
               {r.held.toLocaleString("fa")} · مصرف{" "}
               {r.consumed.toLocaleString("fa")} تومان
+              {r.stock && Object.keys(r.stock).length > 0 && <p>
+                موجودی باقی‌ماندهٔ هدایا: {Object.entries(r.stock).map(([sku, quantity]) => `${sku}: ${quantity.toLocaleString("fa-IR")}`).join(" · ")}
+              </p>}
               {r.enabled ? (
                 <button
                   disabled={busy}

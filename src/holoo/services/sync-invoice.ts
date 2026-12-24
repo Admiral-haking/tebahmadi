@@ -497,6 +497,7 @@ export async function syncInvoiceToHoloo(
         let goodsSum = 0;
 
         for (const line of invoice.lines) {
+            if (line.customGift) continue;
             const res = await resolveProductErpCode(line.sku, {
                 name: line.variantSummary ? `${line.title} - ${line.variantSummary}` : line.title,
                 price: line.unitPriceEffective,
@@ -655,6 +656,7 @@ async function buildSiteInvoiceLines(
     let goodsSum = 0;
 
     for (const line of invoice.lines) {
+        if (line.customGift) continue;
         const res = await resolveProductErpCode(line.sku, {
             name: line.variantSummary ? `${line.title} - ${line.variantSummary}` : line.title,
             price: line.unitPriceEffective,
@@ -854,6 +856,7 @@ export async function syncReturnToHoloo(
         const missing: string[] = [];
 
         for (const line of invoice.lines) {
+            if (line.customGift) continue;
             const res = await resolveProductErpCode(line.sku, {
                 name: line.variantSummary ? `${line.title} - ${line.variantSummary}` : line.title,
                 price: line.unitPriceEffective,

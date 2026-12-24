@@ -1,0 +1,36 @@
+.banner {
+  max-width: 1200px;
+  margin: 12px auto;
+  padding: clamp(18px, 4vw, 42px);
+  border: 1px solid var(--mui-palette-divider, #dce5df);
+  border-radius: 18px;
+  color: var(--mui-palette-text-primary, #19352c);
+  background: linear-gradient(110deg, #f8fbf8, #eaf3ed);
+}
+.bannerText { max-width: 760px; margin-inline: auto; text-align: center; }
+.bannerText h2 { font-size: clamp(1.25rem, 3vw, 2rem); line-height: 1.5; margin: 0; }
+.bannerText p { line-height: 1.9; margin: 8px 0 16px; }
+.bannerText a {
+  display: inline-block; padding: 9px 18px; border-radius: 24px;
+  background: var(--mui-palette-primary-main, #176b50); color: var(--mui-palette-primary-contrastText, #fff);
+  font-weight: 700; text-decoration: none;
+}
+.floating { position: fixed; inset-inline-end: 18px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 30; }
+.floating a {
+  display: grid; place-items: center; width: 58px; height: 58px; padding: 6px;
+  border-radius: 50%; color: var(--mui-palette-primary-contrastText, #fff);
+  background: var(--mui-palette-primary-main, #176b50); box-shadow: 0 5px 16px #17372b44;
+}
+.floating a svg { width: 34px; height: 34px; }
+.floating button {
+  position: absolute; top: -9px; inset-inline-end: -9px; border: 1px solid #fff;
+  border-radius: 50%; background: #24352f; color: #fff; width: 24px; height: 24px;
+  font-size: 19px; line-height: 1; cursor: pointer;
+}
+.banner a:focus-visible, .floating a:focus-visible, .floating button:focus-visible {
+  outline: 3px solid var(--mui-palette-primary-light, #52a27e); outline-offset: 3px;
+}
+@media (max-width: 640px) {
+  .banner { margin: 8px 12px; padding: 20px; }
+  .floating { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}

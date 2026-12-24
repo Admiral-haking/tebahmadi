@@ -87,7 +87,7 @@ export async function generateMetadata({ params }: Pick<ProductPageProps, "param
     }
 
     const primaryVariant = product.variants[0];
-    const productPrice = primaryVariant?.finalPrice;
+    const productPrice = primaryVariant?.campaignPrice ?? primaryVariant?.finalPrice;
     const productOldPrice = primaryVariant?.unitPrice;
     const guarantee = extractGuarantee(product);
 

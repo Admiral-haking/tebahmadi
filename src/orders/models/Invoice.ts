@@ -8,6 +8,7 @@ const lineSchema = new Schema(
   {
     productId: { type: Schema.Types.ObjectId, required: true },
     giftRule: {type:String,immutable:true},
+    customGift: { type: Boolean, default: false },
     productSlug: { type: String, required: true, trim: true },
     variantId: { type: Schema.Types.ObjectId, required: true },
     sku: { type: String, required: true, trim: true },
@@ -151,9 +152,9 @@ const invoiceSchema = new Schema(
     campaignSnapshot:{type:Schema.Types.Mixed,immutable:true},
     refundPolicySnapshot: { type: new Schema({
       version: { type: Number, required: true, min: 0 },
-      method: { type: String, enum: ['manual', 'paid_value'], required: true },
+      method: { type: String, enum: ['manual', 'paid_value', 'received_value'], required: true },
       shippingRefund: { type: String, enum: ['manual', 'full_order_only', 'never'] },
-      giftReturn: { type: String, enum: ['manual', 'require_received'] },
+      giftReturn: { type: String, enum: ['manual', 'require_received', 'require_received_before_any_refund'] },
       couponRestore: { type: String, enum: ['legacy', 'full_refund', 'retain'] },
     }, { _id: false }), immutable: true },
     zibalRefundLock: { type: String },

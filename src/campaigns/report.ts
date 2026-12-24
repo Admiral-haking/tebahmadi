@@ -29,6 +29,11 @@ export type DayReport={
   uniqueVisitors:number; landingViews:number; fortuneReadings:number; campaignViews:number;
   rewardImpressions:number; rewardSelections:number; rewardRemovals:number; checkoutStarts:number;
 } & ReturnType<typeof refundBreakdown>;
+export type PaidDayReport={
+  _id:string; orders:number; customers:number; payable:number|null;
+  grossMerchandise:number|null; netMerchandise:number|null; discount:number|null;
+  shipping:number|null; averageOrderValue:number|null; reviewOrders:number;
+};
 export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof reportPeriod>){
   const count=(s:string)=>({$sum:{$cond:[{$eq:["$status",s]},1,0]}});
   const paidSum=(field:string)=>({$sum:{$cond:[{$eq:["$status","redeemed"]},field,0]}});
@@ -55,7 +60,7 @@ export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof rep
       invoice:{$first:"$invoice"},payable:{$first:"$quote.payable"},cost:{$sum:"$quote.cost"},
       refunded:{$max:"$refunded"},restored:{$sum:"$restored"},allocated:{$first:"$allocated"},pools:{$addToSet:"$pool"},
       campaignSavings:{$sum:{$ifNull:["$part.savings",0]}},shippingSavings:{$sum:{$ifNull:["$part.shippingSavings",0]}},
-      giftRetail:{$sum:{$reduce:{input:{$ifNull:["$part.gifts",[]]},initialValue:0,in:{$add:["$$value",{$ifNull:["$$this.retail",0]}]}}}},
+      giftRetail:{$sum:{$reduce:{input:{$ifNull:["$part.gifts",[]]},initialValue:0,in:{$add:["$$value",{$multiply:[{$ifNull:["$$this.retail",0]},{$ifNull:["$$this.quantity",1]}]}]}}}},
     }},
     {$set:{"invoice.lines":{$filter:{input:{$ifNull:["$invoice.lines",[]]},as:"line",cond:reportLineInPools("$$line.giftRule","$pools")}}}},
     {$set:{giftLines}},
@@ -121,6 +126,42 @@ export async function dailyReport(db:Db,pools:string[],period:z.infer<typeof rep
     campaignViews:day.campaignViews??0,rewardImpressions:day.rewardImpressions??0,rewardSelections:day.rewardSelections??0,
     rewardRemovals:day.rewardRemovals??0,checkoutStarts:day.checkoutStarts??0,
   })).sort((a,b)=>b._id.localeCompare(a._id));
+}
+
+// Financial sales use the invoice's verified paidAt, not the earlier campaign
+// reservation timestamp. This is deliberately separate from the funnel report.
+export async function paymentDayReport(db:Db,pools:string[],period:z.infer<typeof reportPeriod>) {
+  if (!pools.length) return [] as PaidDayReport[];
+  const safeMoney = (field:string) => ({$cond:[{$isNumber:field},{$and:[
+    {$gte:[field,0]},{$lte:[field,Number.MAX_SAFE_INTEGER]},{$eq:[field,{$trunc:field}]},
+  ]},false]});
+  const valid = {$and:[
+    safeMoney("$grandTotal"),safeMoney("$subtotal"),safeMoney("$discountTotal"),safeMoney("$shippingTotal"),
+    {$lte:["$discountTotal","$subtotal"]},
+  ]};
+  return db.collection("invoices").aggregate<PaidDayReport>([
+    {$match:{status:{$in:["paid","refunded"]},paidAt:{$gte:period.from,$lt:period.until},
+      $or:[{"campaignSnapshot.pool":{$in:pools}},{"campaignSnapshot.components.pool":{$in:pools}}]}},
+    {$set:{reportValid:valid}},
+    {$group:{_id:{$dateToString:{date:"$paidAt",format:"%Y-%m-%d",timezone:"Asia/Tehran"}},
+      orders:{$sum:1},accounts:{$addToSet:{$cond:[{$ne:[{$ifNull:["$userId",null]},null]},"$userId",null]}},
+      reviewOrders:{$sum:{$cond:["$reportValid",0,1]}},
+      payable:{$sum:{$cond:["$reportValid","$grandTotal",0]}},
+      grossMerchandise:{$sum:{$cond:["$reportValid","$subtotal",0]}},
+      netMerchandise:{$sum:{$cond:["$reportValid",{$subtract:["$subtotal","$discountTotal"]},0]}},
+      discount:{$sum:{$cond:["$reportValid","$discountTotal",0]}},
+      shipping:{$sum:{$cond:["$reportValid","$shippingTotal",0]}},
+    }},
+    {$set:{customers:{$size:{$setDifference:["$accounts",[null]]}},
+      averageOrderValue:{$cond:[{$and:[{$eq:["$reviewOrders",0]},{$gt:["$orders",0]}]},{$divide:["$payable","$orders"]},null]},
+      payable:{$cond:[{$eq:["$reviewOrders",0]},"$payable",null]},
+      grossMerchandise:{$cond:[{$eq:["$reviewOrders",0]},"$grossMerchandise",null]},
+      netMerchandise:{$cond:[{$eq:["$reviewOrders",0]},"$netMerchandise",null]},
+      discount:{$cond:[{$eq:["$reviewOrders",0]},"$discount",null]},
+      shipping:{$cond:[{$eq:["$reviewOrders",0]},"$shipping",null]},
+    }},
+    {$project:{accounts:0}},{$sort:{_id:1}},
+  ],{maxTimeMS:4000,allowDiskUse:true}).toArray();
 }
 
 export type RewardReport={_id:string;title:string;action:string;assigned:number;redeemed:number;released:number;value:number};

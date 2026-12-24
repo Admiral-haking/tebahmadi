@@ -157,10 +157,7 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
               aspectRatio: { xs: '16 / 9', md: '16 / 6' },
               borderRadius: { xs: 3, sm: 4, md: 5 },
               overflow: 'hidden',
-              bgcolor: '#F6F7F1',
-              border: '1px solid',
-              borderColor: 'divider',
-              boxShadow: '0 10px 32px rgba(42, 90, 68, 0.08)',
+              bgcolor: 'background.default',
               touchAction: 'pan-y pinch-zoom',
             }}
           >
@@ -185,7 +182,7 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
                     objectFit: 'contain',
                     objectPosition: "center",
                     display: 'block',
-                    backgroundColor: '#F6F7F1',
+                    backgroundColor: 'transparent',
                   }}
                   onError={() => {
                     if (!useFallbackImage) setFailedSlideId(activeId);
@@ -281,67 +278,6 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
               </Stack>
             )}
 
-            {items.length > 1 && (
-              <>
-                <IconButton
-                  aria-label="بنر قبلی"
-                  onClick={() => setIndex((prev) => (prev === 0 ? items.length - 1 : prev - 1))}
-                  sx={{
-                    position: 'absolute',
-                    right: { xs: 8, sm: 14 },
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    zIndex: 2,
-                    bgcolor: 'rgba(255, 255, 255, 0.9)',
-                    backdropFilter: 'blur(8px)',
-                    color: 'primary.main',
-                    boxShadow: '0 4px 14px rgba(0, 0, 0, 0.12)',
-                    width: 44,
-                    height: 44,
-                    minWidth: 44,
-                    minHeight: 44,
-                    transition: 'all 160ms ease',
-                    '&:hover': {
-                      bgcolor: '#FFFFFF',
-                      transform: 'translateY(-50%) scale(1.08)',
-                    },
-                  }}
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                    <path d="m9 18 6-6-6-6" />
-                  </svg>
-                </IconButton>
-
-                <IconButton
-                  aria-label="بنر بعدی"
-                  onClick={() => setIndex((prev) => (prev + 1) % items.length)}
-                  sx={{
-                    position: 'absolute',
-                    left: { xs: 8, sm: 14 },
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    zIndex: 2,
-                    bgcolor: 'rgba(255, 255, 255, 0.9)',
-                    backdropFilter: 'blur(8px)',
-                    color: 'primary.main',
-                    boxShadow: '0 4px 14px rgba(0, 0, 0, 0.12)',
-                    width: 44,
-                    height: 44,
-                    minWidth: 44,
-                    minHeight: 44,
-                    transition: 'all 160ms ease',
-                    '&:hover': {
-                      bgcolor: '#FFFFFF',
-                      transform: 'translateY(-50%) scale(1.08)',
-                    },
-                  }}
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" width={22} height={22} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                    <path d="m15 18-6-6 6-6" />
-                  </svg>
-                </IconButton>
-              </>
-            )}
           </Box>
         </Stack>
       </Container>

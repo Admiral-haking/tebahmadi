@@ -2,17 +2,10 @@ import { z } from "zod";
 import { appearanceSchema } from "./appearance-schema";
 import { targetingSchema } from "./targeting";
 import { landingInformationSchema } from "./landing-information";
-export const fields = {
-  subtotal: "جمع سبد",
-  eligible: "مبلغ مشمول",
-  quantity: "تعداد",
-  shipping: "هزینه ارسال",
-  spent: "خرید قبلی",
-  budget: "مانده بودجه",
-  orders: "تعداد سفارش",
-  weight: "وزن",
-  participations: "دفعات شرکت",
-};
+import { fields } from "./scenario-fields";
+import { formulaSchema } from "./formula";
+import { transitionsSchema, transitionErrors } from "./workflow-transitions";
+export { fields } from "./scenario-fields";
 export const policies = {
   cumulative: "تجمیعی",
   exclusive: "انحصاری",
@@ -99,8 +92,9 @@ const condition = z
     operand: money,
     op: z.enum(Object.keys(operators) as [keyof typeof operators]),
     value: money,
+    formula: formulaSchema.optional(),
   })
-  .refine((c) => c.math !== "divide" || c.operand !== 0, "تقسیم بر صفر");
+  .refine((c) => !!c.formula || c.math !== "divide" || c.operand !== 0, "تقسیم بر صفر");
 export const rule = z
   .strictObject({
     id,
@@ -120,6 +114,11 @@ export const rule = z
     amount: money,
     cap: money,
     cost: money,
+    giftSource: z.enum(["catalog", "custom"]).optional(),
+    giftQuantity: z.int().min(1).max(1000).optional(),
+    giftStock: z.int().nonnegative().max(1_000_000).optional(),
+    giftRetail: money.optional(),
+    giftWeightGrams: z.int().min(1).max(50000).optional(),
     base: field,
     sku: z.string().max(80),
   })
@@ -128,6 +127,14 @@ export const rule = z
     "درصد یا سقف نامعتبر",
   )
   .superRefine((r, ctx) => {
+    if (r.action === "gift" && r.giftSource === "custom" &&
+        (!r.sku.startsWith("MANUAL-GIFT-") || r.cost <= 0 || r.giftWeightGrams === undefined))
+      ctx.addIssue({ code: "custom", message: "عنوان، هزینهٔ تأمین و وزن هدیهٔ دستی را کامل کنید." });
+    if (r.action === "gift" && r.giftSource === "custom" && r.giftStock === undefined)
+      ctx.addIssue({ code: "custom", message: "موجودی و بهای گیفت دستی را کامل کنید." });
+    if ((r.action !== "gift" || r.giftSource !== "custom") &&
+        (r.giftRetail !== undefined || r.giftWeightGrams !== undefined || r.giftStock !== undefined))
+      ctx.addIssue({ code: "custom", message: "ارزش و وزن فقط برای گیفت دستی مجاز است." });
     const seen = new Set<string>();
     const fail = () =>
       ctx.addIssue({
@@ -159,8 +166,13 @@ export const group = z.strictObject({
   title,
   policy: z.enum(Object.keys(policies) as [keyof typeof policies]),
   limit: z.int().min(1).max(64),
+  minSelections: z.int().min(1).max(64).optional(),
   lock: z.boolean(),
   rules: z.array(rule).max(64),
+}).superRefine((value, ctx) => {
+  if (value.minSelections !== undefined &&
+      (value.policy !== "choice" || value.minSelections > value.limit || value.minSelections > value.rules.length))
+    ctx.addIssue({ code: "custom", message: "حداقل انتخاب باید در گروه انتخاب مشتری و حداکثر برابر سقف و تعداد گزینه‌ها باشد." });
 });
 export const scenario = z.strictObject({
   values: z.strictObject(
@@ -198,6 +210,7 @@ export const definition = z
     homeBanner: z.boolean().optional(),
     bannerLabel: title.optional(),
     floatingButton: z.boolean().optional(),
+    requireFortune: z.boolean().optional(),
     maxReadings: z.int().min(1).max(1000).optional(),
     copy: z
       .strictObject({
@@ -230,10 +243,13 @@ export const definition = z
     start: z.iso.datetime().nullable(),
     end: z.iso.datetime().nullable(),
     groups: z.array(group).max(24),
+    transitions: transitionsSchema.optional(),
     scenarios: z.array(z.strictObject({ title, input: scenario })).max(12),
   })
   .superRefine((d, ctx) => {
     const fail = (message: string) => ctx.addIssue({ code: "custom", message });
+    if (d.requireFortune && d.slug !== "yalda")
+      fail("اتصال فال فقط برای جشنواره یلدا در دسترس است.");
     if (d.start && d.end && Date.parse(d.end) <= Date.parse(d.start))
       fail("پایان باید پس از شروع باشد");
     if (d.homeBanner && !d.bannerLabel)
@@ -246,6 +262,11 @@ export const definition = z
     )
       fail("کالا تکراری است");
     const rules = d.groups.flatMap((g) => g.rules);
+    const manualGiftSkus = rules.filter((r) => r.action === "gift" && r.giftSource === "custom")
+      .map((r) => r.sku);
+    if (new Set(manualGiftSkus).size !== manualGiftSkus.length)
+      fail("شناسهٔ گیفت دستی تکراری است");
+    for (const error of transitionErrors(d.groups, d.transitions)) fail(error);
     const all = new Set(rules.map((r) => r.id));
     if (
       rules.length > 64 ||

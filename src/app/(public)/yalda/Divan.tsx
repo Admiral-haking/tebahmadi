@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/auth/auth-context";
 import { useLoginDialog } from "@/auth/login-dialog";
 import type { readFortune } from "@/campaigns/fortune";
@@ -19,6 +20,7 @@ export default function Divan({
   appearance = defaultAppearance,
   information,
   preview,
+  requireFortune = false,
   children,
 }: {
   slug: string;
@@ -28,16 +30,19 @@ export default function Divan({
   appearance?: Appearance;
   information?: LandingInformation;
   preview: boolean;
+  requireFortune?: boolean;
   children?: ReactNode;
 }) {
   const [poem, setPoem] = useState<ReturnType<typeof readFortune>>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [giftOpen, setGiftOpen] = useState(false);
+  const [claiming, setClaiming] = useState(false);
   const [customArtFailed, setCustomArtFailed] = useState(false);
   const audio = useAmbientAudio(appearance.volume);
   const { user, status } = useAuth();
   const { openLogin } = useLoginDialog();
+  const router = useRouter();
   const skip=useRef<(()=>void)|null>(null);
   const result = useRef<HTMLHeadingElement>(null);
   const giftHeading = useRef<HTMLHeadingElement>(null);
@@ -82,7 +87,7 @@ export default function Divan({
     const rows = [
       "غزل شمارهٔ " + poem.number.toLocaleString("fa-IR") + " حافظ",
       ...poem.lines,
-      "گنجور · ویکی‌درج",
+      poem.attribution ?? "گنجور · ویکی‌درج",
     ];
     const text = rows.join("\n");
     try {
@@ -112,6 +117,24 @@ export default function Divan({
     } catch (e) {
       if ((e as Error).name !== "AbortError")
         setMessage("این امکان در مرورگر شما در دسترس نیست.");
+    }
+  }
+  async function continueToGifts() {
+    if (claiming) return;
+    setClaiming(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/campaigns/yalda/claim", { method: "POST" });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        setMessage(data?.error ?? "بررسی هدایا ممکن نشد.");
+        return;
+      }
+      router.push("/cart?campaign=" + encodeURIComponent(slug));
+    } catch {
+      setMessage("بررسی هدایا ممکن نشد. دوباره تلاش کن.");
+    } finally {
+      setClaiming(false);
     }
   }
   return (
@@ -158,8 +181,8 @@ export default function Divan({
           {poem.lines.map((line, i) => (
             <div key={i}>{line}</div>
           ))}
-          <a href={"https://ganjoor.net/hafez/ghazal/sh" + poem.number}>
-            گنجور • ویکی‌درج
+          <a href={poem.sourceUrl ?? ("https://ganjoor.net/hafez/ghazal/sh" + poem.number)} rel="noopener noreferrer">
+            {poem.attribution ?? "گنجور • ویکی‌درج"}
           </a>
           <h3>{copy.reflection}</h3>
           <p>{poem.reflection}</p>
@@ -173,17 +196,19 @@ export default function Divan({
       <button disabled={busy} onClick={read}>
         {busy ? "در حال گشودن دیوان…" : poem ? copy.again : copy.read}
       </button>
-      {poem && copy.gift && <section className={s.giftSection}>
+      {poem && copy.gift && <section className={s.giftSection} aria-label={copy.gift.title}>
         <p>{copy.gift.intro}</p>
         <GiftArtwork key={[appearance.giftClosedArtworkId, appearance.giftOpenArtworkId].join(":")}
           open={giftOpen} appearance={appearance} />
-        {!giftOpen && <button aria-expanded={false} aria-controls="yalda-gift-result"
+        {!giftOpen && <button aria-controls="yalda-gift-result"
           onClick={() => setGiftOpen(true)}>{copy.gift.open}</button>}
         <div id="yalda-gift-result" hidden={!giftOpen} className={s.giftResult}>
           <h2 tabIndex={-1} ref={giftHeading}>{copy.gift.title}</h2>
           <p>{preview ? "در پیش‌نمایش هدیه واقعی صادر نمی‌شود." : "هدایای قابل استفاده و شرایط آن‌ها پس از بررسی سبد مشخص می‌شوند."}</p>
           {!preview && (user
-            ? <Link className={s.giftLink} href={"/cart?campaign=" + encodeURIComponent(slug)}>{copy.gift.continue}</Link>
+            ? requireFortune
+              ? <button className={s.giftLink} disabled={claiming} onClick={() => void continueToGifts()}>{copy.gift.continue}</button>
+              : <Link className={s.giftLink} href={"/cart?campaign=" + encodeURIComponent(slug)}>{copy.gift.continue}</Link>
             : <button disabled={status === "idle" || status === "loading"}
                 onClick={() => openLogin(() => giftHeading.current?.focus())}>
                 ورود برای بررسی هدایا

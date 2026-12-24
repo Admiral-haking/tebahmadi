@@ -3,7 +3,7 @@ import CartRecoveryPrompt from "@/components/cart/CartRecoveryPrompt";
 import OptionalLoginPrompt from "@/auth/optional-login-prompt";
 import { loadSiteConfig } from "@/lib/cache";
 import { Suspense } from "react";
-import { YaldaFloatingEntry } from "@/components/yalda/YaldaEntries";
+import { CampaignFloatingEntry } from "@/components/campaigns/CampaignEntries";
 import { FavoritesProvider } from '@/features/favorites/FavoritesProvider';
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export default async function Layout({
             <OptionalLoginPrompt />
             <CartRecoveryPrompt />
             {config?.smartPopup?.enabled && <SmartPopup config={config.smartPopup} />}
-            <Suspense fallback={null}><YaldaFloatingEntry /></Suspense>
+            <Suspense fallback={null}><CampaignFloatingEntry /></Suspense>
         </FavoritesProvider>
     );
 }

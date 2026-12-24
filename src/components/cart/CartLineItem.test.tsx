@@ -22,6 +22,18 @@ vi.mock("@/components/image", () => ({
 import CartLineItem from "./CartLineItem";
 
 describe("CartLineItem", () => {
+  it("shows the server-quoted product saving on the matching cart line", () => {
+    const markup = renderToStaticMarkup(
+      <CartLineItem
+        line={{ productId: "product-1", productSlug: "sample", title: "گیاه", variantId: "variant-1",
+          sku: "SKU-1", priceModel: "fixed", qty: 2, unitPriceBase: 1000 }}
+        quotedPrice={{ variantId: "variant-1", base: 2000, total: 1500 }}
+      />,
+    );
+    expect(markup).toContain("۱٬۵۰۰ تومان");
+    expect(markup).toContain("۲٬۰۰۰ تومان");
+  });
+
   it("keeps cart information readable while using a lazy optimized thumbnail", () => {
     const markup = renderToStaticMarkup(
       <CartLineItem

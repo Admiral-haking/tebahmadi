@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { MongoClient, ObjectId } from 'mongodb';
+import { ensureSearchIndexes } from './search-indexes.mjs';
 
 // Refuse any non-loopback or non-disposable database. Never drop or overwrite data.
 const uri = process.env.E2E_MONGO_URI ?? '';
@@ -18,12 +19,20 @@ try {
   const db = client.db();
   if ((await db.listCollections({}, { nameOnly: true }).toArray()).length)
     throw Error('E2E database is not empty; use a fresh e2e_ database');
+  await ensureSearchIndexes(db);
+  if ((await ensureSearchIndexes(db)).some(result => result.status !== 'existing'))
+    throw Error('Search index setup must be idempotent');
+  await db.collection('blog_posts').insertOne({
+    title: 'راهنمای نعناع آزمایشی', slug: 'e2e-mint', content: 'محتوای آزمایشی نعناع',
+    status: 'published', publishedAt: new Date(), categories: [], createdAt: new Date(),
+  });
   await db.collection('users').insertMany([
     { _id: id(f.admin), phone: '00000000001', roles: ['admin'], fname: 'مدیر آزمایشی' },
     { _id: id(f.customer), phone: '09120000000', roles: ['customer'], fname: 'مشتری', lname: 'آزمایشی',
       state: 'تهران', city: 'تهران', address: 'نشانی آزمایشی' },
   ]);
-  await db.collection('producttypes').insertOne({ _id: id(f.type), name: 'گیاه آزمایشی', version: 1, attributes: [] });
+  await db.collection('producttypes').insertOne({ _id: id(f.type), name: 'گیاه آزمایشی', version: 1,
+    attributes: [{ key: 'color', label: 'رنگ', kind: 'color', variant: true }] });
   await db.collection('products').insertOne({
     _id: id(f.product), slug: f.slug, title: f.title, productTypeId: id(f.type), typeVersion: 1,
     status: 'active', categories: [], variants: [{ _id: id(f.variant), sku: 'E2E-HERBAL', active: true,
@@ -32,26 +41,43 @@ try {
   await db.collection('products').insertOne({
     _id: id(f.giftProduct), slug: 'e2e-gift', title: 'محصول هدیه آزمایشی', productTypeId: id(f.type), typeVersion: 1,
     status: 'active', categories: [], variants: [{ _id: id(f.giftVariant), sku: 'E2E-GIFT', active: true,
-      price: { model: 'fixed', amount: 200 }, inventory: { trackingUnit: 'unit', quantity: 5 } }],
+      attributeValues: [{ key: 'color', value: { rtlName: 'قرمز' } }],
+      price: { model: 'fixed', amount: 200 }, inventory: { trackingUnit: 'unit', quantity: 5 } },
+    { _id: id(f.giftVariantAlt), sku: 'E2E-GIFT-ALT', active: true,
+      attributeValues: [{ key: 'color', value: { rtlName: 'سبز' } }],
+      price: { model: 'fixed', amount: 220 }, inventory: { trackingUnit: 'unit', quantity: 5 } }],
   });
   await db.collection('transport_carriers').insertOne({ _id: id(f.transport), name: 'ارسال آزمایشی', isActive: true,
     pricingRows: [{ basePrice: 100, baseWeightLimit: 1000, baseWeightUnit: 'g',
       overageStepPrice: 0, overageStepWeight: 1, overageStepUnit: 'g' }] });
   const now = Date.now();
-  await db.collection('campaign_pools').insertOne({
-    _id: 'e2e_1', version: 1, enabled: true, remaining: 1000, held: 0, consumed: 0, stock: { 'E2E-GIFT': 5 },
-    timeoutMs: 600000, checkout: { refund: 'retain', stacking: 'exclusive', catalog: true, priority: 1, coupons: 'after',
+  await db.collection('campaign_pools').insertMany([{
+    _id: 'e2e_1', version: 1, enabled: true, remaining: 1000, held: 0, consumed: 0,
+    stock: { 'E2E-GIFT': 5, 'E2E-GIFT-ALT': 5 },
+    timeoutMs: 600000, checkout: { refund: 'retain', stacking: 'stack', catalog: false, priority: 1, coupons: 'after',
       limit: null, actor: 'e2e', updated: new Date(), giftFreightCap: 0,
-      mappings: [{ sku: 'E2E-GIFT', variant: f.giftVariant }] },
+      mappings: [{ sku: 'E2E-GIFT', variant: f.giftVariant }, { sku: 'E2E-GIFT-ALT', variant: f.giftVariantAlt }] },
     data: { schema: 1, slug: 'e2e', title: 'جشنواره آزمایشی', headline: 'جشنواره آزمایشی',
       start: new Date(now - 86400000).toISOString(), end: new Date(now + 86400000).toISOString(),
-      prices: [{ id: 'giftprice', name: 'محصول هدیه آزمایشی', sku: 'E2E-GIFT', price: 150 }],
+      prices: [],
       freight: null, scenarios: [], groups: [{ id: 'group', title: 'گروه آزمایشی',
         policy: 'choice', limit: 1, lock: true, rules: [{ id: 'gift', title: 'هدیه آزمایشی',
           description: '', tier: 0, priority: 0, weight: 1, join: 'all', count: 0, conditions: [], branches: [],
           requires: [], excludes: [], replaces: [], action: 'gift', amount: 0, cap: 0, cost: 100,
-          base: 'subtotal', sku: 'E2E-GIFT' }] }] },
-  });
+          base: 'subtotal', sku: 'E2E-GIFT' },
+        { id: 'gift_alt', title: 'هدیه آزمایشی سبز',
+          description: '', tier: 0, priority: 0, weight: 1, join: 'all', count: 0, conditions: [], branches: [],
+          requires: [], excludes: [], replaces: [], action: 'gift', amount: 0, cap: 0, cost: 100,
+          base: 'subtotal', sku: 'E2E-GIFT-ALT' }] }] },
+  }, {
+    _id: 'e2e_public', version: 1, enabled: true, remaining: 1000, held: 0, consumed: 0, stock: {},
+    timeoutMs: 600000, checkout: { refund: 'retain', stacking: 'stack', catalog: true, guestPricing: true,
+      priority: 2, coupons: 'after', limit: null, actor: 'e2e', updated: new Date() },
+    data: { schema: 1, slug: 'e2e-public', title: 'قیمت آزمایشی', headline: 'قیمت آزمایشی',
+      start: new Date(now - 86400000).toISOString(), end: new Date(now + 86400000).toISOString(),
+      prices: [{ id: 'giftprice', name: 'محصول آزمایشی', sku: 'E2E-GIFT', price: 150 }],
+      freight: null, scenarios: [], groups: [] },
+  }]);
 } finally { await client.close(); }
 // A loopback-only provider fixture. It cannot transfer money or contact Zibal.
 const payments = new Map();

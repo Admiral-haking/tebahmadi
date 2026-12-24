@@ -93,7 +93,8 @@ export async function scanCampaignHealth(client: MongoClient, slug: string, now 
       if (row.cancellationPending) issues.push(issue(row.pool, "refund_pending", row.order));
       if (row.status === "reserved" && +row.expires <= +now) issues.push(issue(row.pool, "expired_reservation", row.order));
     }
-    const skus = [...new Set(pools.flatMap(p => giftRules(p.data).map(r => r.sku)))];
+    const skus = [...new Set(pools.flatMap(p => giftRules(p.data)
+      .filter(r => r.giftSource !== "custom").map(r => r.sku)))];
     const variants = skus.length ? await db.collection("products").aggregate<Variant>([
       { $match: { "variants.sku": { $in: skus } } }, { $unwind: "$variants" },
       { $match: { "variants.sku": { $in: skus } } },
@@ -102,7 +103,8 @@ export async function scanCampaignHealth(client: MongoClient, slug: string, now 
         fixed: { $eq: ["$variants.price.model", "fixed"] }, stock: "$variants.inventory.quantity",
         frozen: { $ifNull: ["$variants.inventory.frozen", false] } } }, { $limit: 1281 },
     ], options).toArray() : [];
-    for (const pool of pools) for (const sku of new Set(giftRules(pool.data).map(r => r.sku))) {
+    for (const pool of pools) for (const sku of new Set(giftRules(pool.data)
+      .filter(r => r.giftSource !== "custom").map(r => r.sku))) {
       if (variants.length >= 1281) break;
       const mapping = pool.checkout?.mappings?.find(m => m.sku === sku);
       const matches = variants.filter(v => v.sku === sku);

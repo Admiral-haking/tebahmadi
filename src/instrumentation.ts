@@ -22,4 +22,14 @@ export async function register() {
     nodeProcess.on("unhandledRejection", (reason) => {
         console.error("[unhandledRejection]", reason instanceof Error ? reason.stack || reason.message : reason);
     });
+
+    // Keep Node-only monitoring out of the Edge instrumentation bundle.
+    if (process.env.NEXT_RUNTIME === "nodejs" && process.env.STORE_RUNTIME_METRICS === "1") {
+        try {
+            const { startRuntimeMetrics } = await import("./observability/runtime-metrics");
+            startRuntimeMetrics();
+        } catch {
+            console.warn("[store-runtime] Runtime monitoring unavailable");
+        }
+    }
 }
