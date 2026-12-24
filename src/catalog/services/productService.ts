@@ -668,12 +668,16 @@ export async function getProduct(id: string): Promise<ProductDocument | null> {
 export async function updateProduct(
   id: string,
   payload: unknown,
+  expectedUpdatedAt?: Date,
 ): Promise<ProductDocument | null> {
   const objectId = asProductObjectId(id);
   if (!objectId) return null;
   const product = await ProductModel.findById(objectId).exec();
   if (!product) {
     return null;
+  }
+  if (expectedUpdatedAt && product.updatedAt.getTime() !== expectedUpdatedAt.getTime()) {
+    throw new Error('stale_product_update');
   }
   const previousSlug = product.slug;
   const productType = await loadProductType(product.productTypeId.toString());
@@ -748,7 +752,10 @@ export async function updateProduct(
   };
 
 
-  const updated = await ProductModel.findByIdAndUpdate(objectId, update, { new: true, runValidators: true }).exec();
+  const updated = expectedUpdatedAt
+    ? await ProductModel.findOneAndUpdate({ _id: objectId, updatedAt: expectedUpdatedAt }, update, { new: true, runValidators: true }).exec()
+    : await ProductModel.findByIdAndUpdate(objectId, update, { new: true, runValidators: true }).exec();
+  if (!updated && expectedUpdatedAt) throw new Error('stale_product_update');
   if (updated) {
     syncStockInBackground(updated.variants);
     const categoryIds = (updated.categories ?? []).map((value) => new Types.ObjectId(value));

@@ -25,6 +25,7 @@ import {
   isAmbiguousTapinRegistrationFailure,
   safeTapinErrorMessage,
 } from '@/services/tapin/manual-registration-safety';
+import { tapinRecipientSnapshotFingerprint } from '@/assistant-ops/operations-core';
 
 type ManualTapinInput = z.infer<typeof tapinManualInvoiceRequestSchema>;
 type PreparedTapinRegistration = {
@@ -202,6 +203,18 @@ export async function POST(request: NextRequest) {
     await ensureTapinIndexes();
     let invoice = await InvoiceModel.findById(input.invoiceId).lean();
     if (!invoice) return NextResponse.json({ error: 'سفارش یافت نشد.' }, { status: 404 });
+    if (input.assistantExpectedAddressHash) {
+      try {
+        if (tapinRecipientSnapshotFingerprint(invoice.addressSnapshot) !== input.assistantExpectedAddressHash) {
+          return NextResponse.json({ error: 'نشانی سفارش پس از ساخت طرح تغییر کرده است؛ پیش‌نمایش را دوباره بسازید.' }, { status: 409 });
+        }
+      } catch (error) {
+        if (error instanceof Error && error.message === 'tapin_snapshot_secret_missing') {
+          return NextResponse.json({ error: 'تنظیم امنیتی برای بررسی نشانی در دسترس نیست.' }, { status: 503 });
+        }
+        return NextResponse.json({ error: 'نشانی گیرندهٔ سفارش کامل یا معتبر نیست.' }, { status: 409 });
+      }
+    }
     if (invoice.tapinShipment?.orderId) {
       return NextResponse.json({ data: invoice.tapinShipment, alreadyRegistered: true });
     }
@@ -211,7 +224,8 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate all invoice and admin packaging data before claiming the lock.
-    const prepared = prepareTapinRegistration(invoice, input);
+    const { assistantExpectedAddressHash: _assistantExpectedAddressHash, ...registrationInput } = input;
+    const prepared = prepareTapinRegistration(invoice, registrationInput);
     const lockToken = randomUUID();
     const manualId = prepared.payload.manual_id;
     const claimed = await InvoiceModel.findOneAndUpdate(
@@ -220,6 +234,7 @@ export async function POST(request: NextRequest) {
         'tapinShipment.orderId': { $exists: false },
         'tapinRegistrationAttempt.manualId': { $exists: false },
         'tapinRegistrationLock.token': { $exists: false },
+        ...(input.assistantExpectedAddressHash ? { addressSnapshot: invoice.addressSnapshot } : {}),
       },
       {
         $set: {
@@ -228,13 +243,23 @@ export async function POST(request: NextRequest) {
             manualId,
             state: 'registering',
             startedAt: new Date(),
-            input,
+            input: registrationInput,
           },
         },
       },
       { new: true },
     ).lean();
     if (!claimed) {
+      if (input.assistantExpectedAddressHash) {
+        const latest = await InvoiceModel.findById(input.invoiceId).select('addressSnapshot').lean();
+        try {
+          if (tapinRecipientSnapshotFingerprint(latest?.addressSnapshot) !== input.assistantExpectedAddressHash) {
+            return NextResponse.json({ error: 'نشانی سفارش هم‌زمان تغییر کرده است؛ پیش‌نمایش را دوباره بسازید.' }, { status: 409 });
+          }
+        } catch {
+          return NextResponse.json({ error: 'نشانی گیرندهٔ سفارش کامل یا معتبر نیست.' }, { status: 409 });
+        }
+      }
       return NextResponse.json(
         { error: 'برای این سفارش یک تلاش ثبت فعال یا نامشخص وجود دارد؛ ثبت مجدد انجام نشد.' },
         { status: 409 },
@@ -270,7 +295,7 @@ export async function POST(request: NextRequest) {
       return ambiguousRegistrationResponse(manualId, error);
     }
 
-    const shipment = buildPersistedShipment(parsedRegistered.data, input, prepared, new Date());
+    const shipment = buildPersistedShipment(parsedRegistered.data, registrationInput, prepared, new Date());
     try {
       const persisted = await persistTapinShipment(invoice._id.toString(), manualId, shipment);
       if (persisted.matchedCount !== 1) {

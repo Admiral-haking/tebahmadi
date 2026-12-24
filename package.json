@@ -15,6 +15,7 @@
     "digikala:import": "node scripts/import-from-digikala.js",
     "digikala:sync-daily": "node scripts/sync-dgk-daily.js",
     "catalog:seed:local": "node scripts/seed-natural-catalog.mjs",
+    "assistant:mcp": "node scripts/tab-ahmadi-assistant-mcp.mjs",
     "catalog:backfill-variant-ids": "node scripts/backfill-variant-ids.mjs",
     "test:e2e": "playwright test"
   },
@@ -23,6 +24,7 @@
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@hookform/resolvers": "^5.2.2",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@mui/icons-material": "^7.3.4",
     "@mui/material": "^7.3.3",
     "@mui/material-nextjs": "^7.3.3",

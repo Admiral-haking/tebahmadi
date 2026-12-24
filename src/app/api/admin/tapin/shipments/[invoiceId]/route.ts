@@ -23,6 +23,7 @@ import {
 import { persistTapinStatus, recordTapinSyncFailure } from '@/services/tapin/persist-status';
 import { advanceTapinInvoiceProgress } from '@/services/tapin/sync';
 import { tapinShipmentEditRequestSchema, tapinShipmentSchema } from '@/services/tapin/validation';
+import { tapinRecipientFromAddressSnapshot, tapinRecipientSnapshotFingerprint } from '@/assistant-ops/operations-core';
 
 type Context = { params: Promise<{ invoiceId: string }> };
 
@@ -140,6 +141,21 @@ export async function PUT(request: NextRequest, context: Context) {
     const invoice = await InvoiceModel.findById(invoiceId).lean();
     if (!invoice?.tapinShipment?.orderId) {
       return NextResponse.json({ error: 'مرسوله تاپین ثبت نشده است.' }, { status: 409 });
+    }
+    if (input.assistantExpectedAddressHash) {
+      try {
+        const currentRecipient = tapinRecipientFromAddressSnapshot(invoice.addressSnapshot);
+        const sameRecipient = currentRecipient && ['fname', 'lname', 'phone', 'state', 'city', 'address', 'postalCode']
+          .every((key) => currentRecipient[key as keyof typeof currentRecipient] === input.recipient[key as keyof typeof input.recipient]);
+        if (!sameRecipient || tapinRecipientSnapshotFingerprint(invoice.addressSnapshot) !== input.assistantExpectedAddressHash) {
+          return NextResponse.json({ error: 'نشانی سفارش پس از ساخت طرح تغییر کرده است؛ پیش‌نمایش را دوباره بسازید.' }, { status: 409 });
+        }
+      } catch (error) {
+        if (error instanceof Error && error.message === 'tapin_snapshot_secret_missing') {
+          return NextResponse.json({ error: 'تنظیم امنیتی برای بررسی نشانی در دسترس نیست.' }, { status: 503 });
+        }
+        return NextResponse.json({ error: 'نشانی گیرندهٔ سفارش کامل یا معتبر نیست.' }, { status: 409 });
+      }
     }
     const config = invoice.tapinShipment;
 

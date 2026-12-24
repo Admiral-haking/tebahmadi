@@ -26,10 +26,10 @@ export const settingsSchema=z.strictObject({
   reportHour:z.number().int().min(0).max(23).default(9),
   reports:z.array(z.enum(["daily","weekly","monthly"])).default([]),
 }).superRefine((s,ctx)=>{
-  if(Object.keys(s.roles).some(id=>!s.users.includes(id)))ctx.addIssue({code:"custom",message:"Unknown operator"});
-  if(s.destinations.length&&s.reportDestination>=s.destinations.length)ctx.addIssue({code:"custom",message:"Invalid report destination"});
-  if(s.enabled&&!s.destinations.length)ctx.addIssue({code:"custom",message:"Destination required"});
-  for(const [kind,index] of Object.entries(s.routes))if(!eventKinds.includes(kind as typeof eventKinds[number])||index>=s.destinations.length)ctx.addIssue({code:"custom",message:"Invalid route"});
+  if(Object.keys(s.roles).some(id=>!s.users.includes(id)))ctx.addIssue({code:"custom",message:"Unknown operator",path:["roles"]});
+  if(s.destinations.length&&s.reportDestination>=s.destinations.length)ctx.addIssue({code:"custom",message:"Invalid report destination",path:["reportDestination"]});
+  if(s.enabled&&!s.destinations.length)ctx.addIssue({code:"custom",message:"Destination required",path:["destinations"]});
+  for(const [kind,index] of Object.entries(s.routes))if(!eventKinds.includes(kind as typeof eventKinds[number])||index>=s.destinations.length)ctx.addIssue({code:"custom",message:"Invalid route",path:["routes",kind]});
 });
 export type Settings=z.infer<typeof settingsSchema>;
 export const defaultSettings=()=>settingsSchema.parse({});
