@@ -1,12 +1,13 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 
-import { Box, Button, Card, CardActionArea, CardContent, Container, Grid, Stack, Typography } from "@mui/material";
+import { Box, Button, Container, Stack, Typography } from "@mui/material";
 
 import { loadRootCategories } from "@/views/store/data";
 import { generatePageMetadata } from "@/seo/services/metadataGenerator";
-import Image from "next/image";
-import MediaModel from "@/models/Media";
+import CategoryArtwork from "@/components/category-artwork";
+import { BrandIcon } from "@/components/brand-icons";
+import { resolveBrandIconName } from "@/lib/brand-icons";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,6 @@ export default async function Page() {
                             alignItems: 'center',
                             justifyContent: 'center',
                             direction: 'rtl',
-                            p: 2,
                             mx: 'auto',
                             width: 80,
                             height: 80,
@@ -54,15 +54,11 @@ export default async function Page() {
                             overflow: 'hidden',
                             bgcolor: 'background.paper'
                         }}>
-                            <Image
-                                src="/tebahmadi-mark.svg"
-                                alt={category.name}
-                                fill
-                                loading="lazy"
-                                objectFit="contain"
-                                style={{ padding: '1rem' }}
-                                unoptimized={true}
-                            />
+                            <CategoryArtwork key={category.id} category={category} fallback={
+                                <Box sx={{ width: 40, height: 40, color: 'primary.main' }}>
+                                    <BrandIcon name={resolveBrandIconName(category.name, category.path)} size="100%" />
+                                </Box>
+                            } />
                         </Box>
 
 
@@ -83,28 +79,14 @@ export default async function Page() {
                     </Button>
                 ))}
             </Stack>
-            <Grid container gap={2}>
-                {categories.length === 0 && (
-                    <Grid size={{ xs: 12 }}>
-                        <Box
-                            sx={{
-                                py: 6,
-                                display: "flex",
-                                flexDirection: "column",
-                                alignItems: "center",
-                                gap: 2,
-                            }}
-                        >
-                            <Typography variant="h6">
-                                هنوز دسته‌بندی‌ای در فروشگاه فعال نشده است.
-                            </Typography>
-                            <Typography variant="body2" color="text.secondary">
-                                برای مشاهده محصولات ابتدا از بخش مدیریت دسته‌بندی ایجاد کنید.
-                            </Typography>
-                        </Box>
-                    </Grid>
-                )}
-            </Grid>
+            {categories.length === 0 && (
+                <Box sx={{ py: 6, textAlign: 'center' }}>
+                    <Typography variant="h6">هنوز دسته‌بندی‌ای در فروشگاه فعال نشده است.</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                        برای مشاهده محصولات ابتدا از بخش مدیریت دسته‌بندی ایجاد کنید.
+                    </Typography>
+                </Box>
+            )}
         </Container>
     );
 }
