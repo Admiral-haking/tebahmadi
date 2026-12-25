@@ -82,7 +82,7 @@ test('product details, favorite cards and cart lines show the public campaign pr
     return (await response.json()).cart.lines.map((line: { variantId: string }) => line.variantId);
   }).toContain(fixture.giftVariant);
   await page.goto('/cart');
-  await page.getByRole('button', { name: 'ثبت نشانی و ادامه' }).first().click();
+  await page.getByRole('button', { name: 'ادامه به نشانی و پرداخت' }).first().click();
   await page.getByLabel('کد پستی *').fill('1234567890');
   await page.getByRole('radio', { name: /ارسال آزمایشی/ }).or(
     page.getByRole('button', { name: /ارسال آزمایشی/ }),
@@ -102,6 +102,18 @@ test('guest browses a product and adds it to the cart', async ({ page, context }
   await expect(page.getByText(fixture.title, { exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'افزودن به سبد خرید' }).first().click();
   await page.goto('/cart');
+  await expect(page.getByText(fixture.title, { exact: true }).first()).toBeVisible();
+});
+
+test('customers can return from checkout and restore removed cart items', async ({ page }) => {
+  await page.goto('/product/' + fixture.slug);
+  await page.getByRole('button', { name: 'افزودن به سبد خرید' }).first().click();
+  await page.goto('/cart');
+  await page.getByRole('button', { name: 'ادامه به نشانی و پرداخت' }).click();
+  await expect(page.getByText('مرور کالاهای سفارش')).toBeVisible();
+  await page.getByRole('button', { name: 'ویرایش سبد' }).click();
+  await page.getByRole('button', { name: 'حذف ' + fixture.title, exact: true }).click();
+  await page.getByRole('button', { name: 'بازگرداندن' }).click();
   await expect(page.getByText(fixture.title, { exact: true }).first()).toBeVisible();
 });
 
@@ -232,7 +244,7 @@ test('customer selects and confirms a physical gift in the real cart', async ({ 
   await page.goto('/product/' + fixture.slug);
   await page.getByRole('button', { name: 'افزودن به سبد خرید' }).first().click();
   await page.goto('/cart?campaign=e2e');
-  await page.getByRole('button', { name: 'ثبت نشانی و ادامه' }).first().click();
+  await page.getByRole('button', { name: 'ادامه به نشانی و پرداخت' }).first().click();
   await page.getByLabel('کد پستی *').fill('1234567890');
   await page.getByRole('radio', { name: /ارسال آزمایشی/ }).or(
     page.getByRole('button', { name: /ارسال آزمایشی/ }),
@@ -254,7 +266,7 @@ test('customer selects and confirms a physical gift in the real cart', async ({ 
     return (await response.json()).cart.campaignSelection?.ids ?? [];
   }).toHaveLength(1);
   await page.reload();
-  await page.getByRole('button', { name: 'ثبت نشانی و ادامه' }).first().click();
+  await page.getByRole('button', { name: 'ادامه به نشانی و پرداخت' }).first().click();
   await page.getByLabel('کد پستی *').fill('1234567890');
   await page.getByRole('radio', { name: /ارسال آزمایشی/ }).or(
     page.getByRole('button', { name: /ارسال آزمایشی/ }),
@@ -274,7 +286,7 @@ test('checkout verifies the local Zibal fixture once and preserves the paid gift
     await page.goto('/product/' + fixture.slug);
     await page.getByRole('button', { name: 'افزودن به سبد خرید' }).first().click();
     await page.goto('/cart?campaign=e2e');
-    await page.getByRole('button', { name: 'ثبت نشانی و ادامه' }).first().click();
+    await page.getByRole('button', { name: 'ادامه به نشانی و پرداخت' }).first().click();
     await page.getByLabel('کد پستی *').fill('1234567890');
     await page.getByRole('radio', { name: /ارسال آزمایشی/ }).or(
       page.getByRole('button', { name: /ارسال آزمایشی/ }),

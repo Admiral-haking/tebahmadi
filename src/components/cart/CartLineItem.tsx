@@ -1,8 +1,11 @@
 'use client';
 
 import { useMemo } from 'react';
+import Link from 'next/link';
+import { toast } from 'sonner';
 import {
   Box,
+  Button,
   Grid,
   IconButton,
   Stack,
@@ -43,7 +46,7 @@ interface CartLineItemProps {
 }
 
 export default function CartLineItem({ line, mode = 'cart', availability, quotedPrice }: CartLineItemProps) {
-  const { updateQty, updateRequestedQty, removeLine, saveForLater, moveSavedToCart, removeSavedLine } = useCart();
+  const { addLine, updateQty, updateRequestedQty, removeLine, saveForLater, moveSavedToCart, removeSavedLine } = useCart();
 
   const estimate = useMemo(() => estimateCartLine(line), [line]);
   const quote = mode === 'cart' && quotedPrice?.variantId === line.variantId ? quotedPrice : undefined;
@@ -209,14 +212,15 @@ export default function CartLineItem({ line, mode = 'cart', availability, quoted
 
   return (
     <Stack
-      direction="row"
-      flexWrap="nowrap"
-      spacing={{ xs: 1.25, sm: 2 }}
       sx={{
-        p: { xs: 1.25, sm: 2 },
+        display: 'grid',
+        gridTemplateColumns: { xs: '72px minmax(0, 1fr)', sm: '92px minmax(0, 1fr)' },
+        gap: { xs: 1.25, sm: 2 },
+        p: { xs: 1.5, sm: 2 },
         border: `1px solid ${TEB_COLORS.border}`,
         borderRadius: `${TEB_RADII.md}px`,
-        bgcolor: TEB_COLORS.background,
+        bgcolor: '#FFFFFF',
+        minWidth: 0,
       }}
     >
       <Box
@@ -241,10 +245,12 @@ export default function CartLineItem({ line, mode = 'cart', availability, quoted
           style={{ objectFit: 'cover' }}
         />
       </Box>
-      <Stack flex={1} spacing={1.25} minWidth={0}>
+      <Stack minWidth={0} sx={{ display: 'contents' }}>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={1.25}>
           <Stack gap={0.5} flex={1} minWidth={0}>
-            <Typography variant="subtitle1" fontWeight={700} color={TEB_COLORS.textPrimary}>
+            <Typography variant="subtitle1" fontWeight={700} color={TEB_COLORS.textPrimary}
+              component={Link} href={`/product/${line.productSlug}`}
+              sx={{ textDecoration: 'none', '&:hover': { textDecoration: 'underline' } }}>
               {line.title}
             </Typography>
             <Typography variant="body2" color="text.secondary">
@@ -274,7 +280,8 @@ export default function CartLineItem({ line, mode = 'cart', availability, quoted
           </Stack>
         </Stack>
 
-        <Stack direction="row" flexWrap={{ xs: 'wrap', sm: 'nowrap' }} justifyContent="space-between" alignItems="center" gap={1} sx={{ width: '100%' }}>
+        <Stack direction="row" flexWrap="wrap" justifyContent="space-between" alignItems="center" gap={1}
+          sx={{ gridColumn: '1 / -1', pt: 1, borderTop: '1px solid', borderColor: 'divider' }}>
           <Stack>
             <Stack
               direction="row"
@@ -356,27 +363,41 @@ export default function CartLineItem({ line, mode = 'cart', availability, quoted
             ) : null}
           </Stack>
 
-          <IconButton
+          <Button
+            size="small"
+            color="inherit"
+            startIcon={<X size={16} />}
             aria-label={mode === 'saved' ? `حذف ذخیره‌شده ${line.title}` : `حذف ${line.title}`}
-            onClick={() => (mode === 'saved' ? removeSavedLine(line.variantId) : removeLine(line.variantId))}
+            onClick={() => {
+              if (mode === 'saved') {
+                removeSavedLine(line.variantId);
+                toast.info('کالا از ذخیره‌شده‌ها حذف شد.');
+              } else {
+                removeLine(line.variantId);
+                toast.info('کالا از سبد حذف شد.', {
+                  action: { label: 'بازگرداندن', onClick: () => addLine(line) },
+                });
+              }
+            }}
             sx={{
-              width: 40,
-              height: 40,
+              minHeight: 40,
               color: 'text.secondary',
               '&:hover': { color: TEB_COLORS.error, bgcolor: 'rgba(165, 74, 76, 0.08)' },
             }}
           >
-            <X size={18} />
-          </IconButton>
+            حذف
+          </Button>
           {mode === 'cart' ? (
-            <IconButton
+            <Button
+              size="small"
+              startIcon={<BookmarkPlus size={16} />}
               aria-label={`ذخیره ${line.title} برای بعد`}
               title="ذخیره برای بعد"
               onClick={() => saveForLater(line.variantId)}
-              sx={{ width: 40, height: 40, color: TEB_COLORS.primary }}
+              sx={{ minHeight: 40, color: TEB_COLORS.primary }}
             >
-              <BookmarkPlus size={18} />
-            </IconButton>
+              برای بعد
+            </Button>
           ) : (
             <IconButton
               aria-label={`افزودن دوباره ${line.title} به سبد`}

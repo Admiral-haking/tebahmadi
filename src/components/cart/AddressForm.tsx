@@ -31,12 +31,22 @@ export default function AddressForm({ validationAttempt = 0 }: AddressFormProps)
   const { state, setAddress } = useCart();
   const { user, status } = useAuth();
   const [values, setValues] = useState<CartAddress>(state.address ?? emptyAddress);
+  const latestValuesRef = useRef(values);
+  latestValuesRef.current = values;
   const [touched, setTouched] = useState<Partial<Record<keyof CartAddress, boolean>>>({});
   const savedAddressLoadAttemptedRef = useRef(false);
   const editedRef = useRef(false);
   const persistenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastHydratedAddressRef = useRef<string | null>(null);
   const formRef = useRef<HTMLDivElement | null>(null);
+
+  // Preserve the last edit when the customer returns to the cart before the debounce fires.
+  useEffect(() => () => {
+    if (!editedRef.current) return;
+    const latest = latestValuesRef.current;
+    const hasAnyValue = Object.values(latest).some((value) => Boolean(value?.toString().trim()));
+    setAddress(hasAnyValue ? latest : null);
+  }, [setAddress]);
 
   useEffect(() => {
     if (status !== 'authenticated' || savedAddressLoadAttemptedRef.current || state.address) return;

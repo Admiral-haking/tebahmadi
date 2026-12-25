@@ -53,7 +53,10 @@ describe("CartLineItem", () => {
     );
 
     expect(markup).toContain("روغن گیاهی نمونه");
+    expect(markup).toContain('href="/product/sample"');
     expect(markup).toContain("افزایش تعداد");
+    expect(markup).toContain("حذف روغن گیاهی نمونه");
+    expect(markup).toContain("ذخیره روغن گیاهی نمونه برای بعد");
     expect(markup).toContain('data-product-image="true"');
     expect(markup).toContain('loading="lazy"');
     expect(markup).toContain('sizes="(max-width: 600px) 72px, 92px"');

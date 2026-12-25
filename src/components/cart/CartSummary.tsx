@@ -370,9 +370,9 @@ export default function CartSummary({
     : 'پس از انتخاب روش';
 
   return (
-    <Box sx={{ p: 2 }}>
-      <Typography variant="h6" gutterBottom fontWeight={600}>
-        جمع سفارش
+    <Box sx={{ p: { xs: 1, md: 1.5 } }}>
+      <Typography variant="h6" component="h2" gutterBottom fontWeight={800}>
+        خلاصه سفارش
       </Typography>
 
       <Stack spacing={1.5}>
@@ -406,16 +406,17 @@ export default function CartSummary({
           label="تخفیف"
           value={totals.discountTotal > 0 ? `-${formatToman(totals.discountTotal)}` : formatToman(0)}
         />
-        <Line label="هزینه حمل" value={shippingDisplay} />
+        <Line label="هزینه ارسال" value={shippingDisplay} />
       </Stack>
 
       <Divider sx={{ my: 2 }} />
 
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
+      <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}
+        sx={{ bgcolor: 'action.hover', borderRadius: 2, px: 1.5, py: 1.25 }}>
         <Typography variant="subtitle1" fontWeight={700}>
           قابل پرداخت
         </Typography>
-        <Typography variant="h6" fontWeight={700}>
+        <Typography variant="h6" fontWeight={800} color="primary.main">
           {formatToman(totals.grandTotal)}
         </Typography>
       </Stack>

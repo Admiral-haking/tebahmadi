@@ -10,6 +10,11 @@ import {
   Stepper,
   Step,
   StepLabel,
+  StepButton,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   Tooltip,
   Chip,
   IconButton,
@@ -18,7 +23,9 @@ import {
   Container,
   Skeleton,
 } from "@mui/material";
-import { ShoppingBag, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import { ShoppingBag, Trash2, ChevronLeft, ChevronRight, Pencil, PackageCheck } from "lucide-react";
+import { toast } from "sonner";
+import { formatCommerceUnit } from "@/lib/format";
 import Link from "next/link";
 
 import { useCart, type CartLine } from "./useCart";
@@ -72,7 +79,8 @@ const collectVariantIdentityKeys = (variant: Record<string, unknown>): string[] 
 
 export default function CartPageContent({ campaignFocus }: { campaignFocus?: string } = {}) {
   usePaymentCleanup();
-  const { state, lines, savedLines, clear, addFixedLine, addPerUnitLine, syncLineConstraints } = useCart();
+  const { state, lines, savedLines, removeLine, addLine, addFixedLine, addPerUnitLine, syncLineConstraints } = useCart();
+  const [clearDialogOpen, setClearDialogOpen] = React.useState(false);
   const { user } = useAuth();
   const [lineQuote, setLineQuote] = React.useState<{ state: CartState; userId?: string; prices: CartLinePrice[] }>();
   const onLinePrices = React.useCallback((quotedState: CartState, userId: string | undefined, prices?: CartLinePrice[]) => {
@@ -444,7 +452,7 @@ export default function CartPageContent({ campaignFocus }: { campaignFocus?: str
       disabled={lines.length === 0}
       onClick={handleNext}
     >
-      ثبت نشانی و ادامه
+      ادامه به نشانی و پرداخت
     </Button>
   );
 
@@ -474,13 +482,13 @@ export default function CartPageContent({ campaignFocus }: { campaignFocus?: str
           }}
         >
           <Stepper alternativeLabel activeStep={activeStep} sx={{ "& .MuiStepLabel-label": { fontSize: { xs: "0.72rem", sm: "0.875rem" }, lineHeight: 1.6 } }}>
-            {steps.map((label) => (
+            {steps.map((label, index) => (
               <Step key={label}>
-                <StepLabel>
-                  <Tooltip title={label}>
-                    <span>{label}</span>
-                  </Tooltip>
-                </StepLabel>
+                <StepButton onClick={index === 0 ? handleBack : handleNext}
+                  disabled={index === 1 && lines.length === 0}
+                  aria-current={index === activeStep ? "step" : undefined}>
+                  <StepLabel>{label}</StepLabel>
+                </StepButton>
               </Step>
             ))}
           </Stepper>
@@ -545,7 +553,7 @@ export default function CartPageContent({ campaignFocus }: { campaignFocus?: str
                               size="small"
                               color="error"
                               aria-label="خالی کردن سبد"
-                              onClick={() => clear()}
+                              onClick={() => setClearDialogOpen(true)}
                               sx={{ width: 40, height: 40 }}
                             >
                               <Trash2 size={18} />
@@ -577,11 +585,6 @@ export default function CartPageContent({ campaignFocus }: { campaignFocus?: str
                       </Stack>
                     )}
                   </Stack>
-                  {lines.length > 0 ? (
-                    <Box sx={{ display: { xs: "block", md: "none" }, mt: 2 }}>
-                      {renderStepper}
-                    </Box>
-                  ) : null}
                 </Paper>
 
 
@@ -591,6 +594,34 @@ export default function CartPageContent({ campaignFocus }: { campaignFocus?: str
 
           {showAddress && (
             <Grid size={{ xs: 12, md: 8 }}>
+              <Stack spacing={2}>
+              <Paper elevation={0} sx={{
+                p: { xs: 2, md: 2.5 }, borderRadius: `${TEB_RADII.lg}px`,
+                border: `1px solid ${TEB_COLORS.border}`, bgcolor: "#FFFFFF",
+              }}>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
+                  <Stack direction="row" alignItems="center" gap={1}>
+                    <PackageCheck size={20} color={TEB_COLORS.primary} />
+                    <Typography variant="subtitle1" fontWeight={800}>مرور کالاهای سفارش</Typography>
+                  </Stack>
+                  <Button variant="outlined" size="small" startIcon={<Pencil size={16} />} onClick={handleBack}>
+                    ویرایش سبد
+                  </Button>
+                </Stack>
+                <Divider sx={{ my: 1.5 }} />
+                <Stack spacing={1}>
+                  {lines.map((line) => (
+                    <Stack key={line.variantId} direction="row" justifyContent="space-between" alignItems="center" gap={1}>
+                      <Typography variant="body2" fontWeight={700}>{line.title}</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {line.priceModel === "per_unit"
+                          ? `${(line.requestedQty ?? 0).toLocaleString("fa-IR")} ${formatCommerceUnit(line.requestedUnit ?? line.unitOfMeasure)}`
+                          : `${(line.qty ?? 1).toLocaleString("fa-IR")} عدد`}
+                      </Typography>
+                    </Stack>
+                  ))}
+                </Stack>
+              </Paper>
               <Paper
                 id="checkout-address"
                 elevation={0}
@@ -619,14 +650,6 @@ export default function CartPageContent({ campaignFocus }: { campaignFocus?: str
                         خرید بدون ورود ممکن است؛ شمارهٔ همراه برای هماهنگی و پیگیری سفارش لازم است.
                       </Typography>
                     </Stack>
-                    <Button
-                      variant="text"
-                      size="small"
-                      onClick={handleBack}
-                      sx={{ flexShrink: 0, alignSelf: { xs: "flex-start", sm: "center" } }}
-                    >
-                      ویرایش سبد
-                    </Button>
                   </Stack>
                   <AddressForm validationAttempt={addressValidationAttempt} />
                   <Divider sx={{ borderColor: TEB_COLORS.border }} />
@@ -635,6 +658,7 @@ export default function CartPageContent({ campaignFocus }: { campaignFocus?: str
                   </Box>
                 </Stack>
               </Paper>
+              </Stack>
             </Grid>
           )}
 
@@ -772,6 +796,23 @@ export default function CartPageContent({ campaignFocus }: { campaignFocus?: str
           )}
         </Grid>
       </Box>
+      <Dialog open={clearDialogOpen} onClose={() => setClearDialogOpen(false)} dir="rtl" aria-labelledby="clear-cart-title"
+        fullWidth maxWidth="xs">
+        <DialogTitle id="clear-cart-title">سبد خرید خالی شود؟</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">همه اقلام از سبد خرید خارج می‌شوند. کالاهای ذخیره‌شده برای بعد باقی می‌مانند.</Typography>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setClearDialogOpen(false)}>انصراف</Button>
+          <Button color="error" variant="contained" onClick={() => {
+            const previousLines = [...lines];
+            // Move active lines out individually so saved items and delivery details remain intact.
+            previousLines.forEach((line) => removeLine(line.variantId));
+            setClearDialogOpen(false);
+            toast.info("سبد خرید خالی شد.", { action: { label: "بازگرداندن", onClick: () => previousLines.forEach(addLine) } });
+          }}>خالی کردن سبد</Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   );
 }
