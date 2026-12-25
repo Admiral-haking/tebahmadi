@@ -31,6 +31,9 @@ import { matchesCheckoutCart } from '@/features/cart/account-cart';
 import { matchesCheckoutSelection } from '@/features/cart/campaign-selection';
 import { buildCartLinePrices, type CartLinePrice } from '@/campaigns/cart-line-prices';
 import { estimateCart } from '@/features/cart/cart-estimate';
+import { cartAttributionSchema } from '@/features/cart/cart-attribution-schema';
+import { hasPersistentCheckoutIds } from '@/features/cart/cart-recovery';
+import { isMongoObjectId } from '@/features/cart/cart-domain';
 
 const cartLineSchema = z.object({
   productId: z.string().min(1),
@@ -60,12 +63,6 @@ const cartAddressSchema = z.object({
   postalCode: z.string().optional(),
 });
 
-const attributionSchema = z.object({
-  campaign: z.string().trim().max(160).optional(),
-  source: z.string().trim().max(120).optional(),
-  medium: z.string().trim().max(120).optional(),
-});
-
 const cartStateSchema = z.object({
   campaignSelected:z.array(z.string().regex(/^(?:[a-z][a-z0-9_-]{0,47}|[a-z][a-z0-9_-]{0,79}~[a-z][a-z0-9_-]{0,47})$/)).max(2048).optional(),
   campaignToken:z.string().regex(/^[a-f0-9]{64}$/).optional(),
@@ -74,7 +71,7 @@ const cartStateSchema = z.object({
   offerCode: z.string().nullable().optional(),
   transportId: z.string().nullable().optional(),
   address: cartAddressSchema.nullable().optional(),
-  attribution: attributionSchema.optional(),
+  attribution: cartAttributionSchema,
 });
 
 type CartStateInput = z.infer<typeof cartStateSchema>;
@@ -289,7 +286,7 @@ async function getAuthUserId(): Promise<string | null> {
   if (!token) return null;
   try {
     const payload = verifyJwt(token);
-    return payload.sub;
+    return typeof payload.sub === 'string' && isMongoObjectId(payload.sub) ? payload.sub : null;
   } catch {
     return null;
   }
@@ -390,7 +387,10 @@ export type CheckoutInventoryPreflightResult =
 export async function preflightCheckoutInventoryAction(
   rawState: CartStateInput,
 ): Promise<CheckoutInventoryPreflightResult> {
-  const parsed = cartStateSchema.parse(rawState);
+  const validation = cartStateSchema.safeParse(rawState);
+  if (!validation.success) return { ok: false, error: 'اطلاعات سبد معتبر نیست. لطفاً سبد را بررسی کنید.' };
+  const parsed = validation.data;
+  if (!hasPersistentCheckoutIds(parsed.lines, parsed.transportId)) return { ok: false, error: 'شناسه کالا یا روش ارسال معتبر نیست. سبد را بررسی کنید.' };
   if (parsed.lines.length === 0) return { ok: false, error: 'سبد خرید شما خالی است.' };
 
   try {
@@ -412,9 +412,11 @@ export async function preflightCheckoutInventoryAction(
 }
 
 export async function priceCartAction(rawState: CartStateInput): Promise<PriceCartResult> {
-  const parsed = cartStateSchema.parse(rawState);
-
+  const validation = cartStateSchema.safeParse(rawState);
+  if (!validation.success) return { status: 'error', estimate: { subtotal: 0, discount: 0 }, message: 'اطلاعات سبد معتبر نیست. لطفاً سبد را بررسی کنید.' };
+  const parsed = validation.data;
   const estimate = computeEstimate(parsed.lines);
+  if (!hasPersistentCheckoutIds(parsed.lines, parsed.transportId)) return { status: 'error', estimate, message: 'شناسه کالا یا روش ارسال معتبر نیست. کالا را دوباره از فروشگاه انتخاب کنید.' };
 
   if (parsed.lines.length === 0) {
     return { status: 'empty', estimate };
@@ -501,7 +503,10 @@ export async function checkoutAndPayAction(
   gateway: PaymentGateway = 'zibal',
   checkoutAttemptKey?: string,
 ): Promise<CheckoutResult> {
-  const parsed = cartStateSchema.parse(rawState);
+  const validation = cartStateSchema.safeParse(rawState);
+  if (!validation.success) return { ok: false, error: 'اطلاعات سبد معتبر نیست. لطفاً سبد را بررسی کنید.' };
+  const parsed = validation.data;
+  if (!hasPersistentCheckoutIds(parsed.lines, parsed.transportId)) return { ok: false, error: 'شناسه کالا یا روش ارسال معتبر نیست. کالا را دوباره از فروشگاه انتخاب کنید.' };
 
   if (parsed.lines.length === 0) {
     return { ok: false, error: 'سبد خرید شما خالی است.' };

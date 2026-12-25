@@ -1,3 +1,4 @@
+import { recoverPersistentCart } from './cart-recovery';
 import { MongoServerError, type Db, type ObjectId } from 'mongodb';
 import { applyAccountCartOperation, emptyAccountCartDocument,
   type AccountCartDocument, type AccountCartOperation } from './account-cart';
@@ -8,7 +9,7 @@ export async function readAccountCart(db: Db, owner: ObjectId): Promise<AccountC
   const row = await db.collection<StoredCart>('account_carts').findOne({ _id: owner });
   if (!row) return emptyAccountCartDocument();
   const { cart, revision, receipts, guestImports } = row;
-  return { cart, revision, receipts, guestImports };
+  return { cart: recoverPersistentCart(cart).cart, revision, receipts, guestImports };
 }
 
 // The revision, receipt and cart are committed in one document, including on standalone MongoDB.

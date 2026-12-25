@@ -1,12 +1,11 @@
 import { z } from 'zod';
 import type { AccountCartOperation } from './account-cart';
+import { cartAttributionSchema as attribution } from './cart-attribution-schema';
 
 const id = z.string().regex(/^[a-f\d]{24}$/i);
 const unit = z.enum(['unit', 'pair', 'kg', 'g', 'lb', 'oz', 'l', 'ml']);
 const quantity = z.number().finite().min(0).max(1_000_000);
 const constraint = z.number().finite().positive().max(1_000_000).optional();
-const attribution = z.object({ campaign: z.string().max(120).optional(),
-  source: z.string().max(120).optional(), medium: z.string().max(120).optional() });
 const selection = z.object({
   context: z.string().max(3000).regex(/^[a-zA-Z0-9_-]{1,80}:[1-9]\d*(?:,[a-zA-Z0-9_-]{1,80}:[1-9]\d*){0,31}$/),
   ids: z.array(z.string().regex(/^(?:[a-z][a-z0-9_-]{0,47}|[a-zA-Z0-9_-]{1,80}~[a-z][a-z0-9_-]{0,47})$/)).min(1).max(2048)
@@ -23,7 +22,7 @@ const line = z.object({
 });
 const cart = z.object({ lines: z.array(line).max(100), savedLines: z.array(line).max(100),
   offerCode: z.string().max(40).nullable().optional(), transportId: id.nullable().optional(),
-  attribution: attribution.optional() }).transform(value => ({ ...value, shippingPaymentMethod: 'online' as const }));
+  attribution }).transform(value => ({ ...value, shippingPaymentMethod: 'online' as const }));
 const variant = { variantId: id };
 const action = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ADD_LINE'), payload: line }),
@@ -39,7 +38,7 @@ const action = z.discriminatedUnion('type', [
   z.object({ type: z.literal('CLEAR') }),
   z.object({ type: z.literal('SET_OFFER_CODE'), code: z.string().max(40).nullable() }),
   z.object({ type: z.literal('SET_TRANSPORT_ID'), transportId: id.nullable() }),
-  z.object({ type: z.literal('SET_ATTRIBUTION'), attribution: attribution.optional() }),
+  z.object({ type: z.literal('SET_ATTRIBUTION'), attribution }),
   z.object({ type: z.literal('SET_CAMPAIGN_SELECTION'), selection: selection.optional() }),
   z.object({ type: z.literal('MERGE_GUEST'), guestId: z.string().uuid(), cart }),
 ]);
