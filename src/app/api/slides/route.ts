@@ -5,10 +5,15 @@ import { requirePermission } from '@/lib/auth';
 import { slideCreateSchema } from '@/content/validation/slideSchema';
 import { createSlide, listSlides } from '@/content/services/slideService';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  if (request.nextUrl.searchParams.get('manage') === '1') {
+    await connectMongoose();
+    await requirePermission(request, 'catalog:publish');
+    return NextResponse.json({ data: await listSlides() }, { headers: { 'Cache-Control': 'no-store' } });
+  }
   try {
     await connectMongoose();
-    const slides = await listSlides();
+    const slides = (await listSlides()).filter(slide => slide.enabled);
     return NextResponse.json({ data: slides }, {
       headers: {
         "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600",

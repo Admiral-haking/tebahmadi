@@ -10,6 +10,7 @@ import { BlogCategoryModel, type BlogCategoryDocument } from '@/content/models/B
 import { BlogPostModel, type BlogPostDocument } from '@/content/models/BlogPost';
 import { PageModel, type PageDocument } from '@/content/models/Page';
 import { SlideModel, type SlideDocument } from '@/content/models/Slide';
+import { getSlidePresentation } from '@/content/slide-presentation';
 import { MetaOverrideModel, type MetaOverrideDocument } from '@/seo/models/MetaOverride';
 import { SiteInfoModel, type SiteInfoDocument } from '@/settings/models/SiteInfo';
 import { SiteConfigModel, type SiteConfigDocument } from '@/settings/models/SiteConfig';
@@ -239,7 +240,7 @@ type SlideCacheItem = {
   href: string;
   createdAt: string;
   updatedAt: string;
-};
+} & ReturnType<typeof getSlidePresentation>;
 
 function stringifyObjectId(value: unknown): string | null {
   if (!value) return null;
@@ -252,6 +253,7 @@ const loadSlidesCached = createCachedFunction(
     const slides = await SlideModel.find({}).sort({ createdAt: -1 }).lean<SlideDocument[]>();
     return slides
       .map<SlideCacheItem | null>((slide) => {
+        if (slide.enabled === false) return null;
         const legacyMediaId = stringifyObjectId(slide.mediaId);
         const mediaDesktopId = stringifyObjectId(slide.mediaDesktopId) ?? legacyMediaId;
         const mediaMobileId = stringifyObjectId(slide.mediaMobileId) ?? mediaDesktopId;
@@ -262,6 +264,7 @@ const loadSlidesCached = createCachedFunction(
         }
 
         return {
+          ...getSlidePresentation(slide),
           id: slide._id.toString(),
           mediaId,
           mediaDesktopId,
@@ -275,7 +278,7 @@ const loadSlidesCached = createCachedFunction(
       })
       .filter((slide): slide is SlideCacheItem => Boolean(slide));
   },
-  () => ['slides'],
+  () => ['slides-presentation-v2'],
   () => [TAGS.SLIDES],
   () => [] as SlideCacheItem[],
 );

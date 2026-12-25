@@ -2,7 +2,7 @@
 
 import { Box, Container, Grid, Skeleton, Stack } from "@mui/material";
 import { Suspense } from "react";
-import InstagramBanner from "@/layout/components/instagram-banner";
+import HomeBannerLayout from "@/layout/components/home-banner-layout";
 import Categories from "./components/categories";
 import { loadSiteConfig, loadSiteInfo } from "@/lib/cache";
 import DiscountProducts from "./components/discount";
@@ -132,7 +132,7 @@ export default async function HomeView() {
     <>
       <Suspense fallback={null}><CampaignHomeBanner /></Suspense>
       <Suspense fallback={<HeroBannerFallback />}>
-        <InstagramBanner />
+        <HomeBannerLayout />
       </Suspense>
       <SocialFollowBanner links={siteInfo?.socials} brandName={siteInfo?.appName} />
       <Container

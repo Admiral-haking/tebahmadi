@@ -5,13 +5,19 @@ import Link from 'next/link';
 import useSWR from 'swr';
 import { Box, Container, IconButton, Skeleton, Stack } from '@mui/material';
 import { Pause, Play } from 'lucide-react';
+import { slideAspectRatio, type SlideFit, type SlidePlacement, type SlideRatio } from '@/content/slide-presentation';
 
-type SlideItem = {
+export type SlideItem = {
   id: string;
   href?: string;
   mediaId?: string;
   mediaDesktopId?: string;
   mediaMobileId?: string;
+  placement?: SlidePlacement;
+  ratio?: SlideRatio;
+  fit?: SlideFit;
+  enabled?: boolean;
+  priority?: number;
 };
 
 type SlideResponse = {
@@ -41,7 +47,7 @@ const fetcher = async (url: string): Promise<SlideResponse> => {
   return response.json();
 };
 
-export default function InstagramBannerCarousel({ initialSlides }: { initialSlides?: SlideItem[] }) {
+export default function InstagramBannerCarousel({ initialSlides, embedded = false }: { initialSlides?: SlideItem[]; embedded?: boolean }) {
   const { data, isLoading } = useSWR('/api/slides', fetcher, {
     revalidateOnFocus: false,
     dedupingInterval: 60_000,
@@ -55,7 +61,8 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   const items = useMemo<SlideItem[]>(() => {
-    const list = data?.data ?? [];
+    const list = (data?.data ?? []).filter(slide => slide.enabled !== false && (!slide.placement || slide.placement === 'hero'))
+      .sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
     const valid = list.filter((slide) => {
       return Boolean(
         normalizeMediaId(slide.mediaDesktopId)
@@ -139,8 +146,8 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
   const hasDots = items.length > 1;
 
   return (
-    <Box sx={{ width: '100%', py: { xs: 1.5, md: 2 } }}>
-      <Container maxWidth="lg" sx={{ px: { xs: 1.5, sm: 2 } }}>
+    <Box sx={{ width: '100%', py: embedded ? 0 : { xs: 1.5, md: 2 } }}>
+      <Container maxWidth={embedded ? false : 'lg'} sx={{ px: embedded ? 0 : { xs: 1.5, sm: 2 } }}>
         <Stack alignItems="center" sx={{ width: '100%', position: 'relative' }}>
           <Box
             role="region"
@@ -154,7 +161,8 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
               width: '100%',
               // These ratios match the upload guidance in the slide manager.
               // Mobile uses its own 16:9 asset; desktop uses the 16:6 banner.
-              aspectRatio: { xs: '16 / 9', md: '16 / 6' },
+              aspectRatio: { xs: active?.ratio && active.ratio !== '16:6' ? slideAspectRatio(active.ratio) : '16 / 9',
+                md: slideAspectRatio(active?.ratio ?? '16:6') },
               borderRadius: { xs: 3, sm: 4, md: 5 },
               overflow: 'hidden',
               bgcolor: 'background.default',
@@ -179,7 +187,7 @@ export default function InstagramBannerCarousel({ initialSlides }: { initialSlid
                     width: '100%',
                     height: '100%',
                     // Preserve the entire uploaded artwork on every viewport.
-                    objectFit: 'contain',
+                    objectFit: active?.fit ?? 'contain',
                     objectPosition: "center",
                     display: 'block',
                     backgroundColor: '#F6F7F1',

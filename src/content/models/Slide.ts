@@ -1,4 +1,5 @@
 import mongoose, { Schema, type InferSchemaType } from 'mongoose';
+import { slidePlacements, slideRatios, slideFits } from '../slide-presentation';
 
 const COLLECTION = 'slides';
 
@@ -9,6 +10,11 @@ const slideSchema = new Schema(
     mediaDesktopId: { type: Schema.Types.ObjectId, required: false },
     mediaMobileId: { type: Schema.Types.ObjectId, required: false },
     href: { type: String, required: true, trim: true },
+    placement: { type: String, enum: [...slidePlacements], default: 'hero' },
+    ratio: { type: String, enum: [...slideRatios], default: undefined },
+    fit: { type: String, enum: [...slideFits], default: 'contain' },
+    enabled: { type: Boolean, default: true },
+    priority: { type: Number, default: 0 },
   },
   { timestamps: true },
 );

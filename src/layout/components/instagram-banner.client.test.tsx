@@ -49,4 +49,16 @@ describe('InstagramBannerCarousel', () => {
     expect(markup).toContain('alt="بنر اطلاع‌رسانی فروشگاه طب احمدی"');
     expect(markup).toContain('href="/store"');
   });
+
+  it('does not show side or disabled slides in the hero', () => {
+    const markup = renderToStaticMarkup(<InstagramBannerCarousel initialSlides={[
+      { id: 'hero', mediaDesktopId: 'hero-image', href: '/hero', placement: 'hero' },
+      { id: 'side', mediaDesktopId: 'side-image', href: '/side', placement: 'right' },
+      { id: 'off', mediaDesktopId: 'off-image', href: '/off', enabled: false },
+    ]} />);
+    expect(markup).toContain('href="/hero"');
+    expect(markup).not.toContain('href="/side"');
+    expect(markup).not.toContain('href="/off"');
+    expect(markup).not.toContain('aria-label="کنترل اسلایدها"');
+  });
 });

@@ -2,6 +2,8 @@ import { Types } from 'mongoose';
 import { revalidatePath, revalidateTag, TAGS } from '@/lib/cache';
 import { SlideModel, type SlideDocument } from '@/content/models/Slide';
 import { connectMongoose } from '@/lib/mongoose';
+import { getSlidePresentation, type SlidePresentationInput } from '../slide-presentation';
+import type { SlideCreateInput } from '../validation/slideSchema';
 
 export type SlideDTO = {
   id: string;
@@ -11,7 +13,7 @@ export type SlideDTO = {
   href: string;
   createdAt: string;
   updatedAt: string;
-};
+} & ReturnType<typeof getSlidePresentation>;
 
 type SlideSource = {
   _id: Types.ObjectId | string;
@@ -21,7 +23,7 @@ type SlideSource = {
   href: string;
   createdAt: Date | string;
   updatedAt: Date | string;
-};
+} & SlidePresentationInput;
 
 function toStringObjectId(value: Types.ObjectId | string | null | undefined): string | null {
   if (!value) return null;
@@ -41,6 +43,7 @@ function mapSlide(doc: SlideSource): SlideDTO {
     doc.updatedAt instanceof Date ? doc.updatedAt.toISOString() : new Date(doc.updatedAt).toISOString();
 
   return {
+    ...getSlidePresentation(doc),
     id,
     mediaId,
     mediaDesktopId,
@@ -51,11 +54,7 @@ function mapSlide(doc: SlideSource): SlideDTO {
   };
 }
 
-export async function createSlide(input: {
-  mediaDesktopId: string;
-  mediaMobileId?: string;
-  href: string;
-}): Promise<SlideDTO> {
+export async function createSlide(input: SlideCreateInput): Promise<SlideDTO> {
   await connectMongoose();
   const desktopObjectId = new Types.ObjectId(input.mediaDesktopId);
   const mobileObjectId = input.mediaMobileId
@@ -63,6 +62,7 @@ export async function createSlide(input: {
     : desktopObjectId;
 
   const doc = await SlideModel.create({
+    ...getSlidePresentation(input),
     mediaId: desktopObjectId,
     mediaDesktopId: desktopObjectId,
     mediaMobileId: mobileObjectId,
@@ -82,16 +82,22 @@ export async function listSlides(): Promise<SlideDTO[]> {
     .lean<SlideDocument[]>();
 
   return slides.map((slide) =>
-    mapSlide({
-      _id: slide._id,
-      mediaId: slide.mediaId,
-      mediaDesktopId: slide.mediaDesktopId,
-      mediaMobileId: slide.mediaMobileId,
-      href: slide.href,
-      createdAt: slide.createdAt,
-      updatedAt: slide.updatedAt,
-    }),
+    mapSlide(slide),
   );
+}
+
+export async function updateSlide(id: string, input: SlideCreateInput): Promise<SlideDTO | null> {
+  await connectMongoose();
+  const desktop = new Types.ObjectId(input.mediaDesktopId);
+  const mobile = input.mediaMobileId ? new Types.ObjectId(input.mediaMobileId) : desktop;
+  const doc = await SlideModel.findByIdAndUpdate(id, {
+    ...getSlidePresentation(input), mediaId: desktop, mediaDesktopId: desktop,
+    mediaMobileId: mobile, href: input.href,
+  }, { new: true, runValidators: true }).lean<SlideDocument>();
+  if (!doc) return null;
+  await revalidateTag(TAGS.SLIDES);
+  await revalidatePath('/');
+  return mapSlide(doc);
 }
 
 export async function deleteSlide(id: string): Promise<boolean> {
