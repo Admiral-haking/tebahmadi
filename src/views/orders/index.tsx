@@ -38,6 +38,7 @@ import { useAuth, useLoginDialog } from '@/auth';
 import { useCart } from '@/components/cart/useCart';
 import { BRAND } from '@/config/brand';
 import { tapinStatusPresentation } from '@/services/tapin/statuses';
+import { tapinOperationalStatus } from '@/services/tapin/operational-status';
 
 type InvoiceStatus = 'draft' | 'pending' | 'paid' | 'canceled' | 'refunded';
 
@@ -112,6 +113,7 @@ const tomanFormatter = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0
 const dateTimeFormatter = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
   dateStyle: 'medium',
   timeStyle: 'short',
+  timeZone: 'Asia/Tehran',
 });
 
 const statusMeta: Record<
@@ -936,8 +938,11 @@ export default function OrdersView() {
               const trackingCode =
                 order.tapinShipment?.barcode?.trim() ||
                 order.progress?.packagedPostedTrackingNumber?.trim();
+              const operationalStatus = order.tapinShipment
+                ? tapinOperationalStatus(order.tapinShipment.status, order.tapinShipment.statusHistory)
+                : null;
               const tapinStatus = order.tapinShipment
-                ? tapinStatusPresentation(order.tapinShipment.status)
+                ? tapinStatusPresentation(operationalStatus ?? order.tapinShipment.status)
                 : null;
               const latestProgress = progressIndex >= 0 ? progressSteps[progressIndex] : null;
               const fallbackProgress = getProgressFallback(order);
@@ -955,259 +960,83 @@ export default function OrdersView() {
                   }}
                 >
                   <Stack spacing={{ xs: 2, md: 2.25 }}>
-                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="space-between">
-                      <Stack spacing={0.5}>
-                        <Typography variant="subtitle2" color="text.secondary">
-                          شماره سفارش
-                        </Typography>
-                        <Typography variant="h5" fontWeight={700}>
+                    <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={1.5}>
+                      <Stack spacing={0.35} sx={{ minWidth: 0 }}>
+                        <Typography variant="caption" color="text.secondary">شماره سفارش</Typography>
+                        <Typography variant="h6" component="h2" fontWeight={800} dir="ltr"
+                          sx={{ overflowWrap: 'anywhere', textAlign: 'start' }}>
                           {order.number}
                         </Typography>
-                        <Typography variant="body2" color="text.secondary">
-                          {createdAt}
-                        </Typography>
+                        <Typography variant="caption" color="text.secondary">{createdAt}</Typography>
                       </Stack>
-                      <Stack spacing={1} alignItems={{ xs: 'flex-start', sm: 'flex-end' }}>
-                        <Chip
-                          label={meta.label}
-                          size="small"
-                          sx={{
-                            px: 1.5,
-                            height: 28,
-                            fontWeight: 600,
-                            backgroundColor: `rgba(var(--mui-palette-${meta.palette}-mainChannel) / 0.12)`,
-                            color: `var(--mui-palette-${meta.palette}-main)`,
-                          }}
-                        />
-                        <Typography variant="body2" color="text.secondary">
-                          {meta.helper}
-                        </Typography>
-                      </Stack>
+                      <Chip label={meta.label} size="small" sx={{
+                        fontWeight: 700, flexShrink: 0,
+                        bgcolor: `rgba(var(--mui-palette-${meta.palette}-mainChannel) / 0.12)`,
+                        color: `var(--mui-palette-${meta.palette}-main)`,
+                      }} />
                     </Stack>
 
-                    <Box
-                      component="section"
-                      aria-label="وضعیت سفارش و ارسال"
-                      sx={{ py: { xs: 1.5, md: 2 }, borderBlock: '1px solid var(--mui-palette-divider)' }}
-                    >
-                      <Stack spacing={1.5}>
-                        <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" gap={1.5}>
-                          <Stack direction="row" spacing={1.25} alignItems="center">
-                            <Box
-                              sx={{
-                                width: 42,
-                                height: 42,
-                                borderRadius: 2,
-                                display: 'grid',
-                                placeItems: 'center',
-                                bgcolor: `rgba(var(--mui-palette-${meta.palette}-mainChannel) / 0.12)`,
-                                color: `var(--mui-palette-${meta.palette}-main)`,
-                              }}
-                            >
-                              <RouteRoundedIcon />
-                            </Box>
-                            <Stack spacing={0.25}>
-                              <Typography variant="subtitle1" fontWeight={800}>
-                                {tapinStatus
-                                  ? `آخرین وضعیت تاپین: ${tapinStatus.label}`
-                                  : `وضعیت سفارش: ${latestProgress?.label ?? fallbackProgress.label}`}
-                              </Typography>
-                              <Typography variant="body2" color="text.secondary">
-                                {tapinStatus?.customerMessage ?? latestProgress?.helper ?? fallbackProgress.helper}
-                              </Typography>
-                            </Stack>
-                          </Stack>
-                          {trackingCode ? (
-                            <Button
-                              onClick={() => void copyShipmentBarcode(trackingCode)}
-                              variant="outlined"
-                              size="small"
-                              endIcon={<ContentCopyRoundedIcon />}
-                              sx={{ alignSelf: { xs: 'stretch', sm: 'center' }, borderRadius: "10px" }}
-                            >
-                              کپی کد رهگیری
-                            </Button>
-                          ) : order.status === 'paid' ? (
-                            <Chip
-                              label="کد رهگیری هنوز ثبت نشده"
-                              size="small"
-                              color="warning"
-                              variant="outlined"
-                              sx={{ alignSelf: { xs: 'flex-start', sm: 'center' } }}
-                            />
-                          ) : null}
+                    <Box component="section" aria-label="وضعیت ارسال" sx={{
+                      p: { xs: 1.5, sm: 2 }, borderRadius: 2.5,
+                      bgcolor: order.status === 'canceled' || order.status === 'refunded'
+                        ? 'rgba(var(--mui-palette-text-primaryChannel) / 0.035)'
+                        : 'rgba(var(--mui-palette-primary-mainChannel) / 0.055)',
+                      border: '1px solid rgba(var(--mui-palette-dividerChannel) / 0.7)',
+                    }}>
+                      <Stack spacing={1.25}>
+                        <Stack direction="row" alignItems="center" gap={1.25}>
+                          <Box sx={{ width: 38, height: 38, borderRadius: 2, display: 'grid', placeItems: 'center',
+                            flexShrink: 0, bgcolor: 'rgba(var(--mui-palette-primary-mainChannel) / 0.1)', color: 'primary.main' }}>
+                            <RouteRoundedIcon fontSize="small" />
+                          </Box>
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography variant="body2" fontWeight={800}>
+                              {order.status === 'paid'
+                                ? (tapinStatus?.label ?? latestProgress?.label ?? fallbackProgress.label)
+                                : 'وضعیت سفارش: ' + meta.label}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {order.status === 'paid'
+                                ? (tapinStatus?.customerMessage ?? latestProgress?.helper ?? fallbackProgress.helper)
+                                : meta.helper}
+                            </Typography>
+                          </Box>
                         </Stack>
-
-                        {order.tapinShipment && tapinStatus ? (
-                          <Box sx={{ pt: 0.5 }}>
-                            <Alert
-                              severity={tapinStatus.tone === 'neutral' ? 'info' : tapinStatus.tone}
-                              sx={{ borderRadius: 2 }}
-                            >
-                              <Typography variant="body2" fontWeight={750}>
-                                اقدام بعدی: {tapinStatus.nextStep}
-                              </Typography>
-                              <Typography variant="caption" display="block" sx={{ mt: 0.4 }}>
-                                {order.tapinShipment.syncedAt
-                                  ? `آخرین دریافت وضعیت از تاپین: ${formatDateTime(order.tapinShipment.syncedAt)}`
-                                  : 'وضعیت از تاپین دریافت شده؛ زمان همگام‌سازی در دسترس نیست.'}
-                              </Typography>
-                            </Alert>
-                            {trackingCode ? (
-                              <Stack
-                                direction={{ xs: 'column', sm: 'row' }}
-                                spacing={0.75}
-                                alignItems={{ xs: 'stretch', sm: 'center' }}
-                                justifyContent="space-between"
-                                sx={{ pt: 1.25 }}
-                              >
-                                <Typography variant="caption" color="text.secondary">
-                                  بارکد پستی مرسوله
-                                </Typography>
-                                <Typography
-                                  dir="ltr"
-                                  component="code"
-                                  sx={{ fontWeight: 800, letterSpacing: '0.04em', overflowWrap: 'anywhere' }}
-                                >
-                                  {trackingCode}
-                                </Typography>
-                              </Stack>
-                            ) : null}
-                            {order.tapinShipment.statusHistory?.length ? (
-                              <Stack spacing={0.8} sx={{ mt: 1.5 }}>
-                                <Typography variant="caption" color="text.secondary" fontWeight={700}>
-                                  وضعیت‌های دریافت‌شده از تاپین
-                                </Typography>
-                                <Typography variant="caption" color="text.secondary">
-                                  این فهرست وضعیت‌هایی را نشان می‌دهد که سایت از تاپین دریافت کرده است و ممکن است همهٔ رویدادهای قدیمی‌تر را شامل نشود.
-                                </Typography>
-                                {order.tapinShipment.statusHistory.slice(-4).reverse().map((entry, index) => {
-                                  const entryStatus = tapinStatusPresentation(entry.status);
-                                  return (
-                                    <Stack
-                                      key={`${entry.status}-${entry.changedAt}-${index}`}
-                                      direction="row"
-                                      spacing={1}
-                                      justifyContent="space-between"
-                                      alignItems="baseline"
-                                    >
-                                      <Typography variant="caption" fontWeight={index === 0 ? 750 : 500}>
-                                        {entryStatus.label}
-                                      </Typography>
-                                      <Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>
-                                        {formatDateTime(entry.changedAt)}
-                                      </Typography>
-                                    </Stack>
-                                  );
-                                })}
-                              </Stack>
-                            ) : null}
-                          </Box>
-                        ) : null}
-
                         {hasProgressTimeline ? (
-                          <Box sx={{ pt: 0.75 }}>
-                            <LinearProgress
-                              aria-label="پیشرفت آماده‌سازی و ارسال"
-                              variant="determinate"
-                              value={((progressIndex + 1) / progressSteps.length) * 100}
-                              sx={{
-                                height: 5,
-                                borderRadius: 999,
-                                backgroundColor: 'rgba(var(--mui-palette-success-mainChannel) / 0.12)',
-                                '& .MuiLinearProgress-bar': {
-                                  borderRadius: 999,
-                                  backgroundColor: 'var(--mui-palette-success-main)',
-                                },
-                              }}
-                            />
-                            <Stack
-                              component="ol"
-                              aria-label="مراحل آماده‌سازی و ارسال"
-                              direction="row"
-                              spacing={1}
-                              justifyContent="space-between"
-                              sx={{ listStyle: 'none', m: 0, p: 0, pt: 1.25 }}
-                            >
-                              {progressSteps.map((step, stepIndex) => {
-                                const StepIcon = step.icon;
-                                const complete = stepIndex < progressIndex;
-                                const active = stepIndex <= progressIndex;
-                                return (
-                                  <Stack
-                                    component="li"
-                                    key={step.key}
-                                    spacing={0.5}
-                                    alignItems="center"
-                                    textAlign="center"
-                                    sx={{ minWidth: 0, flex: 1, color: active ? 'var(--mui-palette-success-main)' : 'text.secondary' }}
-                                  >
-                                    <Box
-                                      sx={{
-                                        width: 30,
-                                        height: 30,
-                                        borderRadius: '50%',
-                                        display: 'grid',
-                                        placeItems: 'center',
-                                        bgcolor: active
-                                          ? 'rgba(var(--mui-palette-success-mainChannel) / 0.1)'
-                                          : 'rgba(var(--mui-palette-text-primaryChannel) / 0.05)',
-                                      }}
-                                    >
-                                      {complete ? <CheckRoundedIcon fontSize="small" /> : <StepIcon fontSize="small" />}
-                                    </Box>
-                                    <Typography variant="caption" fontWeight={active ? 750 : 500} sx={{ lineHeight: 1.5 }}>
-                                      {step.label}
-                                    </Typography>
-                                  </Stack>
-                                );
-                              })}
-                            </Stack>
-                          </Box>
+                          <Stack component="ol" aria-label="مراحل آماده‌سازی و ارسال" direction="row"
+                            sx={{ m: 0, p: 0, listStyle: 'none' }}>
+                            {progressSteps.map((step, index) => {
+                              const StepIcon = step.icon;
+                              const reached = index <= progressIndex;
+                              return (
+                                <Stack component="li" key={step.key} alignItems="center" spacing={0.5}
+                                  sx={{ flex: 1, minWidth: 0, color: reached ? 'primary.main' : 'text.secondary' }}>
+                                  <Box sx={{ width: 28, height: 28, borderRadius: '50%', display: 'grid', placeItems: 'center',
+                                    bgcolor: reached ? 'rgba(var(--mui-palette-primary-mainChannel) / 0.13)' : 'action.hover' }}>
+                                    {index < progressIndex ? <CheckRoundedIcon fontSize="small" /> : <StepIcon fontSize="small" />}
+                                  </Box>
+                                  <Typography variant="caption" textAlign="center" fontWeight={reached ? 700 : 400}>{step.label}</Typography>
+                                </Stack>
+                              );
+                            })}
+                          </Stack>
+                        ) : null}
+                        {order.status === 'paid' && trackingCode ? (
+                          <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'center' }}
+                            justifyContent="space-between" gap={1} sx={{ pt: 1, borderTop: '1px solid var(--mui-palette-divider)' }}>
+                            <Box sx={{ minWidth: 0 }}>
+                              <Typography variant="caption" color="text.secondary">کد رهگیری</Typography>
+                              <Typography dir="ltr" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>{trackingCode}</Typography>
+                            </Box>
+                            <Button size="small" variant="outlined" startIcon={<ContentCopyRoundedIcon />}
+                              onClick={() => void copyShipmentBarcode(trackingCode)}>کپی کد</Button>
+                          </Stack>
                         ) : null}
                       </Stack>
                     </Box>
 
-                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="space-between">
-                      <Typography variant="body2" color="text.secondary">
-                        روش ارسال: <strong>{order.transportName}</strong>
-                        {shippingLocation ? ` • مقصد: ${shippingLocation}` : ''}
-                      </Typography>
-                      {order.appliedOfferCode ? (
-                        <Chip
-                          label={`کد تخفیف: ${order.appliedOfferCode}`}
-                          size="small"
-                          sx={{
-                            backgroundColor: 'rgba(var(--mui-palette-info-mainChannel) / 0.12)',
-                            color: 'var(--mui-palette-info-main)',
-                          }}
-                        />
-                      ) : null}
-                    </Stack>
-
-                    <Stack
-                      direction={{ xs: 'column', sm: 'row' }}
-                      spacing={{ xs: 1, sm: 3 }}
-                      sx={{ py: 1.25, borderBlock: '1px solid var(--mui-palette-divider)' }}
-                    >
-                      <Box sx={{ minWidth: 0, flex: 1 }}>
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                          درگاه پرداخت
-                        </Typography>
-                        <Typography variant="body2" fontWeight={750}>
-                          {getPaymentGatewayLabel(order.paymentMethod)}
-                        </Typography>
-                      </Box>
-                      <Box sx={{ minWidth: 0, flex: 1 }}>
-                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                          نوع پرداخت هزینهٔ ارسال
-                        </Typography>
-                        <Typography variant="body2" fontWeight={750}>
-                          {getShippingPaymentLabel(order.shippingPaymentMethod)}
-                        </Typography>
-                      </Box>
-                    </Stack>
-
+                    <Box component="section" aria-label="اقلام سفارش">
+                      <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1.25 }}>اقلام سفارش</Typography>
                     <Stack
                       spacing={1.5}
                       divider={<Divider flexItem sx={{ borderStyle: 'dashed', opacity: 0.6 }} />}
@@ -1215,10 +1044,10 @@ export default function OrdersView() {
                       {order.lines.map((line, index) => (
                         <Stack
                           key={`${stringifyId(line.productId)}-${stringifyId(line.variantId)}-${index}`}
-                          direction="row"
-                          spacing={{ xs: 1, sm: 1.5 }}
+                          direction={{ xs: 'column', sm: 'row' }}
+                          spacing={{ xs: 0.75, sm: 1.5 }}
                           justifyContent="space-between"
-                          alignItems="center"
+                          alignItems={{ xs: 'stretch', sm: 'center' }}
                         >
                           <Stack direction="row" spacing={{ xs: 1, sm: 1.5 }} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
                             <Avatar
@@ -1268,7 +1097,7 @@ export default function OrdersView() {
                               </Typography>
                             </Stack>
                           </Stack>
-                          <Typography variant="body2" fontWeight={800} textAlign="end" sx={{ flexShrink: 0 }}>
+                          <Typography variant="body2" fontWeight={800} textAlign="end" sx={{ flexShrink: 0, color: 'primary.main' }}>
                             {formatPrice(order.campaignLineAmounts?.[index] ?? line.lineTotal)}
                             {order.campaignLineAmounts?.[index] !== undefined &&
                               order.campaignLineAmounts[index] !== line.lineTotal &&
@@ -1277,6 +1106,32 @@ export default function OrdersView() {
                         </Stack>
                       ))}
                     </Stack>
+
+                    </Box>
+
+                    <Box component="details" sx={{
+                      border: '1px solid var(--mui-palette-divider)', borderRadius: 2,
+                      px: 1.5, py: 1, '& summary': { cursor: 'pointer', fontWeight: 700, fontSize: 13 },
+                    }}>
+                      <Box component="summary">جزئیات ارسال و پرداخت</Box>
+                      <Stack spacing={0.75} sx={{ pt: 1.25 }}>
+                        <Typography variant="body2">روش ارسال: {order.transportName || 'ثبت نشده'}</Typography>
+                        {shippingLocation ? <Typography variant="body2">مقصد: {shippingLocation}</Typography> : null}
+                        <Typography variant="body2">درگاه پرداخت: {getPaymentGatewayLabel(order.paymentMethod)}</Typography>
+                        <Typography variant="body2">هزینه ارسال: {getShippingPaymentLabel(order.shippingPaymentMethod)}</Typography>
+                        {order.appliedOfferCode ? <Typography variant="body2">کد تخفیف: {order.appliedOfferCode}</Typography> : null}
+                        {order.status === 'paid' && order.tapinShipment?.statusHistory?.length ? (
+                          <Box>
+                            <Typography variant="body2" fontWeight={700}>تاریخچه دریافت‌شده از تاپین</Typography>
+                            {order.tapinShipment.statusHistory.slice(-6).reverse().map((entry, index) => (
+                              <Typography key={`${entry.status}-${entry.changedAt}-${index}`} variant="caption" color="text.secondary" display="block">
+                                {tapinStatusPresentation(entry.status).label} · {formatDateTime(entry.changedAt)}
+                              </Typography>
+                            ))}
+                          </Box>
+                        ) : null}
+                      </Stack>
+                    </Box>
 
                     <Box
                       component="section"

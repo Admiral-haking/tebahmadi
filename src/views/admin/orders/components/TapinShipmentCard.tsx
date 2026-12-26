@@ -38,6 +38,7 @@ import type {
   TapinShipmentView,
 } from './tapin-shipment.types';
 import { tapinStatusPresentation } from '@/services/tapin/statuses';
+import { tapinNextAdminStatus, tapinOperationalStatus } from '@/services/tapin/operational-status';
 import { normalizeIranMobile } from '@/utils/iran-mobile';
 
 type TapinInvoiceView = {
@@ -149,16 +150,6 @@ function formatShipmentDate(value?: string) {
   if (!value) return 'ثبت نشده';
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? 'ثبت نشده' : shipmentDateFormatter.format(date);
-}
-
-function tapinAdminNextStatus(status: number): { status: 1 | 2; title: string } | null {
-  if ([0, 3, 70, 71].includes(status)) {
-    return { status: 1, title: 'آمادهٔ چاپ برچسب' };
-  }
-  if (status === 1) {
-    return { status: 2, title: 'آمادهٔ تحویل به پست' };
-  }
-  return null;
 }
 
 function tapinErrorMessage(error: unknown): string {
@@ -428,10 +419,12 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
   };
 
   if (tapinShipment) {
-    const statusView = tapinStatusPresentation(tapinShipment.status);
+    const financialView = tapinStatusPresentation(tapinShipment.status);
+    const operationalStatus = tapinOperationalStatus(tapinShipment.status, tapinShipment.statusHistory);
+    const statusView = operationalStatus === null ? financialView : tapinStatusPresentation(operationalStatus);
     const statusChipColor = statusView.tone === 'neutral' ? 'default' : statusView.tone;
     const alertSeverity = statusView.tone === 'neutral' ? 'info' : statusView.tone;
-    const nextAdminStatus = tapinAdminNextStatus(tapinShipment.status);
+    const nextAdminStatus = tapinNextAdminStatus(tapinShipment.status, tapinShipment.statusHistory);
 
     return (
       <>
@@ -456,6 +449,10 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
                 sx={{ fontWeight: 750 }}
               />
             </Stack>
+
+            {[70, 71, 72].includes(tapinShipment.status) ? (
+              <Chip variant="outlined" label={`وضعیت مالی تاپین: ${financialView.label}`} sx={{ alignSelf: 'flex-start' }} />
+            ) : null}
 
             <Box
               component="dl"
@@ -520,11 +517,7 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 0.35 }}>
                       وضعیت فعلی: {statusView.label}؛ گام بعدی: {nextAdminStatus.title}.
                     </Typography>
-                    {[70, 71].includes(tapinShipment.status) ? (
-                      <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-                        اگر بسته برای چاپ برچسب آماده است، وضعیت عملیاتی بعدی را ثبت کنید.
-                      </Typography>
-                    ) : null}
+
                   </Box>
                   <Button
                     disabled={loading}

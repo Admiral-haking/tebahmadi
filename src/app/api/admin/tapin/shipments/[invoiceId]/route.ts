@@ -22,6 +22,7 @@ import {
 } from '@/services/tapin/payment';
 import { persistTapinStatus, recordTapinSyncFailure } from '@/services/tapin/persist-status';
 import { advanceTapinInvoiceProgress } from '@/services/tapin/sync';
+import { canChangeTapinAdminStatus } from '@/services/tapin/operational-status';
 import { tapinShipmentEditRequestSchema, tapinShipmentSchema } from '@/services/tapin/validation';
 import { tapinRecipientFromAddressSnapshot, tapinRecipientSnapshotFingerprint } from '@/assistant-ops/operations-core';
 
@@ -89,6 +90,9 @@ export async function PATCH(request: NextRequest, context: Context) {
     if (!invoice) return NextResponse.json({ error: 'سفارش یافت نشد.' }, { status: 404 });
     if (!invoice.tapinShipment?.orderId) {
       return NextResponse.json({ error: 'مرسوله تاپین ثبت نشده است.' }, { status: 409 });
+    }
+    if (!canChangeTapinAdminStatus(invoice.tapinShipment.status, invoice.tapinShipment.statusHistory ?? [], status)) {
+      return NextResponse.json({ error: 'این تغییر برای مرحله فعلی مرسوله مجاز نیست. وضعیت را دوباره دریافت کنید.' }, { status: 409 });
     }
     const changed = await changeTapinOrderStatus(
       invoice.tapinShipment.orderId,
