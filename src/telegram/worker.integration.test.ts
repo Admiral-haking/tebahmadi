@@ -37,6 +37,6 @@ describe.runIf(Boolean(process.env.TELEGRAM_TEST_MONGO_URI))("Telegram Mongo del
     expect(calls).toContain("editMessageText");
     const report=await buildReport(new Date(now.getTime()-1000),new Date(now.getTime()+1000));
     expect(report).toContain("فروش پرداخت‌شده");
-    expect(report).toContain("paid: 1");
+    expect(report).toContain("پرداخت‌شده · ۱");
   },30000);
 });

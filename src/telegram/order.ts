@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { tapinStatusLabel } from "@/services/tapin/statuses";
 
 export const eventKinds = ["created","pending","paid","payment_failed","payment_partial","confirmed","status_changed","edited","products_changed","preparing","packing","packed","shipped","tracking","delivered","canceled","return_requested","return_received","cancellation_requested","refunded","stock_issue","processing_error"] as const;
 export type EventKind = typeof eventKinds[number];
@@ -13,6 +14,7 @@ export function maskPhone(value: unknown) {
   return s.length>=10 ? s.slice(0,4)+"***"+s.slice(-4) : "***";
 }
 export type Order = {
+  tapinShipment?: {orderId:number;barcode?:string|null;status:number; syncedAt?:Date|string|null;statusHistory?:Array<{status:number;changedAt?:Date|string}>} | null;
   _id: unknown; number?:string; status?:string; createdAt?:Date|string; updatedAt?:Date|string; paidAt?:Date|string; refundedAt?:Date|string;
   telegramEvents?:Array<{id:string;kind:EventKind;at:Date|string;amount?:number}>;
   addressSnapshot?:{fname?:string;lname?:string;phone?:string;state?:string;city?:string};
@@ -61,6 +63,31 @@ export function orderEvents(o: Order): OrderEvent[] {
   return result.sort((a,b)=>a.at.localeCompare(b.at));
 }
 export type MessageOptions={messageTitle:string;fields:{customer:boolean;location:boolean;financial:boolean;campaign:boolean}};
+export function renderOrderSummary(o:Order, options?:MessageOptions) {
+  const e=escapeHtml;
+  const money=(n?:number)=>typeof n==="number"?new Intl.NumberFormat("fa-IR").format(n)+" تومان":"ثبت نشده";
+  const statuses:Record<string,string>={draft:"پیش‌نویس",pending:"در انتظار پرداخت",paid:"پرداخت‌شده",canceled:"لغوشده",refunded:"بازپرداخت‌شده"};
+  const progress:Record<string,string>={"in-progress":"در حال آماده‌سازی","packaged-posted":"ارسال‌شده","order-finished":"تحویل‌شده"};
+  const lines=["🛍 <b>"+e(options?.messageTitle??"سفارش")+" <code>"+e(o.number)+"</code></b>",
+    "وضعیت · "+e(statuses[o.status??""]??"نامشخص")+(progress[o.progress?.current??""]?" | "+progress[o.progress?.current??""]:"")];
+  if(options?.fields.customer!==false) {
+    const a=o.addressSnapshot;
+    lines.push("👤 "+e([a?.fname,a?.lname].filter(Boolean).join(" ")||"ثبت نشده")+" · "+maskPhone(a?.phone));
+    if(options?.fields.location!==false&&a)lines.push("📍 "+e([a.state,a.city].filter(Boolean).join("، ")));
+  }
+  lines.push("","📦 <b>اقلام</b>");
+  const items=o.lines??[];
+  for(const l of items.slice(0,6)) {
+    const variant=l.variantSummary?.replace(/\/ weightGrams: [0-9]+/g,"").trim();
+    lines.push("• "+e(String(l.title??"").slice(0,160))+(variant&&variant!==l.title?" · "+e(variant.slice(0,100)):"")+" × "+e(new Intl.NumberFormat("fa-IR").format(l.qty??l.requestedQty??1)));
+  }
+  if(items.length>6)lines.push("و "+new Intl.NumberFormat("fa-IR").format(items.length-6)+" ردیف دیگر");
+  if(options?.fields.financial!==false)lines.push("","💳 مبلغ نهایی · <b>"+money(o.grandTotal)+"</b>");
+  if(o.tapinShipment)lines.push("🚚 تاپین · "+e(tapinStatusLabel(o.tapinShipment.status)));
+  if(o.tapinShipment?.barcode||o.progress?.packagedPostedTrackingNumber)
+    lines.push("رهگیری · <code>"+e(o.tapinShipment?.barcode||o.progress?.packagedPostedTrackingNumber)+"</code>");
+  return lines.join("\n");
+}
 export function renderOrder(o:Order, baseUrl="", previousOrders?:number, options?:MessageOptions) {
   const e=escapeHtml;
   const money=(n?:number)=>typeof n==="number"?new Intl.NumberFormat("fa-IR").format(n)+" تومان":"ثبت نشده";
@@ -82,7 +109,7 @@ export function renderOrder(o:Order, baseUrl="", previousOrders?:number, options
     if(baseUrl&&l.productSlug)lines.push('<a href="'+e(baseUrl+"/product/"+encodeURIComponent(l.productSlug))+'">محصول</a>');
     if(baseUrl&&/^[a-f0-9]{24}$/i.test(String(l.productId)))lines.push('<a href="'+e(baseUrl+"/admin/catalog/products/save?id="+String(l.productId))+'">مدیریت محصول</a>');
     if(l.variantSummary)lines.push(e(l.variantSummary));
-    if(l.attributesSnapshot)lines.push(e(JSON.stringify(l.attributesSnapshot)));
+
   }
   if(o.campaignSnapshot&&options?.fields.campaign!==false) {
     lines.push("","🎁 <b>جشنواره</b> "+e(o.campaignSnapshot.title??o.campaignSnapshot.pool));

@@ -15,9 +15,9 @@ describe("Telegram Persian menu",()=>{
   });
 
   it("shows navigation and common order actions to viewers",()=>{
-    expect(labels("home","viewer")).toEqual(expect.arrayContaining(["سفارش‌ها","آماده‌سازی و ارسال","گزارش‌ها","راهنما"]));
-    expect(labels("orders","viewer")).toEqual(expect.arrayContaining(["سفارش‌های اخیر","در انتظار پرداخت","پرداخت‌شده","جزئیات سفارش","جست‌وجوی کالا"]));
-    expect(labels("orders","viewer")).toEqual(expect.arrayContaining(["تحویل‌شده","لغوشده","بازپرداخت‌شده"]));
+    expect(labels("home","viewer")).toEqual(expect.arrayContaining(["🛍 سفارش‌ها","📦 آماده‌سازی","🚚 مرسوله‌های تاپین","🔎 جست‌وجوی سریع","📊 گزارش‌ها","❔ راهنما"]));
+    expect(labels("orders","viewer")).toEqual(expect.arrayContaining(["🛍 سفارش‌های اخیر","⏳ در انتظار پرداخت","✅ پرداخت‌شده","جزئیات سفارش","جست‌وجوی کالا"]));
+    expect(labels("orders","viewer")).toEqual(expect.arrayContaining(["📬 تحویل‌شده","لغوشده","بازپرداخت‌شده"]));
   });
 
   it("hides packing actions from private viewers but keeps the shared group controls visible",()=>{

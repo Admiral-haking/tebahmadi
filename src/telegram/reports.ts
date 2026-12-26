@@ -64,9 +64,11 @@ export async function buildReport(start:Date,end:Date,fields:ReportSection[]=[..
     ]}}}}]),
   ]);
   const paid=sales[0];
+  const statusesFa:Record<string,string>={draft:"پیش‌نویس",pending:"در انتظار پرداخت",paid:"پرداخت‌شده",canceled:"لغوشده",refunded:"بازپرداخت‌شده"};
+  const n=(value:number)=>new Intl.NumberFormat("fa-IR").format(value);
   const lines=["📊 <b>گزارش فروشگاه</b>"];
-  if(fields.includes("orders"))lines.push(...statuses.map(s=>escapeHtml(s._id)+": "+s.count),"سفارش‌های پرداخت‌شده: "+(paid?.count??0),"پرداخت ناموفق: "+failed);
-  if(fields.includes("financial"))lines.push("فروش پرداخت‌شده: "+(paid?.sales??0)+" تومان","تخفیف: "+(paid?.discount??0),"ارسال: "+(paid?.shipping??0));
+  if(fields.includes("orders"))lines.push(...statuses.map(s=>escapeHtml(statusesFa[s._id]??"نامشخص")+" · "+n(s.count)),"سفارش‌های پرداخت‌شده: "+(paid?.count??0),"پرداخت ناموفق: "+failed);
+  if(fields.includes("financial"))lines.push("فروش پرداخت‌شده: "+n(paid?.sales??0)+" تومان","تخفیف: "+n(paid?.discount??0)+" تومان","ارسال: "+n(paid?.shipping??0)+" تومان");
   if(fields.includes("products"))lines.push("پرفروش‌ها:",...products.map(p=>escapeHtml(p._id)+" × "+p.qty),"تعداد اقلام فروخته‌شده: "+(sold[0]?.quantity??0));
   if(fields.includes("operations"))lines.push(
     "آماده‌نشده: "+(operations[0]?.unprepared??0),"ارسال‌نشده: "+(operations[0]?.unshipped??0),

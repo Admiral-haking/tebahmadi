@@ -5,12 +5,10 @@ import path from "node:path";
 import sharp from "sharp";
 import { InvoiceModel } from "@/orders/models/Invoice";
 import ProductModel from "@/catalog/models/Product";
-import CategoryModel from "@/catalog/models/Category";
-import { PaymentTransactionModel } from "@/models/Payment";
 import MediaModel from "@/media/models/Media";
 import { getBucket } from "@/lib/gridfs";
 import { telegram, TelegramError } from "./api";
-import { escapeHtml, eventLabels, renderOrder, type Order, type EventKind } from "./order";
+import { escapeHtml, eventLabels, renderOrderSummary, type Order, type EventKind } from "./order";
 import type { Settings } from "./config";
 import { documentKinds, makeDocument, makeInvoiceImages, type DocumentKind } from "./documents";
 
@@ -48,19 +46,6 @@ export async function deliver(db:Db,token:string,settings:Settings,job:Document)
   const raw=await InvoiceModel.findById(job.orderId).lean();
   if(!raw)throw new TelegramError(404);
   const o=raw as unknown as Order;
-  const [products,transaction]=await Promise.all([
-    ProductModel.find({_id:{$in:(o.lines??[]).map(l=>l.productId)}}).select("categories description").lean(),
-    PaymentTransactionModel.findOne({invoiceId:raw._id}).sort({createdAt:-1}).select("status gateway refId amount").lean(),
-  ]);
-  const categories=await CategoryModel.find({_id:{$in:products.flatMap(p=>p.categories??[])}}).select("name").lean();
-  const names=new Map(categories.map(c=>[String(c._id),c.name]));
-  const productCategories=new Map(products.map(p=>[String(p._id),(p.categories??[]).map(id=>names.get(String(id))).filter((v):v is string=>Boolean(v))]));
-  const descriptions=new Map(products.map(p=>[String(p._id),p.description?.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"").replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,400)]));
-  for(const line of o.lines??[]) {
-    line.categoryNames=productCategories.get(String(line.productId));
-    line.description=descriptions.get(String(line.productId));
-  }
-  if(transaction)o.transaction={status:transaction.status,gateway:transaction.gateway,refId:transaction.refId??undefined,paidAmount:transaction.status==="paid"?transaction.amount:undefined};
   if(o.campaignSnapshot?.pool) {
     const ledger=await db.collection("campaign_ledger").findOne({pool:o.campaignSnapshot.pool,order:String(raw._id)},{projection:{status:1}});
     if(ledger?.status)o.campaignSnapshot.ledgerStatus=String(ledger.status);
@@ -96,15 +81,23 @@ export async function deliver(db:Db,token:string,settings:Settings,job:Document)
   const base=(process.env.STORE_PUBLIC_URL??"").replace(/\/$/,"");
   const safeBase=/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(base)?base:"";
   const previous=await InvoiceModel.countDocuments({userId:raw.userId,createdAt:{$lt:raw.createdAt},status:"paid"});
-  let text=renderOrder(o,safeBase,previous,settings);
-  if(text.length>3900)text=renderOrder({...o,lines:[],campaignSnapshot:undefined},safeBase,previous,settings)+"\nجزئیات کامل در پنل سفارش";
+  const text=renderOrderSummary(o,settings)+(previous&&settings.fields.customer?"\nسفارش‌های قبلی · "+new Intl.NumberFormat("fa-IR").format(previous):"");
   const keyboard:Array<Array<Record<string,string>>>=[];
   if(safeBase)keyboard.push([{text:"🌐 مشاهده سفارش",url:safeBase+"/admin/orders/"+String(raw._id)}]);
   if(o.number) {
-    for(const [label,action] of [["📋 جزئیات","details"],["🧾 اسناد سفارش","documents"],["🎁 هدایا","gifts"],["🖼 تصاویر","images"],["✅ تأیید سفارش","confirm_order"],["📦 شروع آماده‌سازی","prepare"],["📦 شروع بسته‌بندی","packing"],["✅ تکمیل بسته‌بندی","packed"],["🚚 ثبت رهگیری","tracking"],["⚠️ گزارش مشکل","issue"],["❌ درخواست لغو","cancel_request"],["↩️ درخواست مرجوعی","return_request"]]) {
-      const nonce=randomBytes(16).toString("hex");
-      await db.collection("telegram_callbacks").insertOne({_id:nonce as never,chat:String(job.chatId),topicId:job.topicId??null,orderId:raw._id,action,version:String(raw.updatedAt),expiresAt:new Date(Date.now()+86400000)});
-      keyboard.push([{text:label,callback_data:"act:"+nonce}]);
+    const actions:Array<[string,string]>=[["📋 جزئیات","details"]];
+    if(o.tapinShipment)actions.push(["🚚 مرسوله تاپین","shipment_view"]);
+    if(o.status==="paid")actions.push(["📦 آماده‌سازی","prepare"]);
+    actions.push(["🧾 اسناد","documents"]);
+    if(o.campaignSnapshot?.gifts?.length&&settings.fields.campaign)actions.push(["🎁 هدایا","gifts"]);
+    for(let i=0;i<actions.length;i+=2) {
+      const row:Array<Record<string,string>>=[];
+      for(const [label,action] of actions.slice(i,i+2)) {
+        const nonce=randomBytes(16).toString("hex");
+        await db.collection("telegram_callbacks").insertOne({_id:nonce as never,chat:String(job.chatId),topicId:job.topicId??null,orderId:raw._id,action,version:String(raw.updatedAt),expiresAt:new Date(Date.now()+86400000)});
+        row.push({text:label,callback_data:"act:"+nonce});
+      }
+      keyboard.push(row);
     }
   }
   const reply_markup={inline_keyboard:keyboard};

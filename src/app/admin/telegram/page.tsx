@@ -61,7 +61,7 @@ export default function TelegramAdmin() {
     <p role="status" aria-live="polite">{message}</p>
     <section><h2>اتصال</h2>
       <label><input type="checkbox" checked={settings.enabled} onChange={e=>change({enabled:e.target.checked})}/> فعال</label>
-      <p>برای فعال‌سازی، توکن ربات و دست‌کم یک مقصد با Chat ID معتبر لازم است. توکن را فقط در همین فیلد وارد کنید.</p>
+      <p>برای فعال‌سازی، توکن ربات و دست‌کم یک مقصد با Chat ID معتبر لازم است. توکن را در پیام ارسال نکنید؛ اگر قبلاً افشا شده، از BotFather تعویضش کنید.</p>
       <p><label>توکن ربات {data.tokenConfigured?"(ذخیره شده)":"(تنظیم نشده)"} <input type="password" autoComplete="new-password" value={token} onChange={e=>setToken(e.target.value)}/></label></p>
       <label>شناسه کاربران مجاز، با ویرگول <input value={users} onChange={e=>setUsers(e.target.value)}/></label>
       {users.split(",").map(x=>x.trim()).filter(x=>/^\d+$/.test(x)).map(id=><p key={id}>{id} <select value={settings.roles?.[id]??"viewer"} onChange={e=>change({roles:{...settings.roles,[id]:e.target.value as "viewer"|"packer"|"operator"}})}>

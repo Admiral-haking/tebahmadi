@@ -83,7 +83,7 @@ describe("Telegram menu and private input flow",()=>{
     mocks.orderList=[];
     mocks.invoiceFind.mockReset().mockImplementation(()=>{
       let skip=0,limit=10;
-      const query={sort(){return query;},skip(value:number){skip=value;return query;},limit(value:number){limit=value;return query;},select(){return query;},lean:async()=>mocks.orderList.slice(skip,skip+limit)};
+      const query={sort(){return query;},skip(value:number){skip=value;return query;},limit(value:number){limit=value;return query;},maxTimeMS(){return query;},select(){return query;},lean:async()=>mocks.orderList.slice(skip,skip+limit)};
       return query;
     });
     mocks.progress.mockReset().mockResolvedValue({ok:true});
@@ -100,7 +100,7 @@ describe("Telegram menu and private input flow",()=>{
     expect(calls).toHaveLength(2);
     expect(calls[0]![2]!.reply_markup?.inline_keyboard).toEqual(calls[1]![2]!.reply_markup?.inline_keyboard);
     const texts=(calls[0]![2]!.reply_markup?.inline_keyboard??[]).flatMap(row=>row.flatMap(button=>button?.text?[button.text]:[]));
-    expect(texts).toContain("سفارش‌ها");
+    expect(texts).toContain("🛍 سفارش‌ها");
   });
 
   it("opens the menu for Telegram commands addressed to the bot username",async()=>{
@@ -399,6 +399,39 @@ describe("Telegram menu and private input flow",()=>{
     await handleUpdate(db,msg(77,77,"/start p_"+"a".repeat(32)));
     expect(stores.get("telegram_callbacks")).toHaveLength(1);
     expect(apiCalls().some(call=>call[1]==="sendMessage"&&call[2]!.reply_markup?.force_reply===true)).toBe(false);
+  });
+
+  it("continues shipment lookup privately from a group for the authorized user",async()=>{
+    const db=testDb();
+    await handleUpdate(db,callback(-123,42,"menu:action:shipment"));
+    const link=String(apiBody("answerCallbackQuery").url);
+    expect(link).toMatch(/^https:\/\/t\.me\/tebahmadi_bot\?start=p_[a-f0-9]{32}$/);
+    const nonce=link.split("start=p_")[1];
+    await handleUpdate(db,msg(42,42,"/start p_"+nonce));
+    expect(apiCalls().filter(call=>call[1]==="sendMessage").at(-1)?.[2]?.reply_markup?.force_reply).toBe(true);
+    expect(apiCalls().filter(call=>call[1]==="sendMessage"&&call[2]!.chat_id==="-123")).toHaveLength(0);
+  });
+
+  it("searches shipments by normalized identifiers and opens their result",async()=>{
+    const db=testDb();
+    mocks.orderList=[{...mocks.order,tapinShipment:{orderId:42,status:1,barcode:"0451234567"}}];
+    await handleUpdate(db,msg(42,42,"/shipment ۰۴۵۱۲۳۴۵۶۷"));
+    expect(mocks.invoiceFind).toHaveBeenCalledWith(expect.objectContaining({$and:expect.any(Array)}));
+    const view=apiBody("sendMessage");
+    expect(view.text).toContain("0451234567");
+    expect(view.reply_markup?.inline_keyboard?.flat().some(b=>b.text?.includes("استعلام"))).toBe(true);
+  });
+
+  it("shows a compact shipment view and restricts status changes to operators",async()=>{
+    const db=testDb();
+    Object.assign(mocks.order,{tapinShipment:{orderId:42,status:1,barcode:"0451234567"}});
+    await handleUpdate(db,msg(77,77,"/order INV-TEST-1"));
+    const detail=apiBody("sendMessage");
+    const shipment=detail.reply_markup!.inline_keyboard!.flat().find(b=>b.text?.includes("مرسوله تاپین"));
+    await handleUpdate(db,callback(77,77,shipment!.callback_data!));
+    const view=apiCalls().filter(call=>call[1]==="sendMessage").at(-1)![2]!;
+    expect(view.text).toContain("0451234567");
+    expect(view.reply_markup?.inline_keyboard?.flat().some(b=>b.text?.includes("آمادهٔ تحویل"))).toBe(false);
   });
 
   it("builds a current checklist and refreshes the checked button after a valid tap",async()=>{
