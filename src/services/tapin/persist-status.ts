@@ -1,11 +1,10 @@
 import { InvoiceModel } from '@/orders/models/Invoice';
+import { parseTapinStatusTime } from './status-time';
 
 export type TapinStatusSource = 'register' | 'sync' | 'manual';
 
 function parsedDate(value?: Date | string | null, fallback = new Date()) {
-  if (!value) return fallback;
-  const date = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(date.getTime()) ? fallback : date;
+  return parseTapinStatusTime(value) ?? fallback;
 }
 
 export async function persistTapinStatus(input: {
@@ -19,7 +18,7 @@ export async function persistTapinStatus(input: {
     .select('tapinShipment.status tapinShipment.barcode tapinShipment.statusChangedAt tapinShipment.statusHistory')
     .lean();
   const shipment = invoice?.tapinShipment;
-  if (!invoice || !shipment) return { found: false, changed: false, barcode: null };
+  if (!invoice || !shipment) return { found: false, changed: false, barcode: null, status: null };
 
   const barcode = input.barcode?.trim() || shipment.barcode?.trim() || undefined;
   const changed = input.status !== shipment.status || barcode !== (shipment.barcode?.trim() || undefined);
@@ -52,7 +51,7 @@ export async function persistTapinStatus(input: {
         },
       },
     );
-    return { found: true, changed: false, barcode: shipment.barcode ?? null };
+    return { found: true, changed: false, barcode: shipment.barcode ?? null, status: shipment.status };
   }
   const set: Record<string, unknown> = {
     'tapinShipment.syncedAt': now,
@@ -101,9 +100,9 @@ export async function persistTapinStatus(input: {
         },
       );
       const current = await InvoiceModel.findById(invoice._id)
-        .select('tapinShipment.barcode')
+        .select('tapinShipment.barcode tapinShipment.status')
         .lean();
-      return { found: true, changed: false, barcode: current?.tapinShipment?.barcode ?? null };
+      return { found: true, changed: false, barcode: current?.tapinShipment?.barcode ?? null, status: current?.tapinShipment?.status ?? shipment.status };
     }
   } else {
     await InvoiceModel.updateOne(
@@ -118,7 +117,7 @@ export async function persistTapinStatus(input: {
     );
   }
 
-  return { found: true, changed, barcode: barcode ?? null };
+  return { found: true, changed, barcode: barcode ?? null, status: input.status };
 }
 
 export async function recordTapinSyncFailure(invoiceId: string, error: unknown) {

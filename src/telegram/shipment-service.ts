@@ -16,7 +16,7 @@ export async function refreshTelegramShipment(invoiceId:string, shipment?:Pick<S
     if(!remote)return failure("تاپین وضعیت این مرسوله را برنگرداند.");
     const saved=await persistTapinStatus({invoiceId,status:remote.status,barcode:remote.barcode,changedAt:remote.last_change_status,source:"sync"});
     if(!saved.found)return failure("مرسوله دیگر در دسترس نیست.");
-    await advanceTapinInvoiceProgress(invoiceId,remote.status,saved.barcode??undefined);
+    await advanceTapinInvoiceProgress(invoiceId);
     const order=await InvoiceModel.findById(invoiceId).lean();
     return order?{ok:true as const,order}:failure("سفارش یافت نشد.");
   } catch {
@@ -39,7 +39,7 @@ export async function changeTelegramShipment(invoiceId:string,next:number,versio
       return failure("وضعیت تاپین تغییر کرده است. ابتدا دوباره استعلام بگیرید.");
     const changed=await changeTapinOrderStatus(shipment.orderId,next,shipment.shopId??undefined);
     const saved=await persistTapinStatus({invoiceId,status:changed.status,barcode:changed.barcode,source:"manual"});
-    if(saved.found)await advanceTapinInvoiceProgress(invoiceId,changed.status,saved.barcode??undefined);
+    if(saved.found)await advanceTapinInvoiceProgress(invoiceId);
     const fresh=await InvoiceModel.findById(invoiceId).lean();
     return fresh?{ok:true as const,order:fresh}:failure("سفارش یافت نشد.");
   } catch {

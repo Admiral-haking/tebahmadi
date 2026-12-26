@@ -20,6 +20,11 @@ describe('Tapin operational status', () => {
     expect(canChangeTapinAdminStatus(0, [{ status: 7 }], 80)).toBe(false);
     expect(canChangeTapinAdminStatus(1, [{ status: 1 }], 2)).toBe(true);
   });
+  it('retains confirmed postal events when a later report is pending', () => {
+    expect(tapinOperationalStatus(2, [{ status: 5 }, { status: 2 }])).toBe(5);
+    expect(tapinOperationalStatus(70, [{ status: 7 }, { status: 101 }, { status: 70 }])).toBe(7);
+    expect(tapinOperationalStatus(2, [{ status: 0 }, { status: 2 }])).toBe(2);
+  });
   it('preserves return events after delivery', () => {
     expect(tapinOperationalStatus(71, [{ status: 7 }, { status: 10 }, { status: 71 }])).toBe(10);
     expect(tapinNextAdminStatus(0, [{ status: 7 }, { status: 0 }])).toBeNull();

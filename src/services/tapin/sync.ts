@@ -4,6 +4,7 @@ import { updateInvoiceProgress } from '@/orders/services/invoiceService';
 const notifyAdminInventoryAlertLater = (..._args: unknown[]) => undefined;
 import { logErrorLater } from '@/observability/error-log';
 import { getTapinOrderStatuses } from './orders';
+import { tapinOperationalStatus } from './operational-status';
 import { persistTapinStatus, recordTapinSyncFailure } from './persist-status';
 import {
   TAPIN_TERMINAL_STATUSES,
@@ -65,30 +66,30 @@ function chunks<T>(items: T[], size: number): T[][] {
   );
 }
 
-export async function advanceTapinInvoiceProgress(
-  invoiceId: string,
-  tapinStatus: number,
-  barcode?: string,
-) {
-  if (!tapinStatusAdvancesToShipment(tapinStatus)) return;
-  const invoice = await InvoiceModel.findById(invoiceId).select('status progress').lean();
-  if (!invoice || invoice.status !== 'paid') return;
+export async function advanceTapinInvoiceProgress(invoiceId: string) {
+  const invoice = await InvoiceModel.findById(invoiceId).select('status progress tapinShipment').lean();
+  if (!invoice || invoice.status !== 'paid' || !invoice.tapinShipment) return;
+  // Financial status can arrive after a postal event. Only use persisted
+  // operational evidence, never the barcode or a financial status alone.
+  const shipment = invoice.tapinShipment;
+  const operational = tapinOperationalStatus(shipment.status, shipment.statusHistory ?? []);
+  if (operational === null || !tapinStatusAdvancesToShipment(operational)) return;
+  const code = shipment.barcode?.trim();
   let current = invoice.progress?.current;
   if (!current) {
     const initialized = await updateInvoiceProgress(invoiceId, 'in-progress');
     if (initialized.ok) current = 'in-progress';
   }
 
-  if (current === 'in-progress' && barcode) {
-    const shipped = await updateInvoiceProgress(invoiceId, 'packaged-posted', { trackingCode: barcode });
+  if (current === 'in-progress' && code) {
+    const shipped = await updateInvoiceProgress(invoiceId, 'packaged-posted', { trackingCode: code, source: 'tapin' });
     if (shipped.ok) current = 'packaged-posted';
+  } else if (current === 'packaged-posted' && code && code !== invoice.progress?.packagedPostedTrackingNumber) {
+    await updateInvoiceProgress(invoiceId, 'packaged-posted', { trackingCode: code, source: 'tapin' });
   }
 
-  if (tapinStatusMeansDelivered(tapinStatus)) {
-    const fresh = await InvoiceModel.findById(invoiceId).select('progress.current').lean();
-    if (fresh?.progress?.current === 'packaged-posted') {
-      await updateInvoiceProgress(invoiceId, 'order-finished');
-    }
+  if (tapinStatusMeansDelivered(operational) && current === 'packaged-posted') {
+    await updateInvoiceProgress(invoiceId, 'order-finished', { source: 'tapin' });
   }
 }
 
@@ -166,7 +167,7 @@ export async function runTapinStatusSync(options: { forceRetryFailures?: boolean
         });
         if (persisted.changed) updated += 1;
         if (persisted.found) {
-          await advanceTapinInvoiceProgress(String(invoice._id), remote.status, persisted.barcode ?? undefined);
+          await advanceTapinInvoiceProgress(String(invoice._id));
         }
         if (persisted.changed && remote.status === 102) {
           const key = invoice.tapinShipment?.orderId ?? invoice._id;

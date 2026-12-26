@@ -179,7 +179,7 @@ export async function executeAssistantReadAction(
     const status = typeof detail.status === 'number' ? detail.status : invoice.tapinShipment.status;
     const barcode = typeof detail.barcode === 'string' ? detail.barcode : invoice.tapinShipment.barcode;
     const persisted = await persistTapinStatus({ invoiceId: action.invoiceId, status, barcode, source: 'sync' });
-    if (persisted.found) await advanceTapinInvoiceProgress(action.invoiceId, status, persisted.barcode ?? undefined);
+    if (persisted.found) await advanceTapinInvoiceProgress(action.invoiceId);
     return { tapinOrderId: invoice.tapinShipment.orderId, status, statusFa: tapinStatusLabel(status),
       ...(persisted.barcode ? { barcode: persisted.barcode } : {}) };
   }

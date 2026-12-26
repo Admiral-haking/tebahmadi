@@ -13,7 +13,7 @@ import { writeTelegramAudit } from "./audit";
 import { buildReport } from "./reports";
 import { checklistLabels, checklistHash } from "./checklist";
 import { telegram } from "./api";
-import { escapeHtml, renderOrderSummary, type Order } from "./order";
+import { escapeHtml, formatTelegramVariant, renderOrderSummary, type Order } from "./order";
 import { normalizeTelegramQuery, shipmentSearchFilter, shipmentView } from "./shipment-view";
 import { menuKeyboard, parseMenuCallback, type MenuPage, type OrderListFilter, type TelegramRole } from "./menu";
 
@@ -115,7 +115,10 @@ export async function handleUpdate(db:Db,input:unknown) {
   const topic=msg?.message_thread_id??cb?.message?.message_thread_id;
   const group=msg?.chat.type==="group"||msg?.chat.type==="supergroup"||cb?.message?.chat.type==="group"||cb?.message?.chat.type==="supergroup"||Number(chat)<0;
   const privateUserChat=!group&&chat===user&&topic===undefined;
-  const configuredDestination=settings.destinations.some(d=>d.chatId===chat&&(d.topicId??undefined)===topic);
+  const destination=settings.destinations.find(d=>d.chatId===chat&&(d.topicId??undefined)===topic);
+  const configuredDestination=Boolean(destination);
+  const fullGroup=group&&destination?.showCustomerDetails===true;
+  const privateOnlyGroup=group&&!fullGroup;
   if(!settings.enabled||(!privateUserChat&&!configuredDestination)||!settings.users.includes(user))return;
   if(!await allowOperatorRequest(db,chat,user))return;
   const target={chat_id:chat,...(topic?{message_thread_id:topic}:{})};
@@ -149,7 +152,7 @@ export async function handleUpdate(db:Db,input:unknown) {
             :prompt.text;
     const example=kind==="track"&&boundOrder?"نمونه: 0451234567":kind==="note"&&boundOrder?"نمونه: تماس با مشتری":kind==="assign"&&boundOrder?"نمونه: 496346732":kind==="issue"&&boundOrder?"نمونه: کمبود کالا":prompt.example;
     await db.collection("telegram_callbacks").insertOne({_id:nonce as never,chat,topicId:topic??null,operator:user,action:"input:"+kind,...context,expiresAt:new Date(Date.now()+300000)});
-    const sent=await telegram<TelegramMessage>(token,"sendMessage",{...target,text:text+"\n"+example,parse_mode:"HTML",reply_markup:{force_reply:true,selective:true,input_field_placeholder:example.slice(0,64)}});
+    const sent=await telegram<TelegramMessage>(token,"sendMessage",{...target,text:text+"\n"+example,parse_mode:"HTML",reply_markup:{force_reply:true,selective:!group,input_field_placeholder:example.slice(0,64)}});
     await db.collection("telegram_callbacks").updateOne({_id:nonce as never,chat,topicId:topic??null,operator:user},{$set:{promptMessageId:sent.message_id}});
   };
   const sendOrderDetails=async(order:Order)=>{
@@ -180,7 +183,7 @@ export async function handleUpdate(db:Db,input:unknown) {
       })));
     }
     rows.push([{text:"بازگشت به سفارش‌ها",callback_data:"menu:page:orders"},{text:"منوی اصلی",callback_data:"menu:page:home"}]);
-    const text=renderOrderSummary(order,settings);
+    const text=renderOrderSummary(order,settings,fullGroup||(!group&&chat===user));
     await send(text.length<=3900?text:"جزئیات سفارش بیش از حد طولانی است.",{reply_markup:{inline_keyboard:rows}});
   };
   const display=async(text:string,markup:Record<string,unknown>,messageId?:number)=>{
@@ -199,7 +202,7 @@ export async function handleUpdate(db:Db,input:unknown) {
     const lines=["📦 <b>اقلام سفارش <code>"+escapeHtml(order.number)+"</code></b>"];
     for(const item of items.slice(offset,offset+size)) {
       lines.push("","• <b>"+escapeHtml(String(item.title??"").slice(0,160))+"</b>");
-      if(item.variantSummary)lines.push(escapeHtml(item.variantSummary.replace(/\/ weightGrams: [0-9]+/g,"").slice(0,150)));
+      if(item.variantSummary)lines.push(escapeHtml(formatTelegramVariant(item.variantSummary).slice(0,150)));
       if(item.sku)lines.push("شناسه · <code>"+escapeHtml(item.sku)+"</code>");
       lines.push("تعداد · "+new Intl.NumberFormat("fa-IR").format(item.qty??item.requestedQty??1));
       if(settings.fields.financial&&typeof item.lineTotal==="number")lines.push("مجموع · "+new Intl.NumberFormat("fa-IR").format(item.lineTotal)+" تومان");
@@ -250,7 +253,7 @@ export async function handleUpdate(db:Db,input:unknown) {
     await send("🔎 <b>نتایج جست‌وجو</b> · "+new Intl.NumberFormat("fa-IR").format(Math.min(orders.length,8))+(orders.length>8?" به‌علاوه؛ جست‌وجو را دقیق‌تر کنید.":""),{reply_markup:{inline_keyboard:rows}});
   };
   const listShipments=async()=>{
-    const orders=await InvoiceModel.find({"tapinShipment.orderId":{$exists:true}}).sort({"tapinShipment.registeredAt":-1}).limit(8).select("_id number status tapinShipment").lean();
+    const orders=await InvoiceModel.find({"tapinShipment.orderId":{$exists:true}}).sort({"tapinShipment.registeredAt":-1}).limit(8).select("_id number status progress.current tapinShipment").lean();
     const rows:Array<Array<{text:string;callback_data:string}>>=[];
     for(const order of orders) {
       const nonce=randomBytes(16).toString("hex");
@@ -302,7 +305,7 @@ export async function handleUpdate(db:Db,input:unknown) {
       }
       if("command" in menu) {
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});
-        if(menu.command==="shipments"&&group) {
+        if(menu.command==="shipments"&&privateOnlyGroup) {
           const url=await botPrivateLink("shipment",{shipmentList:true});
           await send("برای مشاهده مرسوله‌ها گفت‌وگوی خصوصی را باز کنید.",{reply_markup:{inline_keyboard:[[{text:"🔎 استعلام خصوصی",url}]]}});
         } else if(menu.command==="shipments")await listShipments();
@@ -328,7 +331,7 @@ export async function handleUpdate(db:Db,input:unknown) {
       if(required&&roleRank[role]<roleRank[required]) {
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"نقش شما اجازه این عملیات را نمی‌دهد",show_alert:true});return;
       }
-      if(group) {
+      if(privateOnlyGroup) {
         const url=await botPrivateLink(kind);
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
       }
@@ -357,8 +360,8 @@ export async function handleUpdate(db:Db,input:unknown) {
       await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"سند در صف ارسال است"});return;
     }
     if(/^shipconfirm:[a-f0-9]{32}$/.test(cb.data??"")) {
-      if(!canOperate||group) {
-        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"دسترسی اپراتور در گفت‌وگوی خصوصی لازم است",show_alert:true});return;
+      if(!canOperate||privateOnlyGroup) {
+        await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"دسترسی اپراتور در مقصد مجاز لازم است",show_alert:true});return;
       }
       const action=await db.collection("telegram_callbacks").findOneAndDelete({_id:cb.data!.slice(12) as never,chat,topicId:topic??null,operator:user,action:"shipment_confirm",expiresAt:{$gt:new Date()}});
       if(!action) {
@@ -408,7 +411,7 @@ export async function handleUpdate(db:Db,input:unknown) {
       if(minimum&&roleRank[role]<roleRank[minimum]) {
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:minimum==="operator"?"این عملیات فقط برای مدیر مجاز است":"این عملیات برای بسته‌بند یا مدیر مجاز است",show_alert:true});return;
       }
-      if(group&&available.action==="details") {
+      if(privateOnlyGroup&&available.action==="details") {
         const order=await InvoiceModel.findById(available.orderId).lean();
         if(!order) {
           await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"سفارش دیگر در دسترس نیست",show_alert:true});return;
@@ -416,7 +419,8 @@ export async function handleUpdate(db:Db,input:unknown) {
         const url=await botPrivateLink("order",{orderId:order._id,orderNumber:String(order.number)});
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
       }
-      const action=await db.collection("telegram_callbacks").findOneAndDelete(query);
+      const action=fullGroup&&["details","items","shipment_view","shipment_refresh","gifts"].includes(String(available.action))
+        ?available:await db.collection("telegram_callbacks").findOneAndDelete(query);
       if(!action) {
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"این گزینه قبلاً استفاده شده است",show_alert:true});return;
       }
@@ -426,16 +430,16 @@ export async function handleUpdate(db:Db,input:unknown) {
       }
       const orderContext:InputContext={orderId:order._id,orderNumber:String(order.number)};
       if(action.action==="items") {
-        if(group) {
+        if(privateOnlyGroup) {
           const url=await botPrivateLink("order",orderContext);
           await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
         }
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});
-        await sendItems(order as unknown as Order,Number.isInteger(action.page)&&action.page>=0?Math.min(action.page,10000):0,cb.message?.message_id);
+        await sendItems(order as unknown as Order,Number.isInteger(action.page)&&action.page>=0?Math.min(action.page,10000):0,fullGroup?undefined:cb.message?.message_id);
         return;
       }
       if(["shipment_view","shipment_refresh","shipment_next"].includes(action.action)) {
-        if(group) {
+        if(privateOnlyGroup) {
           const url=await botPrivateLink("shipment",orderContext);
           await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
         }
@@ -446,7 +450,7 @@ export async function handleUpdate(db:Db,input:unknown) {
           if(!result.ok) {
             await send(result.message,{reply_markup:returnKeyboard("shipments")});return;
           }
-          await sendShipment(result.order as unknown as Order,cb.message?.message_id);
+          await sendShipment(result.order as unknown as Order,fullGroup?undefined:cb.message?.message_id);
           return;
         } else if(action.action==="shipment_next") {
           if(!canOperate) {
@@ -459,11 +463,11 @@ export async function handleUpdate(db:Db,input:unknown) {
           const nonce=randomBytes(16).toString("hex");
           await db.collection("telegram_callbacks").insertOne({_id:nonce as never,chat,topicId:topic??null,operator:user,orderId:order._id,action:"shipment_confirm",next:next.status,version:String(order.updatedAt??""),expiresAt:new Date(Date.now()+300000)});
           await send("ثبت «"+escapeHtml(next.title)+"» برای سفارش <code>"+escapeHtml(order.number)+"</code> در تاپین؟",{reply_markup:{inline_keyboard:[[{text:"✅ تأیید ثبت در تاپین",callback_data:"shipconfirm:"+nonce}],[{text:"انصراف",callback_data:"menu:page:shipments"}]]}});
-        } else await sendShipment(order as unknown as Order,cb.message?.message_id);
+        } else await sendShipment(order as unknown as Order,fullGroup?undefined:cb.message?.message_id);
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id});return;
       }
       if(action.action==="documents") {
-        if(group) {
+        if(privateOnlyGroup) {
           const url=await botPrivateLink("order",orderContext);
           await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
         }
@@ -481,7 +485,7 @@ export async function handleUpdate(db:Db,input:unknown) {
       if(["cancel_request","return_request","issue"].includes(action.action)) {
         if(!canOperate)return;
         if(action.action==="issue") {
-          if(group) {
+          if(privateOnlyGroup) {
             const url=await botPrivateLink("issue",orderContext);
             await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
           }
@@ -504,7 +508,7 @@ export async function handleUpdate(db:Db,input:unknown) {
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:ok?"تأیید شد":"تأیید مجاز نیست"});return;
       }
       if(action.action==="tracking") {
-        if(group) {
+        if(privateOnlyGroup) {
           const url=await botPrivateLink("track",orderContext);
           await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
         }
@@ -515,7 +519,7 @@ export async function handleUpdate(db:Db,input:unknown) {
         if(order.status!=="paid") {
           await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"چک‌لیست فقط برای سفارش پرداخت‌شده در دسترس است",show_alert:true});return;
         }
-        if(group) {
+        if(privateOnlyGroup) {
           const url=await botPrivateLink("check",orderContext);
           await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
         }
@@ -525,7 +529,7 @@ export async function handleUpdate(db:Db,input:unknown) {
       }
       if(action.action==="note"||action.action==="assign") {
         const kind=action.action;
-        if(group) {
+        if(privateOnlyGroup) {
           const url=await botPrivateLink(kind,orderContext);
           await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
         }
@@ -542,7 +546,7 @@ export async function handleUpdate(db:Db,input:unknown) {
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:result.ok?"ثبت شد":"عملیات مجاز نیست"});return;
       }
       if(action.action==="details") {
-        if(group) {
+        if(privateOnlyGroup) {
           const url=await botPrivateLink("order",orderContext);
           await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
         }
@@ -552,7 +556,7 @@ export async function handleUpdate(db:Db,input:unknown) {
           await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"نمایش اطلاعات جشنواره در تنظیمات غیرفعال است",show_alert:true});return;
         }
         const gifts=(order.campaignSnapshot?.gifts??[]) as Array<{title?:string;sku?:string}>;
-        if(group) {
+        if(privateOnlyGroup) {
           const url=await botPrivateLink("order",orderContext);
           await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,url});return;
         }
@@ -601,7 +605,7 @@ export async function handleUpdate(db:Db,input:unknown) {
   if(!msg?.text)return;
   let commandText=msg.text.trim();
   let boundOrder:InputContext|undefined;
-  if(msg.reply_to_message) {
+  if(msg.reply_to_message&&!commandText.startsWith("/")) {
     const replyQuery={chat,topicId:topic??null,operator:user,promptMessageId:msg.reply_to_message.message_id,action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(kind=>"input:"+kind)},expiresAt:{$gt:new Date()}};
     const pending=await db.collection("telegram_callbacks").findOne(replyQuery);
     if(!pending)return;
@@ -663,7 +667,7 @@ export async function handleUpdate(db:Db,input:unknown) {
     if(required&&roleRank[role]<roleRank[required]) {
       await send("نقش شما اجازه این عملیات را نمی‌دهد.");return;
     }
-    if(group) {
+    if(privateOnlyGroup) {
       const context:InputContext={...(args[0]&&!["search","find","shipment"].includes(inputCommand)?{orderNumber:args[0]}:{})};
       const url=await botPrivateLink(inputCommand,context);
       await send("برای حفظ حریم خصوصی، ادامهٔ این عملیات را در گفت‌وگوی خصوصی انجام دهید.",{reply_markup:{inline_keyboard:[[{text:"ادامه در گفت‌وگوی خصوصی",url}]]}});
@@ -754,7 +758,7 @@ export async function handleUpdate(db:Db,input:unknown) {
     await searchOrders(normalizeTelegramQuery(query),cmd==="/shipment");return;
   }
   if(cmd==="/shipments") {
-    if(group) {
+    if(privateOnlyGroup) {
       const url=await botPrivateLink("shipment",{shipmentList:true});
       await send("برای مشاهده مرسوله‌ها گفت‌وگوی خصوصی را باز کنید.",{reply_markup:{inline_keyboard:[[{text:"🚚 مرسوله‌های اخیر",url}]]}});return;
     }

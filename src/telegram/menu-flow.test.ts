@@ -72,6 +72,7 @@ const callback=(chat:number,user:number,data:string,messageId=10,topic?:number)=
 describe("Telegram menu and private input flow",()=>{
   beforeEach(()=>{
     stores.clear();
+    mocks.config.settings.destinations=[{chatId:"42"},{chatId:"77"},{chatId:"-123"}];
     mocks.order={_id:"65f000000000000000000001",number:"INV-TEST-1",status:"paid",createdAt:new Date("2026-01-01T00:00:00Z"),lines:[{title:"روغن",qty:1,unitPriceEffective:500000,lineTotal:500000}],grandTotal:500000};
     mocks.config.settings.roles={"42":"operator","77":"viewer"};
     mocks.api.mockReset().mockImplementation(async(_token:string,method:string,body:Doc)=>{
@@ -90,6 +91,42 @@ describe("Telegram menu and private input flow",()=>{
     mocks.fulfillment.mockReset().mockResolvedValue(true);
     mocks.audit.mockReset().mockResolvedValue(undefined);
     mocks.report.mockReset().mockResolvedValue("گزارش");
+  });
+
+  it("shows full order details and accepts commands and replies in an opted-in management group",async()=>{
+    const db=testDb();
+    (mocks.config.settings.destinations as Array<{chatId:string;showCustomerDetails?:boolean}>).push({chatId:"-1006015183896",showCustomerDetails:true});
+    Object.assign(mocks.order,{addressSnapshot:{fname:"فاطمه",lname:"مظفری",phone:"+989123456789",address:"خیابان نمونه",postalCode:"1234567890",state:"اصفهان",city:"شاهین شهر"}});
+    await handleUpdate(db,msg(-1006015183896,42,"/order@tebahmadi_bot INV-TEST-1"));
+    const detail=apiBody("sendMessage");
+    expect(detail.text).toContain("09123456789");
+    expect(detail.text).toContain("خیابان نمونه");
+    expect(detail.text).toContain("1234567890");
+    await handleUpdate(db,callback(-1006015183896,42,"menu:action:track"));
+    expect(stores.get("telegram_callbacks")?.some(record=>record.action==="input:track")).toBe(true);
+    await handleUpdate(db,msg(-1006015183896,42,"INV-TEST-1 0451234567",{reply_to_message:{message_id:501}}));
+    expect(mocks.progress).toHaveBeenCalledWith(mocks.order._id,"packaged-posted",{trackingCode:"0451234567"});
+  });
+
+  it("opens group order buttons in the group and keeps shared read-only buttons usable",async()=>{
+    const db=testDb();
+    (mocks.config.settings.destinations as Array<{chatId:string;showCustomerDetails?:boolean}>).push({chatId:"-1006015183896",showCustomerDetails:true});
+    mocks.orderList=[mocks.order];
+    await handleUpdate(db,msg(-1006015183896,42,"/orders"));
+    const button=apiBody("sendMessage").reply_markup?.inline_keyboard?.flat().find(b=>b.callback_data?.startsWith("act:"));
+    expect(button?.callback_data).toBeTruthy();
+    await handleUpdate(db,callback(-1006015183896,42,button!.callback_data!));
+    await handleUpdate(db,callback(-1006015183896,77,button!.callback_data!));
+    const details=apiCalls().filter(c=>c[1]==="sendMessage"&&c[2].chat_id==="-1006015183896"&&String(c[2].text).includes("INV-TEST-1"));
+    expect(details.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("does not reveal order data to unregistered groups or unauthorized users",async()=>{
+    await handleUpdate(testDb(),msg(-1006015183896,42,"/order INV-TEST-1"));
+    expect(mocks.api).not.toHaveBeenCalled();
+    (mocks.config.settings.destinations as Array<{chatId:string;showCustomerDetails?:boolean}>).push({chatId:"-1006015183896",showCustomerDetails:true});
+    await handleUpdate(testDb(),msg(-1006015183896,999,"/order INV-TEST-1"));
+    expect(mocks.api).not.toHaveBeenCalled();
   });
 
   it("shows the same Persian home menu in private chats and registered groups",async()=>{

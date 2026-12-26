@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Db } from "mongodb";
 import { eventKinds } from "./order";
 
-const destination=z.strictObject({chatId:z.string().regex(/^-?\d+$/),topicId:z.number().int().positive().optional()});
+const destination=z.strictObject({chatId:z.string().regex(/^-?\d+$/),topicId:z.number().int().positive().optional(),showCustomerDetails:z.boolean().optional(),mirrorNotifications:z.boolean().optional()});
 export const reportSections=["orders","financial","products","campaign","operations","stock"] as const;
 export type ReportSection=typeof reportSections[number];
 export const settingsSchema=z.strictObject({

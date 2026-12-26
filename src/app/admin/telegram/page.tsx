@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 
-type Settings={reportFields:string[];roles:Record<string,"viewer"|"packer"|"operator">;messageTitle:string;fields:{customer:boolean;location:boolean;financial:boolean;campaign:boolean};reportDestination:number;enabled:boolean;destinations:Array<{chatId:string;topicId?:number}>;routes:Record<string,number>;events:string[];users:string[];images:boolean;gallery:boolean;imageQuality:number;checklistRequired:boolean;retentionDays:number;auditRetentionDays:number;reportHour:number;reports:string[]};
+type Settings={reportFields:string[];roles:Record<string,"viewer"|"packer"|"operator">;messageTitle:string;fields:{customer:boolean;location:boolean;financial:boolean;campaign:boolean};reportDestination:number;enabled:boolean;destinations:Array<{chatId:string;topicId?:number;showCustomerDetails?:boolean;mirrorNotifications?:boolean}>;routes:Record<string,number>;events:string[];users:string[];images:boolean;gallery:boolean;imageQuality:number;checklistRequired:boolean;retentionDays:number;auditRetentionDays:number;reportHour:number;reports:string[]};
 type Job={_id:string;orderId:string;kind:string;state:string;attempts:number};
 type Data={circuitUntil?:string;reports?:Array<{_id:string;state:string;period:string;attempts:number}>;metrics?:{attempts?:number;averageMs?:number;lastSuccess?:string;lastError?:number};requests?:Array<{_id:string;orderId:string;kind:string}>;settings:Settings;tokenConfigured:boolean;webhookConfigured:boolean;counts:Array<{_id:string;count:number}>;recent:Job[];lastRun?:string};
 const labels:Record<string,string>={created:"سفارش جدید",pending:"در انتظار پرداخت",paid:"پرداخت موفق",payment_failed:"پرداخت ناموفق",payment_partial:"پرداخت ناقص",confirmed:"تأیید",status_changed:"تغییر وضعیت",edited:"ویرایش",products_changed:"تغییر محصولات",preparing:"آماده‌سازی",packing:"بسته‌بندی",packed:"بسته‌بندی کامل",shipped:"ارسال",tracking:"رهگیری",delivered:"تحویل",canceled:"لغو",return_requested:"درخواست مرجوعی",return_received:"دریافت مرجوعی در انبار",cancellation_requested:"درخواست لغو",refunded:"بازگشت وجه",stock_issue:"مشکل موجودی",processing_error:"خطای پردازش"};
@@ -72,6 +72,8 @@ export default function TelegramAdmin() {
       {settings.destinations.map((d,i)=><div key={i}>
         <label>Chat ID <input dir="ltr" inputMode="text" placeholder="شناسه عددی گروه یا گفت‌وگو" value={d.chatId} onChange={e=>change({destinations:settings.destinations.map((x,j)=>j===i?{...x,chatId:e.target.value}:x)})}/></label>
         <label> Topic ID <input type="number" value={d.topicId??""} onChange={e=>change({destinations:settings.destinations.map((x,j)=>j===i?{...x,topicId:e.target.value?Number(e.target.value):undefined}:x)})}/></label>
+        <label><input type="checkbox" checked={d.showCustomerDetails===true} onChange={e=>change({destinations:settings.destinations.map((x,j)=>j===i?{...x,showCustomerDetails:e.target.checked}:x)})}/> نمایش اطلاعات کامل مشتری و اجرای فرمان‌ها در این گروه مدیریت</label>
+        <label><input type="checkbox" checked={d.mirrorNotifications===true} onChange={e=>change({destinations:settings.destinations.map((x,j)=>j===i?{...x,mirrorNotifications:e.target.checked}:x)})}/> دریافت همه رویدادهای فعال در این مقصد</label>
         <button onClick={()=>change({destinations:settings.destinations.filter((_,j)=>j!==i),routes:{},reportDestination:0})}>حذف مقصد</button>
         <button onClick={()=>void action({action:"test",destination:i})}>آزمایش مقصد ذخیره‌شده</button>
       </div>)}

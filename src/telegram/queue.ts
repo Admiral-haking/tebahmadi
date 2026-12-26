@@ -24,12 +24,15 @@ export async function reconcile(db:Db,settings:Settings,enabledAt:Date) {
     const o=raw as unknown as Order;
     for(const [sequence,ev] of orderEvents(o).entries()) {
       if(!settings.events.includes(ev.kind)||new Date(ev.at)<enabledAt||new Date(ev.at).getTime()<started.getTime()-settings.retentionDays*86400000)continue;
-      const destination=settings.routes[ev.kind]??0;
-      const dest=settings.destinations[destination];
-      if(!dest)continue;
-      const id=jobId(String(o._id),ev.id,destination);
-      const r=await jobs.updateOne({_id:id as never},{$setOnInsert:{orderId:o._id,kind:ev.kind,amount:ev.amount,sequence,eventAt:new Date(ev.at),destination,chatId:dest.chatId,topicId:dest.topicId??null,state:"ready",attempts:0,nextAt:new Date(),createdAt:new Date()}},{upsert:true});
-      count+=r.upsertedCount;
+      const primary=settings.routes[ev.kind]??0;
+      const destinations=new Set([primary,...settings.destinations.flatMap((dest,index)=>dest.mirrorNotifications?[index]:[])]);
+      for(const destination of destinations) {
+        const dest=settings.destinations[destination];
+        if(!dest)continue;
+        const id=jobId(String(o._id),ev.id,destination);
+        const r=await jobs.updateOne({_id:id as never},{$setOnInsert:{orderId:o._id,kind:ev.kind,amount:ev.amount,sequence,eventAt:new Date(ev.at),destination,chatId:dest.chatId,topicId:dest.topicId??null,state:"ready",attempts:0,nextAt:new Date(),createdAt:new Date()}},{upsert:true});
+        count+=r.upsertedCount;
+      }
     }
   }
   await db.collection("telegram_settings").updateOne({_id:"main" as never},{$set:{scanAt:started}});

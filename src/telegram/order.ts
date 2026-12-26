@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import { tapinStatusLabel } from "@/services/tapin/statuses";
+import { tapinStatusAdvancesToShipment, tapinStatusLabel } from "@/services/tapin/statuses";
+import { tapinOperationalStatus } from "@/services/tapin/operational-status";
+import { normalizeIranPhone } from "@/lib/format";
 
 export const eventKinds = ["created","pending","paid","payment_failed","payment_partial","confirmed","status_changed","edited","products_changed","preparing","packing","packed","shipped","tracking","delivered","canceled","return_requested","return_received","cancellation_requested","refunded","stock_issue","processing_error"] as const;
 export type EventKind = typeof eventKinds[number];
@@ -9,16 +11,21 @@ export const eventLabels: Record<EventKind,string> = {
 export function escapeHtml(value: unknown) {
   return String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
 }
+function telegramMobile(value: unknown) {
+  const raw=normalizeIranPhone(String(value??""));
+  const normalized=raw.startsWith("0098")&&raw.length===14?"0"+raw.slice(4):raw;
+  return /^09\d{9}$/.test(normalized)?normalized:"";
+}
 export function maskPhone(value: unknown) {
-  const s=String(value??"").replace(/\D/g,"");
+  const s=telegramMobile(value);
   return s.length>=10 ? s.slice(0,4)+"***"+s.slice(-4) : "***";
 }
 export type Order = {
   tapinShipment?: {orderId:number;barcode?:string|null;status:number; syncedAt?:Date|string|null;statusHistory?:Array<{status:number;changedAt?:Date|string}>} | null;
   _id: unknown; number?:string; status?:string; createdAt?:Date|string; updatedAt?:Date|string; paidAt?:Date|string; refundedAt?:Date|string;
   telegramEvents?:Array<{id:string;kind:EventKind;at:Date|string;amount?:number}>;
-  addressSnapshot?:{fname?:string;lname?:string;phone?:string;state?:string;city?:string};
-  lines?: Array<{productId?:unknown;variantId?:unknown;mediaId?:unknown;productSlug?:string;categoryNames?:string[];description?:string;title?:string;sku?:string;qty?:number;requestedQty?:number;variantSummary?:string;attributesSnapshot?:unknown;unitPriceEffective?:number;unitPriceBase?:number;lineTotal?:number;weightGrams?:number;giftRule?:string}>;
+  addressSnapshot?:{fname?:string;lname?:string;phone?:string;state?:string;city?:string;address?:string;postalCode?:string};
+  lines?: Array<{productId?:unknown;variantId?:unknown;mediaId?:unknown;productSlug?:string;categoryNames?:string[];description?:string;title?:string;sku?:string;qty?:number;requestedQty?:number;requestedUnit?:string;unitOfMeasure?:string;priceModel?:string;variantSummary?:string;attributesSnapshot?:unknown;unitPriceEffective?:number;unitPriceBase?:number;lineTotal?:number;weightGrams?:number;giftRule?:string}>;
   progress?:{current?:string;history?:Array<{state:string;changedAt:Date|string;trackingNumber?:string}>;packagedPostedTrackingNumber?:string};
   campaignSnapshot?:{title?:string;pool?:string;productSavings?:number;shippingSavings?:number;coupon?:number;effects?:unknown[];selected?:string[];ledgerStatus?:string;gifts?:Array<{title?:string;sku?:string;productId?:unknown;variantId?:unknown;retail?:number;rule?:string}>};
   subtotal?:number;discountTotal?:number;appliedOfferDiscount?:number;shippingTotal?:number;shippingDeferred?:number;grandTotal?:number;transportName?:string;paymentMethod?:string;
@@ -63,7 +70,23 @@ export function orderEvents(o: Order): OrderEvent[] {
   return result.sort((a,b)=>a.at.localeCompare(b.at));
 }
 export type MessageOptions={messageTitle:string;fields:{customer:boolean;location:boolean;financial:boolean;campaign:boolean}};
-export function renderOrderSummary(o:Order, options?:MessageOptions) {
+export function formatTelegramVariant(value?:string) {
+  if(!value)return "";
+  const labels:Record<string,string>={weightGrams:"وزن خالص",volumeMl:"حجم",weight:"وزن",volume:"حجم",color:"رنگ",size:"اندازه",
+    "وزن خالص":"وزن خالص","وزن":"وزن","حجم":"حجم","رنگ":"رنگ","اندازه":"اندازه"};
+  return value.split(/\s*\/\s*/).map(part=>{
+    const match=part.match(/^([^:]+)\s*:\s*(.+)$/);
+    if(!match)return part;
+    const [,key,raw]=match;
+    if(!labels[key.trim()])return part;
+    const numeric=/^[0-9۰-۹٠-٩]+(?:[.٫][0-9۰-۹٠-٩]+)?$/.test(raw);
+    const normalized=raw.replace(/[۰-۹٠-٩]/g,c=>String(c.charCodeAt(0)-(c>="۰"?0x6f0:0x660))).replace("٫",".");
+    const number=numeric?new Intl.NumberFormat("fa-IR").format(Number(normalized)):raw;
+    const unit=numeric&&(key==="weightGrams"||key.trim()==="وزن خالص")?" گرم":numeric&&key==="volumeMl"?" میلی‌لیتر":"";
+    return labels[key.trim()]+": "+number+unit;
+  }).filter(Boolean).join("، ");
+}
+export function renderOrderSummary(o:Order, options?:MessageOptions, privateDetails=false) {
   const e=escapeHtml;
   const money=(n?:number)=>typeof n==="number"?new Intl.NumberFormat("fa-IR").format(n)+" تومان":"ثبت نشده";
   const statuses:Record<string,string>={draft:"پیش‌نویس",pending:"در انتظار پرداخت",paid:"پرداخت‌شده",canceled:"لغوشده",refunded:"بازپرداخت‌شده"};
@@ -72,18 +95,44 @@ export function renderOrderSummary(o:Order, options?:MessageOptions) {
     "وضعیت · "+e(statuses[o.status??""]??"نامشخص")+(progress[o.progress?.current??""]?" | "+progress[o.progress?.current??""]:"")];
   if(options?.fields.customer!==false) {
     const a=o.addressSnapshot;
-    lines.push("👤 "+e([a?.fname,a?.lname].filter(Boolean).join(" ")||"ثبت نشده")+" · "+maskPhone(a?.phone));
-    if(options?.fields.location!==false&&a)lines.push("📍 "+e([a.state,a.city].filter(Boolean).join("، ")));
+    const phone=telegramMobile(a?.phone);
+    lines.push("👤 "+e([a?.fname,a?.lname].filter(Boolean).join(" ")||"ثبت نشده"));
+    lines.push("📱 همراه · "+(privateDetails?"<code>"+e(phone||"شماره معتبر ثبت نشده")+"</code>":maskPhone(a?.phone)));
+    if(options?.fields.location!==false&&a) {
+      lines.push("📍 "+e([a.state,a.city].filter(Boolean).join("، ")||"ثبت نشده"));
+      if(privateDetails) {
+        lines.push("نشانی · "+e(a.address||"ثبت نشده"));
+        lines.push("کد پستی · <code>"+e(a.postalCode||"ثبت نشده")+"</code>");
+      }
+    }
   }
   lines.push("","📦 <b>اقلام</b>");
   const items=o.lines??[];
   for(const l of items.slice(0,6)) {
-    const variant=l.variantSummary?.replace(/\/ weightGrams: [0-9]+/g,"").trim();
+    const variant=formatTelegramVariant(l.variantSummary);
     lines.push("• "+e(String(l.title??"").slice(0,160))+(variant&&variant!==l.title?" · "+e(variant.slice(0,100)):"")+" × "+e(new Intl.NumberFormat("fa-IR").format(l.qty??l.requestedQty??1)));
   }
   if(items.length>6)lines.push("و "+new Intl.NumberFormat("fa-IR").format(items.length-6)+" ردیف دیگر");
-  if(options?.fields.financial!==false)lines.push("","💳 مبلغ نهایی · <b>"+money(o.grandTotal)+"</b>");
-  if(o.tapinShipment)lines.push("🚚 تاپین · "+e(tapinStatusLabel(o.tapinShipment.status)));
+  if(privateDetails&&o.transportName)lines.push("📮 روش ارسال · "+e(o.transportName));
+  if(options?.fields.financial!==false) {
+    if(privateDetails) {
+      const gateways:Record<string,string>={zibal:"زیبال",zarinpal:"زرین‌پال",torob:"ترب‌پی",torobpay:"ترب‌پی",azkivam:"ازکی‌وام",digipay:"دیجی‌پی",snapppay:"اسنپ‌پی"};
+      if(o.paymentMethod)lines.push("درگاه · "+e(gateways[o.paymentMethod.toLowerCase()]??o.paymentMethod));
+      if(typeof o.subtotal==="number")lines.push("جمع کالاها · "+money(o.subtotal));
+      if(typeof o.discountTotal==="number")lines.push("تخفیف · "+money(o.discountTotal));
+      if(typeof o.shippingTotal==="number")lines.push("هزینه ارسال · "+money(o.shippingTotal));
+    }
+    lines.push("","💳 مبلغ نهایی · <b>"+money(o.grandTotal)+"</b>");
+  }
+  if(o.tapinShipment) {
+    const shipment=o.tapinShipment;
+    const postal=tapinOperationalStatus(shipment.status,shipment.statusHistory??[]);
+    lines.push("🚚 تاپین · "+e(tapinStatusLabel(shipment.status)));
+    if(postal!==null&&postal!==shipment.status)lines.push("وضعیت پستی · "+e(tapinStatusLabel(postal)));
+    if((o.progress?.current==="packaged-posted"||o.progress?.current==="order-finished")&&
+      (postal===null||!tapinStatusAdvancesToShipment(postal)))
+      lines.push("⚠️ وضعیت سایت جلوتر از گزارش پستی تاپین است. برای تأیید پذیرش پست، استعلام را تازه کنید.");
+  }
   if(o.tapinShipment?.barcode||o.progress?.packagedPostedTrackingNumber)
     lines.push("رهگیری · <code>"+e(o.tapinShipment?.barcode||o.progress?.packagedPostedTrackingNumber)+"</code>");
   return lines.join("\n");

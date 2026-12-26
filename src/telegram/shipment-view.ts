@@ -1,6 +1,6 @@
 import { escapeHtml, type Order } from "./order";
 import { tapinNextAdminStatus, tapinOperationalStatus } from "@/services/tapin/operational-status";
-import { tapinStatusLabel, tapinStatusPresentation } from "@/services/tapin/statuses";
+import { tapinStatusAdvancesToShipment, tapinStatusLabel, tapinStatusPresentation } from "@/services/tapin/statuses";
 
 export type Shipment = {
   orderId: number;
@@ -52,6 +52,7 @@ export function shipmentView(order:Order & {tapinShipment?:Shipment|null}) {
   const history=s.statusHistory??[];
   const operational=tapinOperationalStatus(s.status,history);
   const next=tapinNextAdminStatus(s.status,history);
+  const siteSent=order.progress?.current==="packaged-posted"||order.progress?.current==="order-finished";
   const lines=[
     "🚚 <b>مرسوله تاپین</b>",
     "سفارش <code>"+escapeHtml(order.number)+"</code>",
@@ -60,12 +61,15 @@ export function shipmentView(order:Order & {tapinShipment?:Shipment|null}) {
     "",
     "📍 <b>وضعیت فعلی</b> · "+escapeHtml(tapinStatusLabel(s.status)),
   ];
+  if(siteSent)lines.push("وضعیت سایت · "+(order.progress?.current==="order-finished"?"تحویل‌شده":"ارسال‌شده"));
+  if(siteSent&&(operational===null||!tapinStatusAdvancesToShipment(operational)))
+    lines.push("⚠️ پذیرش پستی هنوز در گزارش تاپین تأیید نشده است. بارکد را بررسی و دوباره استعلام کنید.");
   if(operational!==null&&operational!==s.status)lines.push("وضعیت پستی · "+escapeHtml(tapinStatusLabel(operational)));
-  if(operational!==null)lines.push(escapeHtml(tapinStatusPresentation(operational).nextStep));
+  if(operational!==null&&!siteSent)lines.push(escapeHtml(tapinStatusPresentation(operational).nextStep));
   lines.push("آخرین همگام‌سازی · "+dateLabel(s.syncedAt));
   if(history.length) {
     lines.push("","🕘 <b>رویدادهای اخیر</b>");
     for(const entry of history.slice(-4).reverse())lines.push("• "+escapeHtml(tapinStatusLabel(entry.status))+" · "+dateLabel(entry.changedAt));
   }
-  return {text:lines.join("\n"),next};
+  return {text:lines.join("\n"),next:siteSent?null:next};
 }

@@ -8,7 +8,7 @@ import ProductModel from "@/catalog/models/Product";
 import MediaModel from "@/media/models/Media";
 import { getBucket } from "@/lib/gridfs";
 import { telegram, TelegramError } from "./api";
-import { escapeHtml, eventLabels, renderOrderSummary, type Order, type EventKind } from "./order";
+import { escapeHtml, eventLabels, formatTelegramVariant, renderOrderSummary, type Order, type EventKind } from "./order";
 import type { Settings } from "./config";
 import { documentKinds, makeDocument, makeInvoiceImages, type DocumentKind } from "./documents";
 
@@ -37,7 +37,7 @@ async function mediaItems(o:Order, gallery:boolean, financial:boolean, campaign:
     for(const id of gallery?ids:ids.slice(0,1)) {
       if(items.some(i=>i.id===id)&&gallery)continue;
       const line=l as {title?:string;qty?:number;variantSummary?:string;unitPriceEffective?:number;retail?:number};
-      items.push({id,caption:[l.gift?"🎁 هدیه":"📦 محصول",line.title,"تعداد: "+(line.qty??1),line.variantSummary,financial?"قیمت: "+(line.unitPriceEffective??line.retail??""):""].filter(Boolean).join(" | ").slice(0,900)});
+      items.push({id,caption:[l.gift?"🎁 هدیه":"📦 محصول",line.title,"تعداد: "+(line.qty??1),formatTelegramVariant(line.variantSummary),financial?"قیمت: "+(line.unitPriceEffective??line.retail??""):""].filter(Boolean).join(" | ").slice(0,900)});
     }
   }
   return items;
@@ -81,7 +81,7 @@ export async function deliver(db:Db,token:string,settings:Settings,job:Document)
   const base=(process.env.STORE_PUBLIC_URL??"").replace(/\/$/,"");
   const safeBase=/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(base)?base:"";
   const previous=await InvoiceModel.countDocuments({userId:raw.userId,createdAt:{$lt:raw.createdAt},status:"paid"});
-  const text=renderOrderSummary(o,settings)+(previous&&settings.fields.customer?"\nسفارش‌های قبلی · "+new Intl.NumberFormat("fa-IR").format(previous):"");
+  const text=renderOrderSummary(o,settings,(Number(job.chatId)>0&&settings.users.includes(String(job.chatId)))||settings.destinations.some(d=>d.chatId===String(job.chatId)&&(d.topicId??null)===(job.topicId??null)&&d.showCustomerDetails===true))+(previous&&settings.fields.customer?"\nسفارش‌های قبلی · "+new Intl.NumberFormat("fa-IR").format(previous):"");
   const keyboard:Array<Array<Record<string,string>>>=[];
   if(safeBase)keyboard.push([{text:"🌐 مشاهده سفارش",url:safeBase+"/admin/orders/"+String(raw._id)}]);
   if(o.number) {

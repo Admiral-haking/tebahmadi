@@ -64,7 +64,7 @@ export async function GET(request: NextRequest, context: Context) {
       source: 'sync',
     });
     if (persisted.found) {
-      await advanceTapinInvoiceProgress(invoiceId, status, persisted.barcode ?? undefined);
+      await advanceTapinInvoiceProgress(invoiceId);
     }
     return NextResponse.json({ data: { ...detail, status, barcode: persisted.barcode } });
   } catch (error) {
@@ -106,7 +106,7 @@ export async function PATCH(request: NextRequest, context: Context) {
       source: 'manual',
     });
     if (persisted.found) {
-      await advanceTapinInvoiceProgress(invoiceId, changed.status, persisted.barcode ?? undefined);
+      await advanceTapinInvoiceProgress(invoiceId);
     }
     logAuditLater({
       action: 'update',
@@ -180,7 +180,7 @@ export async function PUT(request: NextRequest, context: Context) {
         source: 'sync',
       });
       if (persisted.changed) {
-        await advanceTapinInvoiceProgress(invoiceId, status, persisted.barcode ?? undefined);
+        await advanceTapinInvoiceProgress(invoiceId);
       }
       if (![0, 1, 100, -1].includes(status)) {
         throw new TapinShipmentNotEditableError(
@@ -293,7 +293,7 @@ export async function PUT(request: NextRequest, context: Context) {
       throw new Error('مرسوله در تاپین ویرایش شد، اما ذخیرهٔ مشخصات سفارش در فروشگاه انجام نشد؛ وضعیت را همگام کنید.');
     }
     if (persisted.found) {
-      await advanceTapinInvoiceProgress(invoiceId, changed.status, persisted.barcode ?? undefined);
+      await advanceTapinInvoiceProgress(invoiceId);
     }
     let trackerSynced = false;
     try {

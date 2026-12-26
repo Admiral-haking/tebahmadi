@@ -1610,6 +1610,7 @@ async function updateInvoiceStatusImpl(
 
 type UpdateInvoiceProgressOptions = {
   trackingCode?: string;
+  source?: 'tapin';
 };
 
 export async function updateInvoiceProgress(
@@ -1655,7 +1656,17 @@ export async function updateInvoiceProgress(
 
   if (nextProgress === 'packaged-posted' && currentProgress !== nextProgress) {
     const { packingReady } = await import('@/telegram/checklist');
-    if (!await packingReady(invoice as unknown as import("@/telegram/order").Order)) return { ok: false as const, reason: 'packing_checklist_incomplete' };
+    // A verified carrier event records a physical handover. Manual changes still
+    // require the packing checklist, and an issued barcode alone is insufficient.
+    const shipment = invoice.tapinShipment;
+    const { tapinOperationalStatus } = await import('@/services/tapin/operational-status');
+    const { tapinStatusAdvancesToShipment } = await import('@/services/tapin/statuses');
+    const carrierStatus = shipment ? tapinOperationalStatus(shipment.status, shipment.statusHistory ?? []) : null;
+    const carrierConfirmed = options?.source === 'tapin' && carrierStatus !== null &&
+      tapinStatusAdvancesToShipment(carrierStatus) && Boolean(shipment?.barcode) &&
+      sanitizeTrackingCode(shipment?.barcode) === trackingCode;
+    if (!carrierConfirmed && !await packingReady(invoice as unknown as import("@/telegram/order").Order))
+      return { ok: false as const, reason: 'packing_checklist_incomplete' };
   }
 
   await applyInvoiceProgressTransition(invoice, nextProgress, session, { trackingCode });

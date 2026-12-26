@@ -20,7 +20,7 @@ describe("Telegram Tapin operations",()=>{
   it("refreshes and synchronizes the customer order using the existing pipeline",async()=>{
     expect((await refreshTelegramShipment("id",order.tapinShipment)).ok).toBe(true);
     expect(mocks.persist).toHaveBeenCalledWith(expect.objectContaining({invoiceId:"id",status:1,source:"sync"}));
-    expect(mocks.advance).toHaveBeenCalledWith("id",1,"123456");
+    expect(mocks.advance).toHaveBeenCalledWith("id");
   });
   it("checks remote state and records only the allowed next step",async()=>{
     expect((await changeTelegramShipment("id",2,"v1")).ok).toBe(true);

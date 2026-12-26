@@ -3,8 +3,15 @@ type StatusEntry = { status: number };
 const FINANCIAL_STATUSES = new Set([70, 71, 72]);
 const POSTAL_STATUSES = new Set([5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 82, 83, 102]);
 
-// Financial events can arrive after delivery and do not describe the parcel's location.
+const PREPARATION_OR_PENDING = new Set([-100, -1, 0, 1, 2, 3, 100, 101, 103]);
+
+// Financial and pending events do not establish the parcel's location. Keep
+// a previously confirmed postal event visible if a later report is pending.
 export function tapinOperationalStatus(status: number, history: readonly StatusEntry[] = []): number | null {
+  if (!FINANCIAL_STATUSES.has(status) && !PREPARATION_OR_PENDING.has(status)) return status;
+  for (let index = history.length - 1; index >= 0; index--) {
+    if (POSTAL_STATUSES.has(history[index].status)) return history[index].status;
+  }
   if (!FINANCIAL_STATUSES.has(status)) return status;
   for (let index = history.length - 1; index >= 0; index--) {
     if (!FINANCIAL_STATUSES.has(history[index].status)) return history[index].status;
