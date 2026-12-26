@@ -1,3 +1,4 @@
+import { styleTelegramKeyboard } from "./keyboard-style";
 export class TelegramError extends Error {
   constructor(public code:number,public retryAfter?:number,public unchanged=false) { super("Telegram API error "+code); }
 }
@@ -39,7 +40,7 @@ export async function telegram<T>(token:string,method:string,body:Record<string,
   let response:Awaited<ReturnType<typeof telegramFetch>>;
   try {
     response=await telegramFetch("https://api.telegram.org/bot"+token+"/"+method,{
-      method:"POST",body:body instanceof FormData?body:JSON.stringify(body),
+      method:"POST",body:body instanceof FormData?body:JSON.stringify(styleTelegramKeyboard(body)),
       ...(body instanceof FormData?{}:{headers:{"Content-Type":"application/json"}}),
       signal:AbortSignal.timeout(20000),cache:"no-store",
     });
