@@ -13,6 +13,7 @@ import { writeTelegramAudit } from "./audit";
 import { buildReport } from "./reports";
 import { checklistLabels, checklistHash } from "./checklist";
 import { telegram } from "./api";
+import { handleTelegramShop } from "./shop-bot";
 import { escapeHtml, formatTelegramVariant, renderOrderSummary, type Order } from "./order";
 import { normalizeTelegramQuery, shipmentSearchFilter, shipmentView } from "./shipment-view";
 import { menuKeyboard, parseMenuCallback, type MenuPage, type OrderListFilter, type TelegramRole } from "./menu";
@@ -122,7 +123,16 @@ export async function handleUpdate(db:Db,input:unknown) {
   const configuredDestination=Boolean(destination);
   const fullGroup=group&&destination?.showCustomerDetails===true;
   const privateOnlyGroup=group&&!fullGroup;
-  if(!settings.enabled||(!privateUserChat&&!configuredDestination)||!settings.users.includes(user))return;
+  if(!settings.enabled||(!privateUserChat&&!configuredDestination))return;
+  const shopOperator=settings.users.includes(user)&&settings.roles?.[user]==="operator";
+  // Public shopping is private-only. Group entry requires a configured destination
+  // and a registered operator for administrative actions.
+  if(privateUserChat||(configuredDestination&&settings.users.includes(user))) {
+    const handled=await handleTelegramShop({db,token,settings,update,chat,user,privateChat:privateUserChat,
+      groupAllowed:configuredDestination&&settings.users.includes(user),operator:shopOperator,topic});
+    if(handled)return;
+  }
+  if(!settings.users.includes(user))return;
   if(!await allowOperatorRequest(db,chat,user))return;
   const target={chat_id:chat,...(topic?{message_thread_id:topic}:{})};
   const role=(settings.roles?.[user]??"viewer") as TelegramRole;

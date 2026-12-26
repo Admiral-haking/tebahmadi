@@ -13,6 +13,9 @@ try {
     db.collection("telegram_limits").createIndex({expiresAt:1},{expireAfterSeconds:0}),
     db.collection("telegram_updates").createIndex({expiresAt:1},{expireAfterSeconds:0}),
     db.collection("telegram_callbacks").createIndex({expiresAt:1},{expireAfterSeconds:0}),
+    db.collection("telegram_shop_sessions").createIndex({expiresAt:1},{expireAfterSeconds:0}),
+    db.collection("telegram_shop_sessions").createIndex({owner:1,chat:1,promptId:1}),
+    db.collection("telegram_shop_links").createIndex({expiresAt:1},{expireAfterSeconds:0}),
     db.collection("telegram_audit").createIndex({expiresAt:1},{expireAfterSeconds:0}),
   ]);
 } finally { await client.close(); }

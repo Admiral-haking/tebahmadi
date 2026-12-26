@@ -87,3 +87,9 @@ The integration uses encrypted bot credentials, authenticated worker and webhook
 The repository-wide audit on 2026-12-21 reported zero findings with both `npm audit` and `npm audit --omit=dev`. Next.js, Mongoose, MongoDB, Sharp and Vitest were updated. The lockfile includes security updates and overrides for Next.js's PostCSS and PrismJS. Review the current results of both audit commands before deployment.
 
 See [MongoDB migration](mongodb-migration.md) for compatibility changes and verification. The existing undici dependency requires Node.js 22.19 or newer. Local verification used Node.js 22.18 and emitted an engine warning.
+
+## خرید و لینک سفارش
+
+در گفت‌وگوی خصوصی، `/shop` منوی خرید عمومی و `/neworder` ساخت سبد برای اپراتور را باز می‌کند. کالا، مدل و تعداد را انتخاب کنید. در سبد می‌توانید تعداد را ویرایش یا کالا را حذف کنید. اپراتور پس از تأیید، لینک قابل ارسال به مشتری می‌گیرد. لینک تا ۲۴ ساعت معتبر است و سبد موجود مشتری را حفظ می‌کند. پرداخت، نشانی، هزینه ارسال، تخفیف و موجودی نهایی در سایت بررسی می‌شوند. لینک به‌تنهایی سفارش یا تراکنش بانکی ایجاد نمی‌کند.
+
+نشانی عمومی HTTPS در `STORE_PUBLIC_URL` لازم است. پس از انتشار، اسکریپت `scripts/telegram-indexes.mjs` را با محیط سرور اجرا کنید و از بخش مدیریت ربات، ثبت وب‌هوک را برای همگام‌سازی فرمان‌های تازه انجام دهید. منوی گروه برای حفظ حریم خصوصی ادامه خرید و ساخت سبد را به گفت‌وگوی خصوصی هدایت می‌کند.

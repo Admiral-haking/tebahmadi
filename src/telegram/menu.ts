@@ -7,6 +7,8 @@ type MenuKeyboard = {inline_keyboard:MenuButton[][]};
 
 export const commandDefinitions:Array<{command:string;description:string;minRole:TelegramRole}>=[
   {command:"start",description:"شروع و نمایش منوی ربات",minRole:"viewer"},
+  {command:"shop",description:"خرید از فروشگاه",minRole:"viewer"},
+  {command:"neworder",description:"ساخت سبد و لینک سفارش برای مشتری",minRole:"operator"},
   {command:"menu",description:"بازکردن منوی عملیات",minRole:"viewer"},
   {command:"help",description:"راهنمای فرمان‌ها و دسترسی‌ها",minRole:"viewer"},
   {command:"orders",description:"نمایش سفارش‌های اخیر",minRole:"viewer"},
@@ -54,6 +56,8 @@ const canSee=(role:TelegramRole,minimum:TelegramRole)=>({viewer:0,packer:1,opera
 
 export function menuKeyboard(role:TelegramRole,page:MenuPage,group:boolean):MenuKeyboard {
   if(page==="home")return {inline_keyboard:[
+    ...(role==="operator"?[[row("🧾 ساخت لینک سفارش","shop:operator")]]:[]),
+    [row("🛒 خرید از فروشگاه","shop:customer")],
     [row("🛍 سفارش‌ها","menu:page:orders"),row("📦 آماده‌سازی","menu:page:fulfillment")],
     [row("🚚 مرسوله‌های تاپین","menu:page:shipments"),row("🔎 جست‌وجوی سریع","menu:page:find")],
     [row("📊 گزارش‌ها","menu:page:reports"),row("❔ راهنما","menu:page:help")],

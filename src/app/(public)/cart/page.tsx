@@ -1,3 +1,4 @@
+import TelegramOrderLink from "@/components/cart/TelegramOrderLink";
 import type { Metadata } from "next";
 
 import CartPageContent from "@/components/cart/CartPageContent";
@@ -18,6 +19,7 @@ export default async function Page({ searchParams }: {
     const focus = campaignFocus((await searchParams).campaign);
     return <>
         <BuyLinkHandler />
+        <TelegramOrderLink />
         <CartPageContent campaignFocus={focus} />
     </>
 }
