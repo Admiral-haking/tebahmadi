@@ -115,7 +115,8 @@ export async function handleUpdate(db:Db,input:unknown) {
   const topic=msg?.message_thread_id??cb?.message?.message_thread_id;
   const group=msg?.chat.type==="group"||msg?.chat.type==="supergroup"||cb?.message?.chat.type==="group"||cb?.message?.chat.type==="supergroup"||Number(chat)<0;
   const privateUserChat=!group&&chat===user&&topic===undefined;
-  const destination=settings.destinations.find(d=>d.chatId===chat&&(d.topicId??undefined)===topic);
+  const destination=settings.destinations.find(d=>d.chatId===chat&&d.topicId!==undefined&&d.topicId===topic)
+    ??settings.destinations.find(d=>d.chatId===chat&&d.topicId===undefined);
   const configuredDestination=Boolean(destination);
   const fullGroup=group&&destination?.showCustomerDetails===true;
   const privateOnlyGroup=group&&!fullGroup;
@@ -352,7 +353,7 @@ export async function handleUpdate(db:Db,input:unknown) {
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"این گزینه قبلاً استفاده شده است",show_alert:true});return;
       }
       const kind=String(action.action).replace(/^doc_/,"") as DocumentKind;
-      const index=settings.destinations.findIndex(d=>d.chatId===chat&&(d.topicId??undefined)===cb.message?.message_thread_id);
+      const index=settings.destinations.indexOf(destination!);
       if(index<0||!documentKinds.includes(kind)) {
         await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"مقصد ارسال سند در دسترس نیست",show_alert:true});return;
       }
@@ -562,7 +563,7 @@ export async function handleUpdate(db:Db,input:unknown) {
         }
         await telegram(token,"sendMessage",{...target,text:gifts.map(g=>String(g.title??"")+" | "+String(g.sku??"")).join("\n")||"هدیه ثبت نشده"});
       } else if(action.action==="images") {
-        const index=settings.destinations.findIndex(d=>d.chatId===chat&&(d.topicId??undefined)===cb.message?.message_thread_id);
+        const index=settings.destinations.indexOf(destination!);
         if(index<0) {
           await telegram(token,"answerCallbackQuery",{callback_query_id:cb.id,text:"مقصد ارسال تصاویر در دسترس نیست",show_alert:true});return;
         }

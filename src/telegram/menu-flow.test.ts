@@ -121,6 +121,14 @@ describe("Telegram menu and private input flow",()=>{
     expect(details.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("accepts commands in forum topics when the whole management group is configured",async()=>{
+    (mocks.config.settings.destinations as Array<{chatId:string;showCustomerDetails?:boolean}>).push({chatId:"-1006015183896",showCustomerDetails:true});
+    await handleUpdate(testDb(),msg(-1006015183896,42,"/order INV-TEST-1",{message_thread_id:9}));
+    const sent=apiBody("sendMessage");
+    expect(sent.text).toContain("INV-TEST-1");
+    expect(mocks.api).toHaveBeenCalledWith("123:test","sendMessage",expect.objectContaining({chat_id:"-1006015183896",message_thread_id:9}));
+  });
+
   it("does not reveal order data to unregistered groups or unauthorized users",async()=>{
     await handleUpdate(testDb(),msg(-1006015183896,42,"/order INV-TEST-1"));
     expect(mocks.api).not.toHaveBeenCalled();
