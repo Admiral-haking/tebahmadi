@@ -1,31 +1,14 @@
 import type { Db, Document } from "mongodb";
 import { randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import sharp from "sharp";
 import { InvoiceModel } from "@/orders/models/Invoice";
 import ProductModel from "@/catalog/models/Product";
-import MediaModel from "@/media/models/Media";
-import { getBucket } from "@/lib/gridfs";
 import { telegram, TelegramError } from "./api";
+import { telegramPhotoBuffer } from "./photo";
 import { escapeHtml, eventLabels, formatTelegramVariant, renderOrderSummary, type Order, type EventKind } from "./order";
 import type { Settings } from "./config";
 import { documentKinds, makeDocument, makeInvoiceImages, type DocumentKind } from "./documents";
 
 type Message={message_id:number;photo?:Array<{file_id:string}>};
-async function photoBuffer(id:string,quality:number) {
-  if(id.startsWith("fallback:"))return sharp(await readFile(path.join(process.cwd(),"public/placeholder.jpg"))).resize({width:1600,height:1600,fit:"inside",withoutEnlargement:true}).jpeg({quality}).toBuffer();
-  const media=await MediaModel.findById(id).lean();
-  if(!media||media.kind!=="image"||media.scope!=="gallery")return null;
-  const stream=getBucket().openDownloadStream(media.originalId);
-  const chunks:Buffer[]=[];let size=0;
-  for await (const chunk of stream) {
-    size+=chunk.length;
-    if(size>20*1024*1024){stream.destroy();return null;}
-    chunks.push(Buffer.from(chunk));
-  }
-  return sharp(Buffer.concat(chunks),{limitInputPixels:40_000_000}).rotate().resize({width:1600,height:1600,fit:"inside",withoutEnlargement:true}).jpeg({quality}).toBuffer();
-}
 async function mediaItems(o:Order, gallery:boolean, financial:boolean, campaign:boolean) {
   const items:Array<{id:string;caption:string}>=[];
   const lines=[...(o.lines??[]).map(l=>({...l,gift:false})),...(campaign?(o.campaignSnapshot?.gifts??[]):[]).map(g=>({...g,gift:true}))];
@@ -139,7 +122,7 @@ export async function deliver(db:Db,token:string,settings:Settings,job:Document)
         const cached=await db.collection("telegram_file_cache").findOne({_id:cacheId as never});
         if(cached?.fileId)media.push({type:"photo",media:String(cached.fileId),caption:item.caption});
         else {
-          const buffer=await photoBuffer(item.id,settings.imageQuality).catch(()=>null);
+          const buffer=await telegramPhotoBuffer(item.id,settings.imageQuality).catch(()=>null);
           if(!buffer){usable=false;break;}
           const name="photo"+i;
           form.set(name,new Blob([new Uint8Array(buffer)],{type:"image/jpeg"}),name+".jpg");
@@ -172,7 +155,7 @@ export async function deliver(db:Db,token:string,settings:Settings,job:Document)
         catch(e){if(!(e instanceof TelegramError)||e.code!==400)throw e;}
       }
       if(!sent) {
-        const buffer=await photoBuffer(item.id,settings.imageQuality).catch(()=>null);
+        const buffer=await telegramPhotoBuffer(item.id,settings.imageQuality).catch(()=>null);
         if(buffer) {
           const form=new FormData();
           for(const [k,v] of Object.entries(target))form.set(k,String(v));

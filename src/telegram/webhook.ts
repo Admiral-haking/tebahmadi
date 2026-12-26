@@ -165,7 +165,7 @@ export async function handleUpdate(db:Db,input:unknown) {
             :prompt.text;
     const example=kind==="track"&&boundOrder?"نمونه: 0451234567":kind==="note"&&boundOrder?"نمونه: تماس با مشتری":kind==="assign"&&boundOrder?"نمونه: 496346732":kind==="issue"&&boundOrder?"نمونه: کمبود کالا":prompt.example;
     await db.collection("telegram_callbacks").insertOne({_id:nonce as never,chat,topicId:topic??null,operator:user,action:"input:"+kind,...context,expiresAt:new Date(Date.now()+300000)});
-    const sent=await telegram<TelegramMessage>(token,"sendMessage",{...target,text:text+"\n"+example,parse_mode:"HTML",reply_markup:{force_reply:true,selective:!group,input_field_placeholder:example.slice(0,64)}});
+    const sent=await telegram<TelegramMessage>(token,"sendMessage",{...target,text:text+"\n"+example+"\nبرای انصراف <code>/cancel</code> را بفرستید.",parse_mode:"HTML",reply_markup:{force_reply:true,selective:!group,input_field_placeholder:example.slice(0,64)}});
     await db.collection("telegram_callbacks").updateOne({_id:nonce as never,chat,topicId:topic??null,operator:user},{$set:{promptMessageId:sent.message_id}});
   };
   const sendOrderDetails=async(order:Order)=>{
@@ -617,6 +617,12 @@ export async function handleUpdate(db:Db,input:unknown) {
   }
   if(!msg?.text)return;
   let commandText=msg.text.trim();
+  if(commandText.split(/\s+/)[0].split("@")[0].toLowerCase()==="/cancel") {
+    await db.collection("telegram_callbacks").deleteMany({
+      chat,topicId:topic??null,operator:user,action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(kind=>"input:"+kind)},
+    });
+    await send("ورودی جاری لغو شد.",{reply_markup:menuKeyboard(role,"home",group)});return;
+  }
   let boundOrder:InputContext|undefined;
   if(msg.reply_to_message&&!commandText.startsWith("/")) {
     const replyQuery={chat,topicId:topic??null,operator:user,promptMessageId:msg.reply_to_message.message_id,action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(kind=>"input:"+kind)},expiresAt:{$gt:new Date()}};

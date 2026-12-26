@@ -2,7 +2,8 @@ import { randomBytes } from "node:crypto";
 import type { Db } from "mongodb";
 import { telegram, TelegramError } from "./api";
 import { escapeHtml, formatTelegramVariant } from "./order";
-import { getShopProduct, searchShopProducts } from "./shop-catalog";
+import { getShopProduct, getShopProducts, searchShopProducts } from "./shop-catalog";
+import { sendShopPhoto } from "./shop-photo";
 import { createShopLink } from "./shop-links";
 import {
   addShopSelection, parseShopQuantity, publicShopOrigin, validShopQuantity,
@@ -12,7 +13,7 @@ import type { Settings } from "./config";
 import { allowOperatorRequest } from "./limits";
 
 type Button={text:string;callback_data?:string;url?:string;style?:"primary"|"success"|"danger";copy_text?:{text:string}};
-type Stage="products"|"variants"|"quantity"|"basket"|"search"|"custom"|"done";
+type Stage="products"|"variants"|"quantity"|"basket"|"clear"|"search"|"custom"|"done";
 type Session={
   _id:string; owner:string; chat:string; stage:Stage; mode:"operator"|"customer";
   revision:number; lines:ShopSelection[]; query:string; page:number;
@@ -36,7 +37,7 @@ const callback=(s:Session,action:string)=>"shop:"+s._id+":"+s.revision.toString(
 const button=(s:Session,text:string,action:string):Button=>({
   text,callback_data:callback(s,action),
   ...(["accept","finish"].includes(action)?{style:"success" as const}:
-    /^r\d+$/.test(action)?{style:"danger" as const}:
+    /^r\d+$/.test(action)||action==="clear_yes"?{style:"danger" as const}:
     ["search","custom"].includes(action)?{style:"primary" as const}:{}),
 });
 const clampQty=(qty:number,v:{model:string;min?:number;max?:number;available:number})=>{
@@ -87,7 +88,8 @@ async function start(ctx:Context,mode:Session["mode"]) {
 async function render(ctx:Context,s:Session,messageId?:number) {
   const back=button(s,"بازگشت به کالاها","browse");
   const basket=button(s,"🛒 سبد ("+number.format(s.lines.length)+")","basket");
-  const footer=()=>[[back,basket],[button(s,"بستن","close")]];
+  const footer=()=>[[button(s,s.stage==="quantity"&&s.editingIndex!==undefined?"بازگشت به سبد":s.stage==="quantity"?"بازگشت به مدل‌ها":"بازگشت به کالاها",
+    s.stage==="quantity"?(s.editingIndex!==undefined?"basket":"variants"):"browse"),basket],[button(s,"بستن","close")]];
   if(s.stage==="products") {
     const {products,more}=await searchShopProducts(s.query,s.page);
     const updated=await save(ctx,s,{ids:products.map(p=>p.id)});
@@ -99,7 +101,7 @@ async function render(ctx:Context,s:Session,messageId?:number) {
     await show(ctx,(s.mode==="operator"?"🧾 <b>ساخت لینک سفارش</b>":"🌿 <b>فروشگاه طب احمدی</b>")+
       "\nکالا را انتخاب کنید یا نام آن را جست‌وجو کنید."+(s.query?"\nجست‌وجو · "+escapeHtml(s.query):"")+
       (products.length?"":"\nکالایی در این صفحه پیدا نشد."),
-      [...products.map((p,i)=>[button(s,cut(p.title),"p"+i)]),...(nav.length?[nav]:[]),
+      [...products.map((p,i)=>[button(s,cut(p.title)+(p.variants.length?" · از "+money(Math.min(...p.variants.map(v=>v.price))):""),"p"+i)]),...(nav.length?[nav]:[]),
         [button(s,"🔎 جست‌وجو","search"),basket],[button(s,"همه کالاها","all"),button(s,"بستن","close")]],messageId);
     return;
   }
@@ -125,40 +127,50 @@ async function render(ctx:Context,s:Session,messageId?:number) {
       "\n\nقیمت واحد · "+money(v.price)+"\nتعداد · <b>"+number.format(qty)+" "+unit+"</b>"+
       "\nمبلغ تقریبی · <b>"+money(qty*v.price)+"</b>",
       [[button(s,"➖","dec"),{text:number.format(qty)+" "+unit,callback_data:callback(s,"custom")},button(s,"➕","inc")],
-       [button(s,"✏️ مقدار دلخواه","custom")],
+       [button(s,"✏️ مقدار دلخواه","custom"),...(v.mediaId?[button(s,"🖼 تصویر کالا","photo")]:[])],
        [button(s,s.editingIndex!==undefined?"✅ ذخیره تعداد":"✅ افزودن به سبد","accept")],...footer()],messageId);
+    return;
+  }
+  if(s.stage==="clear") {
+    await show(ctx,"🗑 <b>پاک کردن سبد</b>\nهمه کالاهای انتخاب‌شده از این سبد حذف شوند؟",
+      [[button(s,"بله، پاک شود","clear_yes"),button(s,"خیر، بازگشت","clear_no")]],messageId);
     return;
   }
   if(s.stage==="basket") {
     let text="🛒 <b>سبد انتخابی</b>",total=0;
     const controls:Button[][]=[];
     const page=Math.min(s.basketPage??0,Math.max(0,Math.ceil(s.lines.length/5)-1));
+    const products=await getShopProducts(s.lines.map(line=>line.productId));
+    const byId=new Map(products.map(p=>[p.id,p]));
+    let unavailable=false;
     for(const [i,line] of s.lines.entries()) {
-      // Only load the visible page here. Final prices are calculated again on the site.
-      if(i<page*5||i>=page*5+5)continue;
-      const p=await getShopProduct(line.productId),v=p?.variants.find(x=>x.id===line.variantId);
+      const p=byId.get(line.productId),v=p?.variants.find(x=>x.id===line.variantId);
       const amount=v?v.price*line.qty:0;
       total+=amount;
+      if(!v||!validShopQuantity(line.qty,{priceModel:v.model,available:v.available,minimumOrderQuantity:v.min,maximumOrderQuantity:v.max}))unavailable=true;
+      if(i<page*5||i>=page*5+5)continue;
       text+="\n\n"+number.format(i+1)+". <b>"+escapeHtml(cut(p?.title??"کالای ناموجود"))+"</b> × "+number.format(line.qty)+
         (v?"\n"+escapeHtml(formatTelegramVariant(v.summary)||v.sku)+" · "+money(amount):" · ناموجود");
+      if(v)controls.push([button(s,"➖","bdec"+i),button(s,number.format(i+1)+" · "+number.format(line.qty),"e"+i),button(s,"➕","binc"+i)]);
       controls.push([button(s,"✏️ ویرایش "+number.format(i+1),"e"+i),button(s,"🗑 حذف "+number.format(i+1),"r"+i)]);
     }
     if(!s.lines.length)text+="\nهنوز کالایی انتخاب نشده است.";
-    else text+="\n\n"+(s.lines.length>5?"جمع این صفحه · ":"جمع تقریبی · ")+money(total)+
-      "\nتعداد ردیف‌ها · "+number.format(s.lines.length)+"\nقیمت و موجودی در سایت دوباره بررسی می‌شود.";
+    else text+="\n\n<b>جمع تقریبی سبد · "+money(total)+"</b>"+
+      "\nتعداد ردیف‌ها · "+number.format(s.lines.length)+"\nقیمت و موجودی در سایت دوباره بررسی می‌شود."+
+      (unavailable?"\n⚠️ موجودی یا مقدار برخی کالاها تغییر کرده است. آن‌ها را ویرایش یا حذف کنید.":"");
     const nav:Button[]=[];
     if(page>0)nav.push(button(s,"‹ قبلی","bprev"));
     if((page+1)*5<s.lines.length)nav.push(button(s,"بعدی ›","bnext"));
-    await show(ctx,text,[...controls,...(nav.length?[nav]:[]),...(s.lines.length?[[button(s,s.mode==="operator"?"🔗 ساخت لینک سفارش":"ادامه در سایت","finish")]]:[]),
-      [back,button(s,"بستن","close")]],messageId);
+    await show(ctx,text,[...controls,...(nav.length?[nav]:[]),...(s.lines.length&&!unavailable?[[button(s,s.mode==="operator"?"🔗 ساخت لینک سفارش":"ادامه در سایت","finish")]]:[]),
+      [back,...(s.lines.length?[button(s,"🗑 پاک کردن سبد","clear")]:[])],[button(s,"بستن","close")]],messageId);
   }
 }
 async function prompt(ctx:Context,s:Session,stage:"search"|"custom") {
   const next=await save(ctx,s,{stage,promptId:undefined});
   if(!next)return;
   const sent=await telegram<{message_id:number}>(ctx.token,"sendMessage",{
-    ...target(ctx.chat),text:stage==="search"?"🔎 نام کالا یا شناسه آن را در پاسخ بنویسید.\nمثال · روغن نارگیل"
-      :"🔢 تعداد یا مقدار را در پاسخ بنویسید.\nمثال · ۳ یا برای کالای وزنی ۰٫۵",
+    ...target(ctx.chat),text:(stage==="search"?"🔎 نام کالا یا شناسه آن را در پاسخ بنویسید.\nمثال · روغن نارگیل"
+      :"🔢 تعداد یا مقدار را در پاسخ بنویسید.\nمثال · ۳ یا برای کالای وزنی ۰٫۵")+"\nبرای انصراف /cancel را بفرستید.",
     reply_markup:{force_reply:true,selective:true},
   });
   await ctx.db.collection<Session>("telegram_shop_sessions").updateOne({_id:next._id,revision:next.revision},{$set:{promptId:sent.message_id}});
@@ -187,18 +199,29 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
   const entry=data==="shop:customer"||data==="shop:operator"||
     command==="/shop"||command==="/neworder"||
     (command==="/start"&&["shop","neworder"].includes(startArg));
-  const match=data.match(/^shop:([a-f0-9]{24}):([a-z0-9]{1,6}):([a-z0-9.]+)$/);
+  const match=data.match(/^shop:([a-f0-9]{24}):([a-z0-9]{1,6}):([a-z0-9._]+)$/);
   const isShopCallback=data.startsWith("shop:");
+  const cancel=ctx.privateChat&&command==="/cancel";
   const publicStart=ctx.privateChat&&!ctx.settings.users.includes(ctx.user)&&
     ((command==="/start"&&!["shop","neworder"].includes(startArg))||command==="/help"||command==="/menu");
-  if(!entry&&!match&&!isShopCallback&&!publicStart&&!(ctx.privateChat&&msg?.reply_to_message&&text&&!text.startsWith("/")))return false;
+  if(!entry&&!match&&!isShopCallback&&!publicStart&&!cancel&&!(ctx.privateChat&&msg?.reply_to_message&&text&&!text.startsWith("/")))return false;
   if(!await allowOperatorRequest(ctx.db,ctx.chat,ctx.user))return true;
   const answer=async(message?:string)=>{
     if(cb)await telegram(ctx.token,"answerCallbackQuery",{callback_query_id:cb.id,...(message?{text:message,show_alert:true}:{})});
   };
+  if(cancel) {
+    const pending=await ctx.db.collection<Session>("telegram_shop_sessions").findOne({
+      owner:ctx.user,chat:ctx.chat,stage:{$in:["search","custom"]},expiresAt:{$gt:new Date()},
+    },{sort:{expiresAt:-1}});
+    if(!pending)return false;
+    if(pending.mode==="operator"&&!ctx.operator)return true;
+    const next=await save(ctx,pending,{stage:pending.productId&&pending.stage==="custom"?"quantity":"products",promptId:undefined});
+    if(next)await render(ctx,next);
+    return true;
+  }
   if(publicStart) {
     const origin=publicShopOrigin(process.env.STORE_PUBLIC_URL);
-    await send(ctx,"🌿 <b>فروشگاه طب احمدی</b>\nاز اینجا کالا را انتخاب کنید و برای تکمیل نشانی و پرداخت به سایت بروید.",
+    await send(ctx,"🌿 <b>فروشگاه طب احمدی</b>\n\n۱. کالا و مدل را انتخاب کنید.\n۲. تعداد را در سبد تنظیم کنید.\n۳. نشانی و پرداخت را در سایت تکمیل کنید.",
       [[{text:"🛍 شروع خرید",callback_data:"shop:customer",style:"success"}],
        ...(origin?[[{text:"🏪 مشاهده فروشگاه",url:origin+"/store",style:"primary" as const},
          {text:"📞 پشتیبانی",url:origin+"/page/contact"}]]:[])]);
@@ -237,6 +260,11 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
     if((action==="search"&&s.stage==="products")||action==="custom"&&s.stage==="quantity") {
       await prompt(ctx,s,action==="search"?"search":"custom");return true;
     }
+    if(action==="photo"&&s.stage==="quantity"&&s.productId) {
+      const p=await getShopProduct(s.productId),v=p?.variants.find(x=>x.id===s.variantId);
+      if(v?.mediaId)await sendShopPhoto(ctx.db,ctx.token,ctx.chat,v.mediaId,ctx.settings.imageQuality,p!.title.slice(0,200));
+      return true;
+    }
     if(action==="finish"&&s.stage==="basket"&&s.lines.length) {
       const origin=publicShopOrigin(process.env.STORE_PUBLIC_URL);
       if(!origin){await send(ctx,"نشانی امن فروشگاه تنظیم نشده است. با مدیر فروشگاه تماس بگیرید.");return true;}
@@ -255,8 +283,11 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
       return true;
     }
     let patch:Partial<Session>|null=null;
-    if(action==="browse")patch={stage:"products",query:"",page:0};
-    else if(action==="basket")patch={stage:"basket",basketPage:0,editingIndex:undefined};
+    if(action==="browse")patch={stage:"products",page:s.stage==="variants"?0:s.page};
+    else if(action==="variants"&&s.stage==="quantity")patch={stage:"variants",page:0,editingIndex:undefined};
+    else if(action==="basket"||action==="clear_no")patch={stage:"basket",basketPage:s.basketPage??0,editingIndex:undefined};
+    else if(action==="clear"&&s.stage==="basket")patch={stage:"clear"};
+    else if(action==="clear_yes"&&s.stage==="clear")patch={stage:"basket",lines:[],basketPage:0};
     else if(action==="bprev"&&s.stage==="basket")patch={basketPage:Math.max(0,(s.basketPage??0)-1)};
     else if(action==="bnext"&&s.stage==="basket")patch={basketPage:(s.basketPage??0)+1};
     else if(action==="all")patch={stage:"products",query:"",page:0};
@@ -280,6 +311,14 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
     } else if(/^e\d+$/.test(action)&&s.stage==="basket") {
       const index=Number(action.slice(1)),line=s.lines[index];
       if(line)patch={stage:"quantity",productId:line.productId,variantId:line.variantId,editingIndex:index,draftQty:line.qty};
+    } else if(/^b(inc|dec)\d+$/.test(action)&&s.stage==="basket") {
+      const index=Number(action.replace(/^b(?:inc|dec)/,"")),line=s.lines[index];
+      const p=line?await getShopProduct(line.productId):null,v=p?.variants.find(x=>x.id===line.variantId);
+      if(v) {
+        const qty=clampQty(line.qty+(action.startsWith("binc")?1:-1)*stepFor(v),v);
+        if(validShopQuantity(qty,{priceModel:v.model,available:v.available,minimumOrderQuantity:v.min,maximumOrderQuantity:v.max}))
+          patch={lines:s.lines.map((l,i)=>i===index?{...l,qty}:l)};
+      }
     } else if(/^r\d+$/.test(action)&&s.stage==="basket") {
       const index=Number(action.slice(1));
       if(index<s.lines.length)patch={lines:s.lines.filter((_,i)=>i!==index)};

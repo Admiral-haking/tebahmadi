@@ -8,6 +8,7 @@ type MenuKeyboard = {inline_keyboard:MenuButton[][]};
 export const commandDefinitions:Array<{command:string;description:string;minRole:TelegramRole}>=[
   {command:"start",description:"شروع و نمایش منوی ربات",minRole:"viewer"},
   {command:"shop",description:"خرید از فروشگاه",minRole:"viewer"},
+  {command:"cancel",description:"انصراف از ورودی جاری",minRole:"viewer"},
   {command:"neworder",description:"ساخت سبد و لینک سفارش برای مشتری",minRole:"operator"},
   {command:"menu",description:"بازکردن منوی عملیات",minRole:"viewer"},
   {command:"help",description:"راهنمای فرمان‌ها و دسترسی‌ها",minRole:"viewer"},
