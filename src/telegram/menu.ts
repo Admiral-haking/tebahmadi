@@ -2,7 +2,7 @@ export type TelegramRole = "viewer" | "packer" | "operator";
 export type MenuPage = "home" | "orders" | "fulfillment" | "reports" | "help" | "shipments" | "find";
 export type OrderListFilter = "orders" | "pending" | "paid" | "packing" | "shipped" | "delivered" | "canceled" | "refunded";
 type MenuAction = "find" | "shipment" | "order" | "search" | "check" | "prepare" | "pack" | "packed" | "track" | "confirm" | "note" | "issue" | "assign" | "settings";
-type MenuButton = {text:string;callback_data?:string};
+type MenuButton = {text:string;callback_data?:string;style?:"primary"|"success"|"danger"};
 type MenuKeyboard = {inline_keyboard:MenuButton[][]};
 
 export const commandDefinitions:Array<{command:string;description:string;minRole:TelegramRole}>=[
@@ -51,7 +51,11 @@ const actionsByPage:Record<Exclude<MenuPage,"home">,MenuAction[]>={
   find:[],
   help:["note","issue","assign","settings"],
 };
-const row=(text:string,callback_data:string):MenuButton=>({text,callback_data});
+const row=(text:string,callback_data:string):MenuButton=>({
+  text,callback_data,
+  ...(callback_data==="shop:operator"||callback_data==="shop:customer"?{style:"success" as const}:
+    callback_data.startsWith("menu:page:")&&callback_data!=="menu:page:home"?{style:"primary" as const}:{}),
+});
 const canSee=(role:TelegramRole,minimum:TelegramRole)=>({viewer:0,packer:1,operator:2}[role]>={viewer:0,packer:1,operator:2}[minimum]);
 
 export function menuKeyboard(role:TelegramRole,page:MenuPage,group:boolean):MenuKeyboard {

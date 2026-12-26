@@ -11,12 +11,12 @@ import {
 import type { Settings } from "./config";
 import { allowOperatorRequest } from "./limits";
 
-type Button={text:string;callback_data?:string;url?:string};
+type Button={text:string;callback_data?:string;url?:string;style?:"primary"|"success"|"danger";copy_text?:{text:string}};
 type Stage="products"|"variants"|"quantity"|"basket"|"search"|"custom"|"done";
 type Session={
   _id:string; owner:string; chat:string; stage:Stage; mode:"operator"|"customer";
   revision:number; lines:ShopSelection[]; query:string; page:number;
-  productId?:string; variantId?:string; ids?:string[]; promptId?:number; editingIndex?:number; expiresAt:Date;
+  productId?:string; variantId?:string; ids?:string[]; promptId?:number; editingIndex?:number; draftQty?:number; basketPage?:number; expiresAt:Date;
 };
 type Update={
   message?:{text?:string;message_id?:number;reply_to_message?:{message_id:number}};
@@ -33,7 +33,20 @@ const units:Record<string,string>={unit:"عدد",pair:"جفت",kg:"کیلوگر�
 const cut=(s:string)=>s.length>48?s.slice(0,47)+"…":s;
 const rows=(buttons:Button[],size=2)=>Array.from({length:Math.ceil(buttons.length/size)},(_,i)=>buttons.slice(i*size,i*size+size));
 const callback=(s:Session,action:string)=>"shop:"+s._id+":"+s.revision.toString(36)+":"+action;
-const button=(s:Session,text:string,action:string):Button=>({text,callback_data:callback(s,action)});
+const button=(s:Session,text:string,action:string):Button=>({
+  text,callback_data:callback(s,action),
+  ...(["accept","finish"].includes(action)?{style:"success" as const}:
+    /^r\d+$/.test(action)?{style:"danger" as const}:
+    ["search","custom"].includes(action)?{style:"primary" as const}:{}),
+});
+const clampQty=(qty:number,v:{model:string;min?:number;max?:number;available:number})=>{
+  const min=v.min&&v.min>0?v.min:(v.model==="per_unit"?0.001:1);
+  const max=Math.min(1000,v.available,v.max&&v.max>0?v.max:1000);
+  const value=Math.min(max,Math.max(min,qty));
+  return v.model==="per_unit"?Math.round(value*1000)/1000:Math.ceil(value);
+};
+const stepFor=(v:{model:string;min?:number})=>v.model==="per_unit"&& (v.min??1)<1?0.1:1;
+
 const target=(chat:string)=>({chat_id:chat});
 async function send(ctx:Context,text:string,keyboard?:Button[][]) {
   return telegram<{message_id:number}>(ctx.token,"sendMessage",{
@@ -105,26 +118,38 @@ async function render(ctx:Context,s:Session,messageId?:number) {
     }
     const v=p.variants.find(x=>x.id===s.variantId);
     if(!v){await send(ctx,"این مدل دیگر در دسترس نیست.",[[back,basket]]);return;}
-    const quantities=v.model==="per_unit"?[v.min||1]:[1,2,3,5];
-    const valid=quantities.filter(q=>validShopQuantity(q,{priceModel:v.model,available:v.available,minimumOrderQuantity:v.min,maximumOrderQuantity:v.max}));
-    await show(ctx,"<b>"+escapeHtml(p.title)+"</b>\n"+escapeHtml(formatTelegramVariant(v.summary)||v.sku)+
-      "\nقیمت واحد · "+money(v.price)+"\nتعداد یا مقدار را انتخاب کنید.",
-      [...rows(valid.map(q=>button(s,number.format(q)+(v.model==="per_unit"?" "+(units[v.unit??""]??""):" عدد"),"q"+q))),
-        [button(s,"مقدار دیگر","custom")],...footer()],messageId);
+    const qty=clampQty(s.draftQty??v.min??1,v);
+    const unit=v.model==="per_unit"?(units[v.unit??""]??""):"عدد";
+    await show(ctx,"🔢 <b>انتخاب تعداد</b>\n"+escapeHtml(p.title)+"\n"+
+      escapeHtml(formatTelegramVariant(v.summary)||v.sku)+
+      "\n\nقیمت واحد · "+money(v.price)+"\nتعداد · <b>"+number.format(qty)+" "+unit+"</b>"+
+      "\nمبلغ تقریبی · <b>"+money(qty*v.price)+"</b>",
+      [[button(s,"➖","dec"),{text:number.format(qty)+" "+unit,callback_data:callback(s,"custom")},button(s,"➕","inc")],
+       [button(s,"✏️ مقدار دلخواه","custom")],
+       [button(s,s.editingIndex!==undefined?"✅ ذخیره تعداد":"✅ افزودن به سبد","accept")],...footer()],messageId);
     return;
   }
   if(s.stage==="basket") {
-    let text="🛒 <b>سبد انتخابی</b>";
-    const remove:Button[]=[];
+    let text="🛒 <b>سبد انتخابی</b>",total=0;
+    const controls:Button[][]=[];
+    const page=Math.min(s.basketPage??0,Math.max(0,Math.ceil(s.lines.length/5)-1));
     for(const [i,line] of s.lines.entries()) {
+      // Only load the visible page here. Final prices are calculated again on the site.
+      if(i<page*5||i>=page*5+5)continue;
       const p=await getShopProduct(line.productId),v=p?.variants.find(x=>x.id===line.variantId);
-      text+="\n"+number.format(i+1)+". "+escapeHtml(cut(p?.title??"کالای ناموجود"))+" × "+number.format(line.qty)+
-        (v?" · "+money(v.price*line.qty):" · ناموجود");
-      remove.push(button(s,"ویرایش "+number.format(i+1),"e"+i),button(s,"حذف "+number.format(i+1),"r"+i));
+      const amount=v?v.price*line.qty:0;
+      total+=amount;
+      text+="\n\n"+number.format(i+1)+". <b>"+escapeHtml(cut(p?.title??"کالای ناموجود"))+"</b> × "+number.format(line.qty)+
+        (v?"\n"+escapeHtml(formatTelegramVariant(v.summary)||v.sku)+" · "+money(amount):" · ناموجود");
+      controls.push([button(s,"✏️ ویرایش "+number.format(i+1),"e"+i),button(s,"🗑 حذف "+number.format(i+1),"r"+i)]);
     }
     if(!s.lines.length)text+="\nهنوز کالایی انتخاب نشده است.";
-    else text+="\n\nقیمت و موجودی هنگام ورود به سایت دوباره بررسی می‌شود.";
-    await show(ctx,text,[...rows(remove),...(s.lines.length?[[button(s,s.mode==="operator"?"🔗 ساخت لینک پرداخت":"ادامه در سایت","finish")]]:[]),
+    else text+="\n\n"+(s.lines.length>5?"جمع این صفحه · ":"جمع تقریبی · ")+money(total)+
+      "\nتعداد ردیف‌ها · "+number.format(s.lines.length)+"\nقیمت و موجودی در سایت دوباره بررسی می‌شود.";
+    const nav:Button[]=[];
+    if(page>0)nav.push(button(s,"‹ قبلی","bprev"));
+    if((page+1)*5<s.lines.length)nav.push(button(s,"بعدی ›","bnext"));
+    await show(ctx,text,[...controls,...(nav.length?[nav]:[]),...(s.lines.length?[[button(s,s.mode==="operator"?"🔗 ساخت لینک سفارش":"ادامه در سایت","finish")]]:[]),
       [back,button(s,"بستن","close")]],messageId);
   }
 }
@@ -132,7 +157,8 @@ async function prompt(ctx:Context,s:Session,stage:"search"|"custom") {
   const next=await save(ctx,s,{stage,promptId:undefined});
   if(!next)return;
   const sent=await telegram<{message_id:number}>(ctx.token,"sendMessage",{
-    ...target(ctx.chat),text:stage==="search"?"نام یا شناسه کالا را در پاسخ بنویسید.":"تعداد یا مقدار را در پاسخ بنویسید.",
+    ...target(ctx.chat),text:stage==="search"?"🔎 نام کالا یا شناسه آن را در پاسخ بنویسید.\nمثال · روغن نارگیل"
+      :"🔢 تعداد یا مقدار را در پاسخ بنویسید.\nمثال · ۳ یا برای کالای وزنی ۰٫۵",
     reply_markup:{force_reply:true,selective:true},
   });
   await ctx.db.collection<Session>("telegram_shop_sessions").updateOne({_id:next._id,revision:next.revision},{$set:{promptId:sent.message_id}});
@@ -171,8 +197,11 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
     if(cb)await telegram(ctx.token,"answerCallbackQuery",{callback_query_id:cb.id,...(message?{text:message,show_alert:true}:{})});
   };
   if(publicStart) {
-    await send(ctx,"🌿 <b>خرید از طب احمدی</b>\nبرای انتخاب کالا و تکمیل سفارش از دکمه زیر استفاده کنید.",
-      [[{text:"🛍 شروع خرید",callback_data:"shop:customer"}]]);
+    const origin=publicShopOrigin(process.env.STORE_PUBLIC_URL);
+    await send(ctx,"🌿 <b>فروشگاه طب احمدی</b>\nاز اینجا کالا را انتخاب کنید و برای تکمیل نشانی و پرداخت به سایت بروید.",
+      [[{text:"🛍 شروع خرید",callback_data:"shop:customer",style:"success"}],
+       ...(origin?[[{text:"🏪 مشاهده فروشگاه",url:origin+"/store",style:"primary" as const},
+         {text:"📞 پشتیبانی",url:origin+"/page/contact"}]]:[])]);
     return true;
   }
   if(entry) {
@@ -205,7 +234,7 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
       if(next)await show(ctx,"منوی خرید بسته شد. برای شروع دوباره /shop را بفرستید.",[],cb?.message?.message_id);
       return true;
     }
-    if(action==="search"||action==="custom"&&s.stage==="quantity") {
+    if((action==="search"&&s.stage==="products")||action==="custom"&&s.stage==="quantity") {
       await prompt(ctx,s,action==="search"?"search":"custom");return true;
     }
     if(action==="finish"&&s.stage==="basket"&&s.lines.length) {
@@ -217,15 +246,19 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
       const url=await createShopLink(ctx.db,s.lines,origin,ctx.user,s.mode);
       if(!url){await send(ctx,"موجودی یا محدودیت سفارش تغییر کرده است. لطفاً سبد تازه بسازید.",[[{text:"شروع دوباره",callback_data:s.mode==="operator"?"shop:operator":"shop:customer"}]]);return true;}
       await show(ctx,s.mode==="operator"
-        ?"🔗 <b>لینک سبد آماده شد</b>\nلینک را برای مشتری بفرستید. تا ۲۴ ساعت معتبر است و پرداخت در سایت انجام می‌شود."
+        ?"🔗 <b>لینک سفارش آماده شد</b>\nلینک تا ۲۴ ساعت معتبر است. مشتری پس از بازکردن لینک، نشانی و پرداخت را در سایت تکمیل می‌کند.\n\n<code>"+escapeHtml(url)+"</code>"
         :"🛍 <b>سبد آماده است</b>\nبرای بررسی نشانی و پرداخت به سایت بروید. قیمت و موجودی در سایت بررسی می‌شود.",
-        [[{text:s.mode==="operator"?"بازکردن لینک سبد":"ورود به سبد و پرداخت",url}],
+        [[{text:s.mode==="operator"?"بازکردن سبد":"ورود به سبد و پرداخت",url,style:"success"}],
+         ...(s.mode==="operator"?[[{text:"📋 کپی لینک",copy_text:{text:url},style:"primary" as const},
+           {text:"↗️ اشتراک لینک",url:"https://t.me/share/url?url="+encodeURIComponent(url)}]]:[]),
          [{text:"شروع دوباره",callback_data:s.mode==="operator"?"shop:operator":"shop:customer"}]],cb?.message?.message_id);
       return true;
     }
     let patch:Partial<Session>|null=null;
     if(action==="browse")patch={stage:"products",query:"",page:0};
-    else if(action==="basket")patch={stage:"basket"};
+    else if(action==="basket")patch={stage:"basket",basketPage:0,editingIndex:undefined};
+    else if(action==="bprev"&&s.stage==="basket")patch={basketPage:Math.max(0,(s.basketPage??0)-1)};
+    else if(action==="bnext"&&s.stage==="basket")patch={basketPage:(s.basketPage??0)+1};
     else if(action==="all")patch={stage:"products",query:"",page:0};
     else if(action==="prev"&&s.stage==="products"&&s.page>0)patch={page:s.page-1};
     else if(action==="next"&&s.stage==="products")patch={page:s.page+1};
@@ -236,14 +269,17 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
       if(id)patch={stage:"variants",productId:id,page:0,editingIndex:undefined};
     } else if(/^v\d+$/.test(action)&&s.stage==="variants") {
       const id=s.ids?.[Number(action.slice(1))];
-      if(id)patch={stage:"quantity",variantId:id};
-    } else if(/^q[\d.]+$/.test(action)&&s.stage==="quantity") {
-      const qty=parseShopQuantity(action.slice(1),true);
-      if(qty!==null)await addQuantity(ctx,s,qty);
-      return true;
+      if(id)patch={stage:"quantity",variantId:id,draftQty:undefined};
+    } else if(["inc","dec","accept"].includes(action)&&s.stage==="quantity") {
+      const p=s.productId?await getShopProduct(s.productId):null;
+      const v=p?.variants.find(x=>x.id===s.variantId);
+      if(!v){await send(ctx,"این مدل دیگر در دسترس نیست.");return true;}
+      const qty=clampQty(s.draftQty??v.min??1,v);
+      if(action==="accept"){await addQuantity(ctx,s,qty);return true;}
+      patch={draftQty:clampQty(qty+(action==="inc"?1:-1)*stepFor(v),v)};
     } else if(/^e\d+$/.test(action)&&s.stage==="basket") {
       const index=Number(action.slice(1)),line=s.lines[index];
-      if(line)patch={stage:"quantity",productId:line.productId,variantId:line.variantId,editingIndex:index};
+      if(line)patch={stage:"quantity",productId:line.productId,variantId:line.variantId,editingIndex:index,draftQty:line.qty};
     } else if(/^r\d+$/.test(action)&&s.stage==="basket") {
       const index=Number(action.slice(1));
       if(index<s.lines.length)patch={lines:s.lines.filter((_,i)=>i!==index)};
@@ -269,8 +305,11 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
       const p=s.productId?await getShopProduct(s.productId):null;
       const v=p?.variants.find(x=>x.id===s.variantId);
       const qty=v?parseShopQuantity(text,v.model==="per_unit"):null;
-      if(qty===null){await send(ctx,"مقدار معتبر وارد کنید و دوباره به درخواست پاسخ دهید.");return true;}
-      await addQuantity(ctx,s,qty);
+      if(qty===null||!v||!validShopQuantity(qty,{priceModel:v.model,available:v.available,minimumOrderQuantity:v.min,maximumOrderQuantity:v.max})){
+        await send(ctx,"مقدار معتبر و در محدوده موجودی وارد کنید و دوباره به درخواست پاسخ دهید.");return true;
+      }
+      const next=await save(ctx,s,{stage:"quantity",draftQty:qty,promptId:undefined});
+      if(next)await render(ctx,next);
     }
     return true;
   }

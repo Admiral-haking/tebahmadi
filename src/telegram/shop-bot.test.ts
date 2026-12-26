@@ -42,7 +42,8 @@ describe("Telegram shopping",()=>{
     expect(await handleTelegramShop(context({update:msg("/shop")}))).toBe(true);
     await handleTelegramShop(context({update:click(action("p0"))}));
     await handleTelegramShop(context({update:click(action("v0"))}));
-    const stale=action("q2");
+    await handleTelegramShop(context({update:click(action("inc"))}));
+    const stale=action("accept");
     await handleTelegramShop(context({update:click(stale)}));
     expect(mocks.sessions[0].lines).toEqual([{productId:"p",variantId:"v",qty:2}]);
     await handleTelegramShop(context({update:click(stale)}));
@@ -69,7 +70,10 @@ describe("Telegram shopping",()=>{
     await handleTelegramShop(context({update:msg("/shop")}));
     await handleTelegramShop(context({update:click(action("p0"))}));
     await handleTelegramShop(context({update:click(action("v0"))}));
-    await handleTelegramShop(context({update:click(action("q5"))}));
-    expect(mocks.sessions[0].lines).toEqual([]);
+    for(let i=0;i<8;i++)await handleTelegramShop(context({update:click(action("inc"))}));
+    expect(mocks.sessions[0].draftQty).toBe(4);
+    await handleTelegramShop(context({update:click(action("dec"))}));
+    await handleTelegramShop(context({update:click(action("accept"))}));
+    expect(mocks.sessions[0].lines).toEqual([{productId:"p",variantId:"v",qty:3}]);
   });
 });
