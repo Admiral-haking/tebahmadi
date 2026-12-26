@@ -18,6 +18,8 @@ import {
   type InvoiceProgressState,
 } from '@/orders/constants/progress';
 import { PROGRESS_LABELS, STATUS_LABELS, type InvoiceStatus } from '../constants';
+import { progressErrorMessage } from './progress-error';
+import PackingChecklist from './PackingChecklist';
 
 const stepDateFormatter = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
   dateStyle: 'medium',
@@ -38,6 +40,7 @@ interface ProgressUpdateFormProps {
   progress?: InvoiceProgressView | null;
   isFrozen: boolean;
   freezeDeadline?: string;
+  shipmentBarcode?: string;
   onProgressChange?: (state: InvoiceProgressState) => void;
 }
 
@@ -47,12 +50,14 @@ export default function ProgressUpdateForm({
   progress,
   isFrozen,
   freezeDeadline,
+  shipmentBarcode,
   onProgressChange,
 }: ProgressUpdateFormProps) {
   const [currentProgress, setCurrentProgress] = useState<InvoiceProgressState | undefined>(
     progress?.current,
   );
   const [error, setError] = useState<string | null>(null);
+  const [checklistReady, setChecklistReady] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -90,7 +95,11 @@ export default function ProgressUpdateForm({
     let trackingCode: string | undefined;
 
     if (next === 'packaged-posted') {
-      const defaultValue = progress?.packagedPostedTrackingNumber ?? '';
+      if (!checklistReady) {
+        setError(progressErrorMessage('packing_checklist_incomplete'));
+        return;
+      }
+      const defaultValue = progress?.packagedPostedTrackingNumber || shipmentBarcode || '';
       const input = window.prompt('شماره پیگیری پستی را وارد کنید', defaultValue);
       if (input === null) {
         return;
@@ -112,18 +121,15 @@ export default function ProgressUpdateForm({
 
     startTransition(async () => {
       setError(null);
-      const result = await updateProgress(next, trackingCode);
+      let result: Awaited<ReturnType<typeof updateProgress>>;
+      try {
+        result = await updateProgress(next, trackingCode);
+      } catch {
+        setError('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.');
+        return;
+      }
       if (!result.ok) {
-        const reason = result.reason;
-        let message = 'امکان بروزرسانی مرحله سفارش وجود ندارد.';
-        if (reason === 'tracking_code_required') {
-          message = 'ثبت شماره پیگیری پستی الزامی است.';
-        } else if (reason === 'status_not_paid') {
-          message = 'تنها سفارش‌های پرداخت‌شده قابل بروزرسانی هستند.';
-        } else if (reason === 'invoice_frozen') {
-          message = 'به دلیل گذشت بیش از یک ماه از ارسال، امکان تغییر وجود ندارد.';
-        }
-        setError(message);
+        setError(progressErrorMessage(result.reason));
         return;
       }
       setCurrentProgress(next);
@@ -152,7 +158,7 @@ export default function ProgressUpdateForm({
               <StepButton
                 color="inherit"
                 onClick={() => handleChange(state)}
-                disabled={!isClickable || isPending || (reached && index < currentIndex)}
+                disabled={!isClickable || isPending || (state === 'packaged-posted' && currentProgress === 'in-progress' && !checklistReady) || (reached && index < currentIndex)}
               >
                 <StepLabel
                   optional={
@@ -203,6 +209,7 @@ export default function ProgressUpdateForm({
           برای تغییر مرحله بعدی روی آن کلیک کنید. امکان بازگشت به مراحل قبلی وجود ندارد.
         </Typography>
       )}
+      {canEdit && currentProgress === 'in-progress' ? <PackingChecklist invoiceId={invoiceId} onReadyChange={setChecklistReady} /> : null}
       {error ? <Alert severity="error">{error}</Alert> : null}
     </Stack>
   );

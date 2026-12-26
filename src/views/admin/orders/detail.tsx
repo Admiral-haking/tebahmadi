@@ -1084,6 +1084,7 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
                       progress={progressView}
                       isFrozen={isFrozen}
                       freezeDeadline={freezeDeadlineLabel}
+                      shipmentBarcode={invoice.tapinShipment?.barcode}
                       onProgressChange={() => {
                         void mutate();
                       }}
