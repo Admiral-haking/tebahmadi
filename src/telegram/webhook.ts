@@ -112,7 +112,9 @@ export async function handleUpdate(db:Db,input:unknown) {
   const msg=update.message, cb=update.callback_query;
   const chat=String(msg?.chat.id??cb?.message?.chat.id??"");
   const user=String(msg?.from?.id??cb?.from.id??"");
-  const topic=msg?.message_thread_id??cb?.message?.message_thread_id;
+  const rawTopic=msg?.message_thread_id??cb?.message?.message_thread_id;
+  // Telegram's General forum topic is addressed without message_thread_id.
+  const topic=rawTopic===1?undefined:rawTopic;
   const group=msg?.chat.type==="group"||msg?.chat.type==="supergroup"||cb?.message?.chat.type==="group"||cb?.message?.chat.type==="supergroup"||Number(chat)<0;
   const privateUserChat=!group&&chat===user&&topic===undefined;
   const destination=settings.destinations.find(d=>d.chatId===chat&&d.topicId!==undefined&&d.topicId===topic)

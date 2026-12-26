@@ -129,6 +129,14 @@ describe("Telegram menu and private input flow",()=>{
     expect(mocks.api).toHaveBeenCalledWith("123:test","sendMessage",expect.objectContaining({chat_id:"-1006015183896",message_thread_id:9}));
   });
 
+  it("sends General forum replies without an invalid thread identifier",async()=>{
+    (mocks.config.settings.destinations as Array<{chatId:string;showCustomerDetails?:boolean}>).push({chatId:"-1006015183896",showCustomerDetails:true});
+    await handleUpdate(testDb(),msg(-1006015183896,42,"/status",{message_thread_id:1}));
+    const sent=mocks.api.mock.calls.find(c=>c[1]==="sendMessage")?.[2];
+    expect(sent).toMatchObject({chat_id:"-1006015183896"});
+    expect(sent).not.toHaveProperty("message_thread_id");
+  });
+
   it("does not reveal order data to unregistered groups or unauthorized users",async()=>{
     await handleUpdate(testDb(),msg(-1006015183896,42,"/order INV-TEST-1"));
     expect(mocks.api).not.toHaveBeenCalled();
