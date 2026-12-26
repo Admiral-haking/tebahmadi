@@ -36,7 +36,7 @@ export async function searchShopProducts(query:string,page:number) {
   await connectMongoose();
   const pattern={$regex:escapeRegex(query.trim().slice(0,80)),$options:"i"};
   const products=await ProductModel.find({
-    status:"active",showInCart:{$ne:false},
+    status:"active",
     variants:{$elemMatch:{active:{$ne:false},"inventory.frozen":{$ne:true},"inventory.quantity":{$gt:0},"price.amount":{$gt:0}}},
     ...(query.trim()?{$or:[{title:pattern},{"variants.sku":pattern}]}:{}),
   }).select("title slug variants").sort({_id:-1}).skip(page*6).limit(7).lean();
@@ -52,7 +52,7 @@ export async function resolveShopSelections(selections:ShopSelection[]) {
   if(!selections.length||selections.some(x=>!Types.ObjectId.isValid(x.productId)||!Types.ObjectId.isValid(x.variantId)))return null;
   await connectMongoose();
   const products=await ProductModel.find({
-    _id:{$in:selections.map(x=>x.productId)},status:"active",showInCart:{$ne:false},
+    _id:{$in:selections.map(x=>x.productId)},status:"active",
   }).select("title slug variants").lean();
   const result:Array<{line:CartLine;qty:number}>=[];
   for(const selection of selections) {
@@ -70,7 +70,7 @@ export async function resolveShopSelections(selections:ShopSelection[]) {
 export async function getShopProduct(id:string) {
   if(!Types.ObjectId.isValid(id))return null;
   await connectMongoose();
-  const p=await ProductModel.findOne({_id:id,status:"active",showInCart:{$ne:false}}).select("title slug variants").lean();
+  const p=await ProductModel.findOne({_id:id,status:"active"}).select("title slug variants").lean();
   if(!p)return null;
   return {id:String(p._id),title:p.title,variants:p.variants.filter(shopVariantAvailable).map(v=>({
     id:String(v._id),sku:v.sku,summary:summary(v.attributeValues),model:v.price.model,
