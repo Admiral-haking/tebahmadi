@@ -55,14 +55,13 @@ const actionsByPage:Record<Exclude<MenuPage,"home">,MenuAction[]>={
 const row=(text:string,callback_data:string):MenuButton=>({
   text,callback_data,
   ...(callback_data==="shop:operator"||callback_data==="shop:customer"?{style:"success" as const}:
-    callback_data.startsWith("menu:page:")&&callback_data!=="menu:page:home"?{style:"primary" as const}:{}),
+    callback_data==="menu:page:find"?{style:"primary" as const}:{}),
 });
 const canSee=(role:TelegramRole,minimum:TelegramRole)=>({viewer:0,packer:1,operator:2}[role]>={viewer:0,packer:1,operator:2}[minimum]);
 
 export function menuKeyboard(role:TelegramRole,page:MenuPage,group:boolean):MenuKeyboard {
   if(page==="home")return {inline_keyboard:[
-    ...(role==="operator"?[[row("🧾 ساخت لینک سفارش","shop:operator")]]:[]),
-    [row("🛒 خرید از فروشگاه","shop:customer")],
+    [row("🛒 خرید از فروشگاه","shop:customer"),...(role==="operator"?[row("🧾 ساخت لینک سفارش","shop:operator")]:[])],
     [row("🛍 سفارش‌ها","menu:page:orders"),row("📦 آماده‌سازی","menu:page:fulfillment")],
     [row("🚚 مرسوله‌های تاپین","menu:page:shipments"),row("🔎 جست‌وجوی سریع","menu:page:find")],
     [row("📊 گزارش‌ها","menu:page:reports"),row("❔ راهنما","menu:page:help")],

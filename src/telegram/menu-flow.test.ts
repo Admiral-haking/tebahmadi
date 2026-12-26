@@ -352,7 +352,7 @@ describe("Telegram menu and private input flow",()=>{
     expect(stores.get("telegram_callbacks")?.[0]).toMatchObject({chat:"42",operator:"42",action:"input:order",promptMessageId:501});
   });
 
-  it.each(["order","search","check","pack","packed","track","confirm","issue","note","assign"] as const)("creates a private prompt for the %s menu action",async kind=>{
+  it.each(["order","check","pack","packed","track","confirm","issue","note","assign"] as const)("creates a private prompt for the %s menu action",async kind=>{
     await handleUpdate(testDb(),callback(42,42,"menu:action:"+kind));
     expect(apiBody("sendMessage").reply_markup?.force_reply).toBe(true);
     expect(stores.get("telegram_callbacks")?.some(record=>record.action==="input:"+kind)).toBe(true);

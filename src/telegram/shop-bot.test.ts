@@ -1,16 +1,25 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 const mocks=vi.hoisted(()=>({
-  api:vi.fn(),search:vi.fn(),product:vi.fn(),products:vi.fn(),photo:vi.fn(),link:vi.fn(),limit:vi.fn(),sessions:[] as Record<string,unknown>[],
+  api:vi.fn(),search:vi.fn(),categories:vi.fn(),product:vi.fn(),products:vi.fn(),photo:vi.fn(),link:vi.fn(),limit:vi.fn(),sessions:[] as Record<string,unknown>[],
 }));
 vi.mock("./api",()=>({telegram:mocks.api,TelegramError:class extends Error{}}));
 vi.mock("./limits",()=>({allowOperatorRequest:mocks.limit}));
-vi.mock("./shop-catalog",()=>({searchShopProducts:mocks.search,getShopProduct:mocks.product,getShopProducts:mocks.products}));
+vi.mock("./shop-catalog",()=>({searchShopProducts:mocks.search,shopCategories:mocks.categories,getShopProduct:mocks.product,getShopProducts:mocks.products}));
 vi.mock("./shop-photo",()=>({sendShopPhoto:mocks.photo}));
 vi.mock("./shop-links",()=>({createShopLink:mocks.link}));
 import {handleTelegramShop} from "./shop-bot";
+const matches=(s:Record<string,unknown>,q:Record<string,unknown>)=>Object.entries(q).every(([k,v])=>{
+  if(k==="expiresAt")return true;
+  if(v&&typeof v==="object") {
+    const op=v as {$in?:unknown[];$ne?:unknown};
+    if(op.$in)return op.$in.includes(s[k]);
+    if("$ne" in op)return s[k]!==op.$ne;
+  }
+  return s[k]===v;
+});
 const db={collection:()=>({
   insertOne:async(doc:Record<string,unknown>)=>{mocks.sessions.push({...doc});},
-  findOne:async(q:Record<string,unknown>)=>mocks.sessions.find(s=>Object.entries(q).every(([k,v])=>k==="expiresAt"?true:s[k]===v))??null,
+  findOne:async(q:Record<string,unknown>)=>mocks.sessions.find(s=>matches(s,q))??null,
   findOneAndUpdate:async(q:Record<string,unknown>,update:{$set:Record<string,unknown>})=>{
     const row=mocks.sessions.find(s=>["_id","owner","chat","revision"].every(k=>s[k]===q[k]));
     if(!row)return null;
@@ -18,7 +27,9 @@ const db={collection:()=>({
     for(const k of Object.keys((update as unknown as {$unset?:Record<string,unknown>}).$unset??{}))delete row[k];
     return {...row};
   },
-  updateOne:async()=>({}),
+  updateOne:async(q:Record<string,unknown>,u:{$set:Record<string,unknown>})=>{
+    const row=mocks.sessions.find(s=>matches(s,q));if(row)Object.assign(row,u.$set);return {};
+  },
 })};
 const product={id:"p",title:"روغن",variants:[{id:"v",sku:"sku",model:"fixed",price:500,available:4}]};
 const context=(overrides:Record<string,unknown>={})=>({
@@ -37,6 +48,7 @@ describe("Telegram shopping",()=>{
     mocks.api.mockReset().mockResolvedValue({message_id:1});
     mocks.limit.mockReset().mockResolvedValue(true);
     mocks.search.mockReset().mockResolvedValue({products:[product],more:false});
+    mocks.categories.mockReset().mockResolvedValue([{id:"cat",name:"روغن‌های طبیعی"}]);
     mocks.product.mockReset().mockResolvedValue(product);
     mocks.products.mockReset().mockResolvedValue([product]);
     mocks.photo.mockReset().mockResolvedValue(undefined);
@@ -99,5 +111,70 @@ describe("Telegram shopping",()=>{
     await handleTelegramShop(context({update:msg("/shop")}));
     for(const a of ["p0","v0","photo"])await handleTelegramShop(context({update:click(action(a))}));
     expect(mocks.photo).toHaveBeenCalledWith(db,"123:test","99","image",85,"روغن");
+  });
+  it("accepts plain search input and returns to the existing menu",async()=>{
+    await handleTelegramShop(context({update:msg("/shop")}));
+    await handleTelegramShop(context({update:click(action("search"))}));
+    expect(await handleTelegramShop(context({update:msg("روغن نارگیل")}))).toBe(true);
+    expect(mocks.sessions[0]).toMatchObject({stage:"products",query:"روغن نارگیل"});
+    expect(mocks.sessions).toHaveLength(1);
+  });
+  it("resumes a basket when /shop is sent during a search instead of creating another session",async()=>{
+    await handleTelegramShop(context({update:msg("/shop")}));
+    for(const a of ["p0","v0","accept"])await handleTelegramShop(context({update:click(action(a))}));
+    await handleTelegramShop(context({update:click(action("browse"))}));
+    await handleTelegramShop(context({update:click(action("search"))}));
+    await handleTelegramShop(context({update:msg("/shop")}));
+    expect(mocks.sessions).toHaveLength(1);
+    expect(mocks.sessions[0].lines).toHaveLength(1);
+    expect(mocks.sessions[0].stage).toBe("basket");
+  });
+  it("offers a recovery action for an empty search",async()=>{
+    mocks.search.mockResolvedValue({products:[],more:false});
+    await handleTelegramShop(context({update:msg("/shop")}));
+    const sent=mocks.api.mock.calls.find(([,method])=>method==="sendMessage")?.[2];
+    expect(JSON.stringify(sent)).toContain("تغییر جست‌وجو");
+  });
+  it("uses the current revision for every button after rendering the catalog",async()=>{
+    await handleTelegramShop(context({update:msg("/shop")}));
+    const body=mocks.api.mock.calls.find(([,method])=>method==="sendMessage")?.[2];
+    const buttons=body.reply_markup.inline_keyboard.flat();
+    expect(buttons.every((b:{callback_data:string})=>b.callback_data.includes(":"+Number(mocks.sessions[0].revision).toString(36)+":"))).toBe(true);
+    await handleTelegramShop(context({update:click(action("basket"))}));
+    expect(mocks.sessions[0].stage).toBe("basket");
+  });
+  it("cancels a prompt without losing the basket and resumes paused sessions",async()=>{
+    await handleTelegramShop(context({update:msg("/shop")}));
+    for(const a of ["p0","v0","accept","close","resume","browse","search","cancel_input"])
+      await handleTelegramShop(context({update:click(action(a))}));
+    expect(mocks.sessions[0]).toMatchObject({stage:"products",lines:[{productId:"p",variantId:"v",qty:1}]});
+    expect(mocks.sessions).toHaveLength(1);
+  });
+  it("handles direct search commands for customers and operators",async()=>{
+    await handleTelegramShop(context({update:msg("/search روغن نارگیل")}));
+    expect(mocks.search).toHaveBeenCalledWith("روغن نارگیل",0,undefined);
+    expect(mocks.sessions[0].mode).toBe("customer");
+  });
+  it("filters by a selected category and resets it for all products",async()=>{
+    await handleTelegramShop(context({update:msg("/shop")}));
+    for(const a of ["categories","c0"])await handleTelegramShop(context({update:click(action(a))}));
+    expect(mocks.search).toHaveBeenLastCalledWith("",0,"cat");
+    await handleTelegramShop(context({update:click(action("all"))}));
+    expect(mocks.search).toHaveBeenLastCalledWith("",0,undefined);
+  });
+  it("preserves the basket when link creation fails",async()=>{
+    await handleTelegramShop(context({update:msg("/shop")}));
+    for(const a of ["p0","v0","accept"])await handleTelegramShop(context({update:click(action(a))}));
+    mocks.link.mockRejectedValueOnce(Error("temporary"));
+    await handleTelegramShop(context({update:click(action("finish"))}));
+    expect(mocks.sessions[0]).toMatchObject({stage:"basket",lines:[{productId:"p",variantId:"v",qty:1}]});
+    await handleTelegramShop(context({update:click(action("finish"))}));
+    expect(mocks.sessions[0].stage).toBe("done");
+  });
+  it("opens a cancellable search from the management menu",async()=>{
+    await handleTelegramShop(context({user:"42",chat:"42",operator:true,update:click("menu:action:search")}));
+    expect(mocks.sessions[0]).toMatchObject({stage:"search",mode:"operator"});
+    await handleTelegramShop(context({user:"42",chat:"42",operator:true,update:msg("روغن")}));
+    expect(mocks.search).toHaveBeenLastCalledWith("روغن",0,undefined);
   });
 });

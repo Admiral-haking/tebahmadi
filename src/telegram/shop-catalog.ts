@@ -1,11 +1,13 @@
 import { Types } from "mongoose";
 import ProductModel, { type VariantSchema } from "@/catalog/models/Product";
+import CategoryModel from "@/catalog/models/Category";
 import { effectiveUnitPrice } from "@/catalog/services/productService";
 import { connectMongoose } from "@/lib/mongoose";
 import type { CartLine } from "@/features/cart/cart-domain";
 import { validShopQuantity, type ShopSelection } from "./shop-domain";
+import { shopSearchFilter } from "./shop-search";
+export const SHOP_PAGE_SIZE=5;
 
-const escapeRegex=(s:string)=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
 function summary(values:VariantSchema["attributeValues"]) {
   return values?.map(v=>{
     const value=v.value;
@@ -40,15 +42,20 @@ function shopProductView(p:{_id:Types.ObjectId;title:string;variants:VariantSche
     mediaId:v.mediaIds?.[0]?.toString(),
   }))};
 }
-export async function searchShopProducts(query:string,page:number) {
+export async function shopCategories() {
   await connectMongoose();
-  const pattern={$regex:escapeRegex(query.trim().slice(0,80)),$options:"i"};
+  const categories=await CategoryModel.find({isActive:true}).select("name position").sort({position:1,_id:1}).lean();
+  return categories.map(c=>({id:String(c._id),name:c.name}));
+}
+export async function searchShopProducts(query:string,page:number,categoryId?:string) {
+  await connectMongoose();
   const products=await ProductModel.find({
     status:"active",
     variants:{$elemMatch:{active:{$ne:false},"inventory.frozen":{$ne:true},"inventory.quantity":{$gt:0},"price.amount":{$gt:0}}},
-    ...(query.trim()?{$or:[{title:pattern},{"variants.sku":pattern}]}:{}),
-  }).select("title slug variants").sort({_id:-1}).skip(page*6).limit(7).lean();
-  return {products:products.slice(0,6).filter(p=>p.variants.some(shopVariantAvailable)).map(shopProductView),more:products.length>6};
+    ...(categoryId&&Types.ObjectId.isValid(categoryId)?{categories:new Types.ObjectId(categoryId)}:{}),
+    ...shopSearchFilter(query),
+  }).select("title slug variants").sort({_id:-1}).skip(Math.max(0,page)*SHOP_PAGE_SIZE).limit(SHOP_PAGE_SIZE+1).lean();
+  return {products:products.slice(0,SHOP_PAGE_SIZE).filter(p=>p.variants.some(shopVariantAvailable)).map(shopProductView),more:products.length>SHOP_PAGE_SIZE};
 }
 export async function resolveShopSelections(selections:ShopSelection[]) {
   if(!selections.length||selections.some(x=>!Types.ObjectId.isValid(x.productId)||!Types.ObjectId.isValid(x.variantId)))return null;

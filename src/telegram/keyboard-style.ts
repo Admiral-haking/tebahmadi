@@ -12,7 +12,7 @@ export function styleTelegramKeyboard(body:Record<string,unknown>):Record<string
     let style:Style|undefined;
     if(/^(?:✅|✓|تأیید سفارش|تکمیل بسته‌بندی)/.test(label))style="success";
     else if(/^(?:🗑|❌|حذف |درخواست لغو)/.test(label))style="danger";
-    else if(/^(?:🔎|🔍|🔄|🔗|🧾|✏️|📋|📊)/.test(label)||callback.startsWith("menu:page:")&&callback!=="menu:page:home")style="primary";
+    else if(/^(?:🔎|🔍|🔄|🔗|🧾|✏️|📋|📊)/.test(label))style="primary";
     return style?{...b,style}:b;
   }):row);
   return {...body,reply_markup:{...markup,inline_keyboard:keyboard}};
