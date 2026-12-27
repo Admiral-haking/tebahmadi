@@ -10,7 +10,7 @@ import {settingsSchema} from "./config";
 
 describe("Telegram order delivery",()=>{
   const updates:unknown[]=[];
-  const db={collection:()=>({findOne:async()=>null,insertOne:async()=>({}),updateOne:async(...args:unknown[])=>{updates.push(args);}})} as unknown as Parameters<typeof deliver>[0];
+  const db={collection:()=>({findOne:async()=>null,insertOne:async()=>({}),updateOne:async(...args:unknown[])=>{updates.push(args);return {matchedCount:1};}})} as unknown as Parameters<typeof deliver>[0];
   const settings=settingsSchema.parse({enabled:true,destinations:[{chatId:"42"}],images:true,gallery:true});
   const job={_id:"job",orderId:"order",chatId:"42",kind:"created"};
   beforeEach(()=>{
@@ -30,8 +30,12 @@ describe("Telegram order delivery",()=>{
     expect(updates.some(x=>JSON.stringify(x).includes("skippedImages"))).toBe(true);
   });
   it("sends a requested gallery without recreating the order message",async()=>{
-    await deliver(db,"123:test",settings,{...job,imagesOnly:true} as never);
+    await deliver(db,"123:test",settings,{...job,imagesOnly:true,gallery:true} as never);
     expect(mocks.api).not.toHaveBeenCalled();
     expect([...new Set(mocks.photo.mock.calls.map(c=>c[0]))]).toEqual(["a","b","c"]);
+  });
+  it("only sends the primary photo for a single-image request",async()=>{
+    await deliver(db,"123:test",settings,{...job,imagesOnly:true} as never);
+    expect(mocks.photo.mock.calls.map(c=>c[0])).toEqual(["a"]);
   });
 });

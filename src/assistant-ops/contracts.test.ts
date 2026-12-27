@@ -45,6 +45,7 @@ describe('assistant operation contracts', () => {
       input: {
         provinceCode: 1, cityCode: 1, boxId: 1, packageWeight: 100,
         orderType: 0, registerType: 0, contentType: 1, hasInsurance: false,
+        reason: 'اصلاح وزن بسته',
         expectedQuote: { sendPrice: 1000, totalPrice: 2000 },
       },
     }).success).toBe(true);

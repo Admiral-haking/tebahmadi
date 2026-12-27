@@ -1,97 +1,37 @@
-# مدیریت سفارش در تلگرام
+# ربات تلگرام، سفارش و تاپین
 
-## معماری
+## راه‌اندازی
 
-```mermaid
-flowchart LR
-  A[Invoice and payment services] -->|atomic invoice event journal| B[MongoDB invoices]
-  B --> C[Reconciliation worker]
-  C --> D[MongoDB delivery outbox]
-  D --> E[Telegram Bot API]
-  E --> F[Private management groups]
-  F -->|authenticated webhook| G[Authorized commands and checklist]
-  G --> B
-  G --> H[Audit and checklist collections]
-```
+این بخش روی MongoDB، سرویس سایت و وب‌هوک HTTPS تلگرام کار می‌کند. ابتدا نسخه پشتیبان و دسترسی مدیر را بررسی کنید. کلیدها را فقط در محیط امن سرور قرار دهید.
 
-The existing MongoDB deployment holds the event journal and delivery queue. Core invoice creation, status and progress changes append events in the same invoice write. The worker reconciles with an overlapping time window and deterministic job IDs. This avoids Telegram calls in checkout and works with standalone MongoDB. Existing integrations that write invoices directly are covered by timestamp/status reconciliation where available. Intermediate changes without a persisted event or timestamp cannot be recovered. Telegram has no general idempotency key for sending messages. A crash after Telegram accepts a send and before its ID is stored can produce a duplicate.
+- `TELEGRAM_ENCRYPTION_KEY` کلید ۳۲ بایتی با قالب base64 برای رمزگذاری توکن ربات است.
+- `TELEGRAM_PREVIOUS_ENCRYPTION_KEYS` در زمان چرخش کلید، فهرست کلیدهای قبلی با جداکننده ویرگول است. پس از رمزگذاری دوباره و بررسی، کلید قبلی را از محیط حذف کنید.
+- `TELEGRAM_WORKER_SECRET` و `TELEGRAM_WORKER_URL` دسترسی و نشانی داخلی پردازش تلگرام را تعیین می‌کنند.
+- `STORE_PUBLIC_URL` باید نشانی HTTPS عمومی فروشگاه باشد.
+- `TAPIN_WEBSERVICE_TOKEN` یا `TAPIN_TOKEN` و `TAPIN_SHOP_ID` برای اتصال تاپین لازم هستند. `TAPIN_AUTO_SYNC` نباید صفر باشد.
+- `SYNC_CRON_SECRET` یا `CRON_SECRET` برای همگام‌سازی و صف پیامک لازم است. `INTERNAL_STORE_URL` نشانی داخلی سایت برای این دو پردازش است.
+- `SMS_IR_API_KEY` و شناسه قالب پیامک رهگیری باید با قالب تأییدشده سامانه تنظیم شوند. تنظیمات پیامک ورود در `src/lib/sms.ts` آمده است.
 
-## Configuration
+در پنل مدیریت، توکن ربات و شناسه کاربران مجاز را وارد کنید. نقش هر کاربر و مقصدها و موضوع‌ها را تعیین کنید. برای هر مقصد، سطح اطلاعات مشتری و مجوز عملیات را جداگانه تنظیم کنید. از پنل، اتصال را بررسی و ارسال آزمایشی به هر مقصد را اجرا کنید. وب‌هوک را ثبت کنید. پیام‌های عادی گروه به تنظیمات حریم خصوصی BotFather و مجوزهای واقعی ربات وابسته‌اند. آزمایش ارسال به موضوع، وجود و دسترسی واقعی آن موضوع را بررسی می‌کند.
 
-Set these variables in the server environment. Generate independent random secrets and keep them in the deployment secret store.
+## پردازش‌های زمان‌بندی‌شده
 
-```dotenv
-TELEGRAM_ENCRYPTION_KEY=
-TELEGRAM_WORKER_SECRET=
-TELEGRAM_WORKER_URL=http://127.0.0.1:3000
-STORE_PUBLIC_URL=https://tebahmadi.ir
-```
+نمونه واحدهای systemd در `deploy/systemd` قرار دارند. پیش از نصب، مسیر پروژه، کاربر سرویس، مسیر Node، فایل محیط و نشانی داخلی را با سرور تطبیق دهید. فایل‌های نمونه مسیرهای نمونه دارند.
 
-The encryption key must be 32 random bytes encoded in base64. It encrypts the bot token with AES-256-GCM. Back up the key securely. Changing it without re-encrypting the token makes the stored token unreadable. The worker secret protects the worker endpoint. Never commit secrets or place them in client-side environment variables.
+پس از استقرار و تأیید مدیر سرور، واحدهای `tebahmadi-telegram`، `tebahmadi-tapin-sync` و `tebahmadi-shipment-sms` و تایمرهای متناظر را نصب و فعال کنید. وضعیت تایمرها و اجرای موفق سرویس‌ها را بررسی کنید. صرف وجود فایل تایمر فعال بودن آن را ثابت نمی‌کند. برای بررسی ایندکس‌های تلگرام از `scripts/telegram-indexes.mjs` با محیط صحیح استفاده کنید. پیش از ایجاد ایندکس یکتا، داده‌های تکراری احتمالی را بررسی کنید.
 
-1. Create a bot with BotFather and obtain its token.
-2. Add the bot to the private management group and permit message and photo posting. Enable topics if needed.
-3. In /admin/telegram, enter the token, numeric chat IDs, optional topic IDs and the numeric Telegram IDs of authorized operators. Configure event destinations and save.
-4. Send a test to each saved destination. Register the webhook from the same page. The public URL must serve HTTPS. Restrict group membership appropriately.
-5. Enable the integration and verify the worker and queue status. The bot starts observing events from activation time.
+## عملیات
 
-## Deployment
+- منوی خصوصی و گروهی نقش‌محور است. نقش‌ها در سرور و هنگام اجرای هر فرمان دوباره بررسی می‌شوند. فرمان‌های خرید برای مشتری عمومی در چت خصوصی در دسترس‌اند.
+- `/shop` خرید، انتخاب واریانت، سبد و انتقال به سایت را فراهم می‌کند. مدیر و اپراتور مجاز از `/neworder` برای ساخت لینک استفاده می‌کنند. قیمت و موجودی در سایت دوباره بررسی می‌شود.
+- `/connect` حساب سایت را با تأیید دوطرفه به تلگرام متصل می‌کند. سپس `/myorders`، `/trackorder` و درخواست پشتیبانی، لغو یا مرجوعی در دسترس هستند. درخواست لغو و مرجوعی به بررسی مدیر می‌رود.
+- وضعیت مالی تاپین و وضعیت پستی مستقل نمایش داده می‌شوند. صدور بارکد به‌تنهایی پذیرش پستی را ثابت نمی‌کند. تغییر وضعیت مجاز پیش از ارسال از تاپین دوباره استعلام می‌شود.
+- در قطع ارتباط پس از ارسال درخواست، نتیجه ممکن است نامشخص باشد. پیش از تکرار، وضعیت سرویس را بررسی کنید. برای ثبت نامشخص مرسوله، اتصال فقط با تطبیق شناسه دستی و گیرنده ممکن است. اگر API شناسه دستی را برنگرداند، بررسی با پشتیبانی تاپین لازم است.
+- ارسال تلگرام کلید تضمین‌شده یکتایی ندارد. در نتیجه نامشخص، صف برای بررسی متوقف می‌شود. از پنل پس از بررسی مقصد، ارسال مجدد را با دلیل ثبت کنید. این رفتار خطر پیام تکراری را کاهش می‌دهد.
+- گزارش‌ها بر اساس زمان تهران و ماه شمسی تولید می‌شوند. گزارش‌های عقب‌افتاده تا محدوده نگهداری بازیابی می‌شوند. هشدارهای مهم در ساعات سکوت نیز ارسال می‌شوند.
 
-Review the code and tests before deploying. Install indexes with `node scripts/telegram-indexes.mjs` using the server environment. The script creates indexes only. Adjust the paths and user in the supplied systemd service for the actual installation. Install and enable the timer only after deployment approval. The service calls the authenticated worker periodically. A manual run is available in the admin page.
+## آزمون و محدودیت‌ها
 
-## API
+`npm test`، `npm run lint -- .`، `npx tsc --noEmit` و `npm run build` را اجرا کنید. آزمون‌های یکپارچه به پایگاه‌های آزمایشی معرفی‌شده در فایل‌های آزمون نیاز دارند. برای آزمون واقعی، از ربات و گروه آزمایشی و حساب آزمایشی تاپین استفاده کنید. تنظیمات زنده، دسترسی موضوع، پیامک و زمان‌بندی باید در محیط مقصد جداگانه بررسی شوند.
 
-- GET /api/admin/telegram returns settings without tokens, queue counts and recent jobs.
-- POST /api/admin/telegram accepts JSON actions save, test, webhook, run, retry, resend and packing-override. Requires a current administrator account.
-- POST /api/telegram/worker requires the worker bearer secret.
-- POST /api/telegram/webhook requires Telegram's secret-token header. Commands require both an allowed chat and an explicitly listed Telegram user. Roles provide viewer, packing and operator permissions.
-
-## Collections
-
-- invoices.telegramEvents stores the event journal alongside the order.
-- telegram_settings stores encrypted credentials, routing and reconciliation checkpoints.
-- telegram_outbox stores delivery state, attempts and expiry for successful jobs.
-- telegram_messages maps orders and destinations to main message IDs.
-- telegram_file_cache stores Telegram file IDs scoped to the bot.
-- telegram_checklists, telegram_callbacks and telegram_audit store packing records, short-lived callback tokens and audit entries.
-- telegram_reports stores scheduled report delivery state.
-
-## Operations
-
-Use `/start`, `/menu` or `/help` to open the Persian inline menu. Telegram command descriptions are registered for both `all_private_chats` and `all_group_chats` when webhook setup runs. The admin page reports webhook registration and command-menu synchronization separately; rerun “Register webhook” when the command menu reports a partial failure.
-
-The private and group menus share the same page layout. The `viewer` role can inspect paginated queues for recent, unpaid, paid, preparing, shipped, delivered, canceled and refunded orders and open order details privately. The `packer` role can use preparation, checklist, packing and tracking actions. The `operator` role can confirm orders, record internal notes, assign work, report issues and send documents. These permissions are checked again by the webhook for every command and callback; hiding a button is not the security boundary. Existing direct commands continue to work. Group detail buttons remain shared so each authorized member can open a separate, one-use private continuation.
-
-Group access requires the group Chat ID to be registered in `/admin/telegram` and each user’s numeric Telegram ID to be allowlisted. Add a Topic ID when the bot is restricted to a Telegram forum topic. Group order lists contain only order number and status. Order details, tracking inputs and other sensitive values continue in the clicking user’s private chat through an expiring, one-use deep link. Replies to ForceReply prompts are bound to the same user, private chat, prompt message and expiry. Telegram Privacy Mode should remain enabled.
-
-Available commands include `/orders`, `/order NUMBER`, `/pending`, `/paid`, `/packing`, `/shipped`, `/delivered`, `/canceled`, `/refunded`, `/stats`, `/report`, `/status`, `/search QUERY` and `/settings`. Packers can use `/prepare NUMBER`, `/check NUMBER`, `/pack NUMBER`, `/packed NUMBER` and `/track NUMBER CODE`. Operators can use `/confirm NUMBER`, `/note NUMBER TEXT`, `/issue NUMBER TEXT` and `/assign NUMBER USER_ID`. Order lists are paginated and show Persian payment and shipping states. Private order details provide contextual buttons for the checklist, preparation, packing, tracking, notes, assignment, issue reporting, documents and campaign gifts; actions requiring typed data open a bound private prompt. Group lists show only order number and status, and shared detail buttons can be used independently by authorized members. Invalid inputs and missing orders receive Persian explanations and examples. The document menu generates privacy-filtered PDF or JPEG invoices, warehouse and packing lists, payment summaries and financial summaries. PDFs use rasterized Persian text. Checklist callbacks are single-use and expire. Optional checklist enforcement blocks the existing shipment transition until all items are complete. An administrator can record a reasoned exception in the admin page.
-
-The worker uses a persisted circuit cooldown for repeated network errors and rate limits. Message failures retry with exponential delay and respect Telegram's retry-after response. Permanent failures appear in the admin page and can be retried. Check the worker timer, URL, secret, token, bot permissions, chat and topic IDs when delivery fails. A deleted main message is recreated on the next update. Use manual resend to restore an order immediately.
-
-Reports use Tehran time, with daily, weekly and Persian monthly windows. The weekly window runs on Saturday. Reports are generated for the current scheduled window when the worker is running. Missed windows are recovered from a durable cursor, bounded by the retention period and processed in batches.
-
-## Privacy and security
-
-The message formatter uses an allowlist and masks phone numbers. Addresses, postal codes, gateway payloads and tokens are excluded. Admin API mutations require JSON and reject cross-site requests. The webhook checks its secret, chat and operator ID. Callback tokens expire and are consumed once. Financial changes and cancellations remain in the authenticated store panel. Restrict database access and rotate secrets through the deployment process.
-
-## Verification and limitations
-
-Run `npm test`, `npm run lint -- src/telegram src/app/admin/telegram src/app/api/admin/telegram src/app/api/telegram`, `npx tsc --noEmit` and `npm run build`. Live Telegram delivery requires a bot and private group. MongoDB integration tests in this repository may be skipped when a test database is unavailable.
-
-The implementation sends photos individually or in galleries of up to ten images. Gallery failures fall back to individual photos. Tracking can be recorded with /track NUMBER CODE or in the authenticated order panel. Financial approval uses the authenticated order panel. Reports cover sales, discounts, shipping, top products, campaign gifts and available preparation metrics. Some event types require additional source events from the store. Retention expiry is applied to sent queue entries. Audit records are retained indefinitely by default. An administrator may set a retention period of 30 to 3650 days for new audit records. Changing the setting leaves existing expiry dates unchanged. Install the indexes before enabling expiry. Message mappings require a separate retention policy. The database and Telegram API cannot provide exactly-once delivery across a network failure. Live Telegram verification with staging credentials is still required before production approval. MongoDB integration tests use mocked Telegram HTTP.
-
-## Security review
-
-The integration uses encrypted bot credentials, authenticated worker and webhook endpoints, explicit chat and user allowlists, single-use callback tokens, HTML escaping and masked contact data. Administrative operations require an active administrator account. Telegram requests to cancel or return create review records and do not execute financial operations. The webhook records update IDs to suppress repeated deliveries.
-
-The repository-wide audit on 2026-12-21 reported zero findings with both `npm audit` and `npm audit --omit=dev`. Next.js, Mongoose, MongoDB, Sharp and Vitest were updated. The lockfile includes security updates and overrides for Next.js's PostCSS and PrismJS. Review the current results of both audit commands before deployment.
-
-See [MongoDB migration](mongodb-migration.md) for compatibility changes and verification. The existing undici dependency requires Node.js 22.19 or newer. Local verification used Node.js 22.18 and emitted an engine warning.
-
-## خرید و لینک سفارش
-
-در گفت‌وگوی خصوصی، `/shop` منوی خرید عمومی و `/neworder` ساخت سبد برای اپراتور را باز می‌کند. کالا، مدل و تعداد را انتخاب کنید. در سبد می‌توانید تعداد را ویرایش یا کالا را حذف کنید. اپراتور پس از تأیید، لینک قابل ارسال به مشتری می‌گیرد. لینک تا ۲۴ ساعت معتبر است و سبد موجود مشتری را حفظ می‌کند. پرداخت، نشانی، هزینه ارسال، تخفیف و موجودی نهایی در سایت بررسی می‌شوند. لینک به‌تنهایی سفارش یا تراکنش بانکی ایجاد نمی‌کند.
-
-نشانی عمومی HTTPS در `STORE_PUBLIC_URL` لازم است. پس از انتشار، اسکریپت `scripts/telegram-indexes.mjs` را با محیط سرور اجرا کنید و از بخش مدیریت ربات، ثبت وب‌هوک را برای همگام‌سازی فرمان‌های تازه انجام دهید. منوی گروه برای حفظ حریم خصوصی ادامه خرید و ساخت سبد را به گفت‌وگوی خصوصی هدایت می‌کند.
-
-در انتخاب تعداد، دکمه‌های افزایش و کاهش مقدار را تا سقف موجودی تغییر می‌دهند. دکمهٔ مقدار دلخواه برای ورود عدد فارسی یا اعشاری است. سبدهای طولانی صفحه‌بندی می‌شوند و هر ردیف دکمه ویرایش و حذف دارد. اپراتور می‌تواند لینک را کپی یا از طریق تلگرام به اشتراک بگذارد. رنگ دکمه‌ها به نسخه و ظاهر برنامه تلگرام وابسته است.
+جزئیات سیاست ارسال در [delivery.md](delivery.md) و فهرست شواهد در [implementation-matrix.md](implementation-matrix.md) آمده است.

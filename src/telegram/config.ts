@@ -2,8 +2,9 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { Db } from "mongodb";
 import { eventKinds } from "./order";
+import { homeSections } from "./menu";
 
-const destination=z.strictObject({chatId:z.string().regex(/^-?\d+$/),topicId:z.number().int().positive().optional(),showCustomerDetails:z.boolean().optional(),mirrorNotifications:z.boolean().optional()});
+const destination=z.strictObject({chatId:z.string().regex(/^-?\d+$/),topicId:z.number().int().positive().optional(),showCustomerDetails:z.boolean().optional(),allowOperations:z.boolean().optional(),mirrorNotifications:z.boolean().optional()});
 export const reportSections=["orders","financial","products","campaign","operations","stock"] as const;
 export type ReportSection=typeof reportSections[number];
 export const settingsSchema=z.strictObject({
@@ -11,8 +12,12 @@ export const settingsSchema=z.strictObject({
   destinations:z.array(destination).max(30).default([]),
   routes:z.record(z.string(),z.number().int().nonnegative()).default({}),
   events:z.array(z.enum(eventKinds)).default([...eventKinds]),
+  digestEvents:z.array(z.enum(eventKinds)).default([]),
+  digestMinutes:z.number().int().min(15).max(1440).default(60),
+  quietHours:z.strictObject({enabled:z.boolean(),start:z.number().int().min(0).max(23),end:z.number().int().min(0).max(23)}).default({enabled:false,start:23,end:8}),
   users:z.array(z.string().regex(/^\d+$/)).max(200).default([]),
-  roles:z.record(z.string().regex(/^\d+$/),z.enum(["viewer","packer","operator"])).default({}),
+  roles:z.record(z.string().regex(/^\d+$/),z.enum(["viewer","packer","operator","admin"])).default({}),
+  menuOrder:z.array(z.enum(homeSections)).max(homeSections.length).default([...homeSections]),
   messageTitle:z.string().trim().min(1).max(100).default("سفارش طب احمدی"),
   fields:z.strictObject({customer:z.boolean().default(true),location:z.boolean().default(true),financial:z.boolean().default(true),campaign:z.boolean().default(true)}).default({customer:true,location:true,financial:true,campaign:true}),
   reportDestination:z.number().int().nonnegative().default(0),
@@ -33,8 +38,8 @@ export const settingsSchema=z.strictObject({
 });
 export type Settings=z.infer<typeof settingsSchema>;
 export const defaultSettings=()=>settingsSchema.parse({});
-function key() {
-  const b=Buffer.from(process.env.TELEGRAM_ENCRYPTION_KEY??"","base64");
+function key(value=process.env.TELEGRAM_ENCRYPTION_KEY??"") {
+  const b=Buffer.from(value,"base64");
   if(b.length!==32)throw Error("Telegram encryption key is not configured");
   return b;
 }
@@ -45,9 +50,15 @@ export function encryptToken(token:string) {
 }
 export function decryptToken(value:string) {
   const [iv,tag,data]=value.split(".").map(x=>Buffer.from(x,"base64"));
-  const cipher=createDecipheriv("aes-256-gcm",key(),iv);
-  cipher.setAuthTag(tag);
-  return Buffer.concat([cipher.update(data),cipher.final()]).toString("utf8");
+  const keys=[process.env.TELEGRAM_ENCRYPTION_KEY,...(process.env.TELEGRAM_PREVIOUS_ENCRYPTION_KEYS??"").split(",")].filter(Boolean) as string[];
+  for(const candidate of keys) {
+    try {
+      const cipher=createDecipheriv("aes-256-gcm",key(candidate.trim()),iv);
+      cipher.setAuthTag(tag);
+      return Buffer.concat([cipher.update(data),cipher.final()]).toString("utf8");
+    } catch { /* Try the next configured key during a rotation. */ }
+  }
+  throw Error("Telegram token cannot be decrypted");
 }
 export async function getConfig(db:Db) {
   const doc=await db.collection("telegram_settings").findOne({_id:"main" as never});

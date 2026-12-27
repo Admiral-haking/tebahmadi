@@ -8,12 +8,14 @@ import { STATUS_COLORS, STATUS_FILTERS, STATUS_LABELS, type InvoiceStatus } from
 interface StatusFilterChipsProps {
   currentStatus: 'all' | InvoiceStatus;
   query?: string;
+  filters?: string;
   counts?: Partial<Record<InvoiceStatus, number>>;
   totalCount?: number;
 }
 
-function buildHref(status: 'all' | InvoiceStatus, query?: string) {
-  const params = new URLSearchParams();
+function buildHref(status: 'all' | InvoiceStatus, query?: string, filters?: string) {
+  const params = new URLSearchParams(filters);
+  params.delete('status');
   if (query) {
     params.set('q', query);
   }
@@ -25,7 +27,7 @@ function buildHref(status: 'all' | InvoiceStatus, query?: string) {
   return queryString ? `/admin/orders?${queryString}` : '/admin/orders';
 }
 
-export default function StatusFilterChips({ currentStatus, query, counts, totalCount }: StatusFilterChipsProps) {
+export default function StatusFilterChips({ currentStatus, query, filters, counts, totalCount }: StatusFilterChipsProps) {
   return (
     <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap" sx={{ minWidth: 0 }}>
       {STATUS_FILTERS.map((option) => {
@@ -39,7 +41,7 @@ export default function StatusFilterChips({ currentStatus, query, counts, totalC
               key={option.value}
               label={label}
               component={Link}
-              href={buildHref(option.value, query)}
+              href={buildHref(option.value, query, filters)}
               clickable
               color={currentStatus === 'all' ? 'primary' : 'default'}
               variant={currentStatus === 'all' ? 'filled' : 'outlined'}
@@ -56,7 +58,7 @@ export default function StatusFilterChips({ currentStatus, query, counts, totalC
             key={option.value}
             label={label}
             component={Link}
-            href={buildHref(option.value, query)}
+            href={buildHref(option.value, query, filters)}
             clickable
             sx={{
               bgcolor: active ? color : bg,

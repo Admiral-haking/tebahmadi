@@ -9,7 +9,9 @@ import { InvoiceModel, type InvoiceDocument } from '@/orders/models/Invoice';
 import { actorFromUser, logAuditLater, requestContext } from '@/observability/audit-log';
 import { TapinError } from '@/services/tapin/client';
 import { invoiceToTapin } from '@/services/tapin/invoice';
-import { registerTapinOrder } from '@/services/tapin/orders';
+import { assertTapinLocation } from '@/services/tapin/location';
+import { getTapinOrder, registerTapinOrder } from '@/services/tapin/orders';
+import { matchesTapinRegistration } from '@/services/tapin/registration-recovery';
 import {
   resolveTapinInsurance,
   resolveTapinPayType,
@@ -80,6 +82,7 @@ function buildPersistedShipment(
   input: ManualTapinInput,
   prepared: PreparedTapinRegistration,
   fallbackRegisteredAt: Date,
+  recipient: unknown,
 ) {
   const now = new Date();
   const barcode = registered.barcode?.trim() || undefined;
@@ -101,6 +104,8 @@ function buildPersistedShipment(
     contentType: prepared.payload.content_type,
     hasInsurance: Boolean(prepared.payload.has_insurance),
     shopId: input.shopId,
+    description: prepared.payload.description ?? undefined,
+    recipientFingerprint: tapinRecipientSnapshotFingerprint(recipient),
     payType: prepared.payload.pay_type,
     employeeCode: prepared.payload.employee_code,
     prePaidPrice: prepared.payload.pre_paid_price,
@@ -177,6 +182,43 @@ function ambiguousRegistrationResponse(manualId: string, error: unknown) {
   );
 }
 
+// Recovery never issues another registration. Attach only a verified remote
+// order whose recipient matches the original frozen registration request.
+export async function PUT(request: NextRequest) {
+  const user = await requirePermission(request, 'orders:write');
+  if (!user.roles?.includes('admin')) return NextResponse.json({ error: 'دسترسی ندارید.' }, { status: 403 });
+  const parsed = z.object({
+    invoiceId: z.string().regex(/^[a-f0-9]{24}$/i), manualId: z.string().min(1).max(128),
+    orderId: z.number().int().positive(), reason: z.string().trim().min(20).max(250), reviewed: z.literal(true),
+  }).safeParse(await request.json());
+  if (!parsed.success) return NextResponse.json({ error: 'اطلاعات بررسی کامل نیست.' }, { status: 400 });
+  await connectMongoose();
+  await ensureTapinIndexes();
+  const input = parsed.data;
+  const invoice = await InvoiceModel.findOne({ _id: input.invoiceId, 'tapinRegistrationAttempt.manualId': input.manualId,
+    'tapinShipment.orderId': { $exists: false } }).lean();
+  const attempt = invoice?.tapinRegistrationAttempt;
+  if (!invoice || !attempt || new Date(attempt.startedAt).getTime() > Date.now() - 15 * 60_000)
+    return NextResponse.json({ error: 'تلاش ثبت قابل بازیابی نیست یا هنوز ۱۵ دقیقه نگذشته است.' }, { status: 409 });
+  try {
+    const form = tapinManualInvoiceRequestSchema.parse(attempt.input);
+    const prepared = prepareTapinRegistration(invoice, form);
+    const detail = await getTapinOrder(input.orderId, form.shopId);
+    if (!matchesTapinRegistration(detail, { ...prepared.payload, manualId: input.manualId }))
+      return NextResponse.json({ error: 'مشخصات گیرنده با درخواست اصلی تطبیق ندارد.' }, { status: 409 });
+    const registered = tapinRegisteredOrderSchema.parse({ ...detail, order_id: input.orderId });
+    const shipment = buildPersistedShipment(registered, form, prepared, new Date(attempt.startedAt), invoice.addressSnapshot);
+    const result = await persistTapinShipment(input.invoiceId, input.manualId, shipment);
+    if (!result.matchedCount) return NextResponse.json({ error: 'سفارش هم‌زمان تغییر کرده است.' }, { status: 409 });
+    logAuditLater({ action: 'update', entity: 'tapinShipment', entityId: shipment.id, entityLabel: invoice.number,
+      summary: 'بازیابی مرسوله ثبت‌شده', actor: actorFromUser(user),
+      metadata: { reason: input.reason, manualId: input.manualId, orderId: input.orderId }, ...requestContext(request) });
+    return NextResponse.json({ data: shipment });
+  } catch {
+    return NextResponse.json({ error: 'بازیابی تأیید نشد. اطلاعات و اتصال تاپین را بررسی کنید.' }, { status: 409 });
+  }
+}
+
 async function reconcilePreviousAttempt(invoice: any, attempt: any) {
   const manualId = String(attempt.manualId || '');
   // Tapin's documented order list does not filter or return manual_id. Picking
@@ -190,6 +232,27 @@ async function reconcilePreviousAttempt(invoice: any, attempt: any) {
     },
     { status: 409 },
   );
+}
+
+// An administrator may release only an old, unresolved attempt after checking
+// the provider directly and confirming that no shipment was created.
+export async function PATCH(request: NextRequest) {
+  const user = await requirePermission(request, 'orders:write');
+  if (!user.roles?.includes('admin')) return NextResponse.json({ error: 'دسترسی ندارید.' }, { status: 403 });
+  const parsed = z.object({ invoiceId: z.string().regex(/^[a-f0-9]{24}$/i), manualId: z.string().min(1).max(128),
+    reason: z.string().trim().min(20).max(250), confirmedAbsent: z.literal(true) }).safeParse(await request.json());
+  if (!parsed.success) return NextResponse.json({ error: 'تأیید و شرح بررسی لازم است.' }, { status: 400 });
+  await connectMongoose();
+  const input = parsed.data;
+  const result = await InvoiceModel.updateOne({ _id: input.invoiceId, 'tapinShipment.orderId': { $exists: false },
+    'tapinRegistrationAttempt.manualId': input.manualId,
+    'tapinRegistrationAttempt.startedAt': { $lt: new Date(Date.now() - 15 * 60_000) } },
+    { $unset: { tapinRegistrationAttempt: 1, tapinRegistrationLock: 1 } });
+  if (!result.modifiedCount) return NextResponse.json({ error: 'تلاش ثبت قابل آزادسازی نیست.' }, { status: 409 });
+  logAuditLater({ action: 'update', entity: 'tapinShipment', entityId: input.invoiceId,
+    summary: 'آزادسازی تلاش ثبت پس از تأیید نبود مرسوله', actor: actorFromUser(user),
+    metadata: { manualId: input.manualId, reason: input.reason }, ...requestContext(request) });
+  return NextResponse.json({ ok: true });
 }
 
 export async function POST(request: NextRequest) {
@@ -225,7 +288,10 @@ export async function POST(request: NextRequest) {
 
     // Validate all invoice and admin packaging data before claiming the lock.
     const { assistantExpectedAddressHash: _assistantExpectedAddressHash, ...registrationInput } = input;
+    await assertTapinLocation(registrationInput.provinceCode, registrationInput.cityCode, registrationInput.shopId);
     const prepared = prepareTapinRegistration(invoice, registrationInput);
+    // Validate the audit fingerprint before sending an irreversible request.
+    tapinRecipientSnapshotFingerprint(invoice.addressSnapshot);
     const lockToken = randomUUID();
     const manualId = prepared.payload.manual_id;
     const claimed = await InvoiceModel.findOneAndUpdate(
@@ -234,7 +300,7 @@ export async function POST(request: NextRequest) {
         'tapinShipment.orderId': { $exists: false },
         'tapinRegistrationAttempt.manualId': { $exists: false },
         'tapinRegistrationLock.token': { $exists: false },
-        ...(input.assistantExpectedAddressHash ? { addressSnapshot: invoice.addressSnapshot } : {}),
+        addressSnapshot: invoice.addressSnapshot,
       },
       {
         $set: {
@@ -295,7 +361,7 @@ export async function POST(request: NextRequest) {
       return ambiguousRegistrationResponse(manualId, error);
     }
 
-    const shipment = buildPersistedShipment(parsedRegistered.data, registrationInput, prepared, new Date());
+    const shipment = buildPersistedShipment(parsedRegistered.data, registrationInput, prepared, new Date(), invoice.addressSnapshot);
     try {
       const persisted = await persistTapinShipment(invoice._id.toString(), manualId, shipment);
       if (persisted.matchedCount !== 1) {

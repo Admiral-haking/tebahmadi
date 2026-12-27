@@ -155,6 +155,8 @@ export default function TapinShipmentEditDialog({ open, invoice, shipment, onClo
   const [optionsLoading, setOptionsLoading] = useState(false);
   const [optionsError, setOptionsError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [reason, setReason] = useState('');
+  const [description, setDescription] = useState('');
   const [quote, setQuote] = useState<Record<string, number> | null>(null);
   const [quoteFingerprint, setQuoteFingerprint] = useState<string | null>(null);
   const [kiosks, setKiosks] = useState<Array<{ pk: number; company: string; address: string }>>([]);
@@ -199,6 +201,8 @@ export default function TapinShipmentEditDialog({ open, invoice, shipment, onClo
     setDraft(makeInitialDraft(invoice, shipment));
     setQuote(null);
     setQuoteFingerprint(null);
+    setReason('');
+    setDescription(shipment.description ?? `سفارش ${invoice.number}`);
     setKiosks([]);
     void loadOptions(shipment.shopId ?? '');
     return () => {
@@ -326,6 +330,7 @@ export default function TapinShipmentEditDialog({ open, invoice, shipment, onClo
 
   const save = async () => {
     if (!payload || !quote || !quoteIsCurrent || !payloadFingerprint) return;
+    if (reason.trim().length < 5) { toast.error('دلیل ویرایش را وارد کنید.'); return; }
     if (!window.confirm('گیرنده، نشانی، مشخصات بسته و هزینهٔ تازه در همین مرسولهٔ تاپین ذخیره شود؟')) return;
     setLoading(true);
     try {
@@ -334,6 +339,8 @@ export default function TapinShipmentEditDialog({ open, invoice, shipment, onClo
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...payload,
+          description: description.trim(),
+          reason: reason.trim(),
           recipient: draft?.recipient,
           presenterCode: draft?.presenterCode ? Number(draft.presenterCode) : null,
           kioskId: draft?.kioskId === '' ? null : draft?.kioskId,
@@ -390,6 +397,16 @@ export default function TapinShipmentEditDialog({ open, invoice, shipment, onClo
             <Alert severity="info">
               این عملیات همان مرسولهٔ ثبت‌شده را ویرایش می‌کند و سفارش تازه یا هزینهٔ ثبت تکراری نمی‌سازد. اطلاعات گیرنده از سفارش خوانده می‌شود.
             </Alert>
+            <Stack spacing={0.75}>
+              <Typography fontWeight={700}>مقایسه مشخصات بسته</Typography>
+              <Typography variant="body2">وزن قبلی · {(shipment.packageWeight ?? 0).toLocaleString('fa-IR')} گرم</Typography>
+              <Typography variant="body2">وزن جدید · {Number(draft.packageWeight || 0).toLocaleString('fa-IR')} گرم</Typography>
+              <Typography variant="body2">هزینه قبلی · {formatPrice(shipment.sendPrice)}</Typography>
+              <TextField label="دلیل ویرایش" value={reason} onChange={e => setReason(e.target.value)}
+                inputProps={{ maxLength: 250 }} fullWidth />
+              <TextField label="توضیحات مرسوله برای تاپین" value={description}
+                onChange={e => setDescription(e.target.value)} inputProps={{ maxLength: 250 }} fullWidth />
+            </Stack>
             {optionsError ? <Alert severity="error">{optionsError}</Alert> : null}
             {options?.warnings?.length ? <Alert severity="warning">{options.warnings.join('، ')}</Alert> : null}
 
@@ -676,7 +693,7 @@ export default function TapinShipmentEditDialog({ open, invoice, shipment, onClo
           {loading ? <CircularProgress size={18} sx={{ ml: 1 }} /> : null}
           استعلام هزینهٔ جدید
         </Button>
-        <Button variant="contained" onClick={() => void save()} disabled={!ready || !quoteIsCurrent || loading || optionsLoading}>
+        <Button variant="contained" onClick={() => void save()} disabled={!ready || !quoteIsCurrent || reason.trim().length < 5 || loading || optionsLoading}>
           ذخیرهٔ تغییرات در تاپین
         </Button>
       </DialogActions>

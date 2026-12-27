@@ -24,6 +24,9 @@ import CategoryModel from '@/catalog/models/Category';
 import { updateInvoiceStatus } from '@/orders/services/invoiceService';
 import { supportsMongoTransactions } from '@/lib/mongo';
 import { logErrorLater } from '@/observability/error-log';
+import { timed } from '@/observability/store-timing';
+import { recordPaymentAmountReview } from '@/payments/payment-review';
+import { ensureCheckoutIdempotencyIndexes } from '@/payments/payment-indexes';
 import {
   buildSnappPayAmounts,
   buildSnappPayCartList,
@@ -54,6 +57,7 @@ interface CreatePaymentResult {
 }
 
 interface VerifyInput {
+  gateway?: PaymentGateway;
   authority?: string;
   invoiceId: string;
   transactionId: string;
@@ -400,6 +404,7 @@ async function persistSnappPayUpdateToInvoice(
   invoice: InvoiceDocument,
   transaction: PaymentTransactionDocument,
   payload: SnappPayPreparedUpdatePayload,
+  audit?: { actor: string; reason: string },
 ) {
   const request = payload.request;
   const firstCart = request.cartList[0];
@@ -416,6 +421,15 @@ async function persistSnappPayUpdateToInvoice(
     JSON.stringify(rows.map(l=>[String(l.productId),String(l.variantId),l.qty,l.requestedQty,l.unitPriceEffective,l.lineTotal]));
   const productsChanged=lineFacts(invoice.lines??[])!==lineFacts(lines);
   const changed=productsChanged||subtotal!==invoice.subtotal||shippingTotal!==invoice.shippingTotal||discountTotal!==invoice.discountTotal||grandTotal!==invoice.grandTotal;
+  const financialFacts=(s:number|undefined,d:number|undefined,p:number|undefined,g:number|undefined)=>
+    ({subtotal:s??0,discount:d??0,shipping:p??0,total:g??0});
+  const auditEntries=changed&&audit?[
+    {id:crypto.randomUUID(),at:new Date(),actor:audit.actor,reason:audit.reason,kind:'financial',
+      before:financialFacts(invoice.subtotal,invoice.discountTotal,invoice.shippingTotal,invoice.grandTotal),
+      after:financialFacts(subtotal,discountTotal,shippingTotal,grandTotal)},
+    ...(productsChanged?[{id:crypto.randomUUID(),at:new Date(),actor:audit.actor,reason:audit.reason,kind:'lines',
+      before:JSON.parse(lineFacts(invoice.lines??[])) as unknown,after:JSON.parse(lineFacts(lines)) as unknown}]:[]),
+  ]:[];
 
   await InvoiceModel.updateOne(
     { _id: invoice._id },
@@ -428,7 +442,7 @@ async function persistSnappPayUpdateToInvoice(
         shippingPrice: shippingTotal,
         grandTotal,
       },
-      ...(changed?{$push:{telegramEvents:{$each:[
+      ...(changed?{$push:{...(auditEntries.length?{operationHistory:{$each:auditEntries}}:{}),telegramEvents:{$each:[
         {id:crypto.randomUUID(),kind:"edited",at:new Date()},
         ...(productsChanged?[{id:crypto.randomUUID(),kind:"products_changed",at:new Date()}]:[]),
       ]}}}:{}),
@@ -1023,6 +1037,8 @@ async function finalizeSuccessfulPayment(
         refId: txDoc.refId ?? refId ?? undefined,
         status: 'paid',
         paidAt: new Date(),
+        ...(isRecord(invoice.paymentMethodData) && isRecord(invoice.paymentMethodData.review)
+          ? { review: { ...invoice.paymentMethodData.review, state: 'resolved', resolvedAt: new Date() } } : {}),
         verify: verifyPayload,
       },
       session,
@@ -1058,10 +1074,14 @@ async function finalizeSuccessfulPayment(
   try {
     await persistVerified();
   } catch(error) {
-    // Preserve verified provider evidence independently of the aborted invoice transaction.
+    // The provider has already confirmed payment. Preserve that evidence even
+    // when the local order update fails, so a callback cannot charge again.
+    await PaymentTransactionModel.updateOne({_id:transaction._id,status:{$in:['requested','redirected']}},
+      {$set:{status:'verified',verifyPayload,refId:refId??transaction.refId,'meta.paymentReview':true}});
+    await recordPaymentAmountReview(String(invoice._id), String(transaction._id), 'payment_order_review');
     if(invoice.campaignSnapshot?.pool){
-      await PaymentTransactionModel.updateOne({_id:transaction._id,status:{$in:["requested","redirected"]}},
-        {$set:{status:"verified",verifyPayload,refId:refId??transaction.refId,"meta.campaignReview":true}});
+      await PaymentTransactionModel.updateOne({_id:transaction._id,status:'verified'},
+        {$set:{'meta.campaignReview':true}});
       await mongoose.connection.db!.collection("campaign_ledger").updateMany(
         {order:String(invoice._id),$or:[{pool:invoice.campaignSnapshot.pool},{primaryPool:invoice.campaignSnapshot.pool}]},
         {$set:{paymentReview:true,reviewTransaction:String(transaction._id)}});
@@ -1077,6 +1097,26 @@ async function reconcilePaidCart(invoiceId: string) {
     const { reconcilePaidAccountCart } = await import('@/features/cart/account-cart-checkout');
     await reconcilePaidAccountCart(mongoose.connection.db!, new mongoose.Types.ObjectId(invoiceId));
   } catch { console.warn('Paid account cart cleanup pending'); }
+}
+
+// Only an already verified provider result can be reconciled here. This does
+// not call a gateway or initiate a new charge.
+export async function reconcileVerifiedPaymentReview(invoiceId: string, transactionId: string, actor: string, reason: string) {
+  await connectMongoose();
+  const [invoice, transaction] = await Promise.all([
+    InvoiceModel.findById(invoiceId),
+    PaymentTransactionModel.findOne({ _id: transactionId, invoiceId, status: 'verified', 'meta.paymentReview': true }),
+  ]);
+  if (!invoice || !transaction || invoice.status !== 'pending' || invoice.grandTotal !== transaction.amount ||
+      String(invoice.userId) !== String(transaction.userId) || !transaction.verifyPayload ||
+      (isRecord(transaction.meta) && transaction.meta.campaignReview)) return false;
+  await finalizeSuccessfulPayment(transaction, invoice, transaction.refId, transaction.verifyPayload);
+  await InvoiceModel.updateOne({ _id: invoiceId, 'paymentMethodData.review.state': 'open' }, {
+    $set: { 'paymentMethodData.review.state': 'resolved', 'paymentMethodData.review.resolvedAt': new Date() },
+    $push: { operationHistory: { id: crypto.randomUUID(), at: new Date(), actor, kind: 'payment_review',
+      reason, before: 'verified', after: 'paid' } },
+  });
+  return true;
 }
 
 async function reconcilePaidCampaign(invoice:InvoiceDocument){
@@ -1157,6 +1197,10 @@ export async function createPaymentForInvoice(input: CreatePaymentInput): Promis
 
   const invoice = await loadInvoice(input.invoiceId);
   ensureInvoicePayable(invoice, input.amount);
+  if (isRecord(invoice.paymentMethodData) && isRecord(invoice.paymentMethodData.review) &&
+      invoice.paymentMethodData.review.state === 'open') throw new Error('payment_review_required');
+  if (await PaymentTransactionModel.exists({ invoiceId: input.invoiceId, status: 'verified', 'meta.paymentReview': true }))
+    throw new Error('payment_review_required');
 
   if (invoice.userId?.toString() !== input.userId) {
     throw new Error('invoice_user_mismatch');
@@ -1173,6 +1217,16 @@ export async function createPaymentForInvoice(input: CreatePaymentInput): Promis
   }
 
   const requestKey = input.requestKey?.trim().slice(0, 128) || undefined;
+  await ensureCheckoutIdempotencyIndexes();
+  const active = await PaymentTransactionModel.findOne({
+    invoiceId: input.invoiceId, status: { $in: ['initiated', 'requested', 'redirected', 'verified', 'paid'] },
+  }).sort({ createdAt: -1 }).exec();
+  if (active) {
+    if (active.gateway === gateway && active.gatewayUrl && active.authority &&
+        ['requested', 'redirected'].includes(active.status) && active.amount === input.amount)
+      return { gatewayUrl: active.gatewayUrl, authority: active.authority, transactionId: String(active._id) };
+    throw new Error('payment_request_in_progress');
+  }
   if (requestKey) {
     const existing = await PaymentTransactionModel.findOne({
       invoiceId: input.invoiceId,
@@ -1269,6 +1323,7 @@ export async function createPaymentForInvoice(input: CreatePaymentInput): Promis
                   : callbackURL,
       gateway,
       requestKey,
+      activePaymentGuard: true,
       status: 'initiated',
       meta: {
         invoiceNumber: invoice.number,
@@ -1297,6 +1352,7 @@ export async function createPaymentForInvoice(input: CreatePaymentInput): Promis
       }
       throw new Error('payment_request_in_progress');
     }
+    if ((error as { code?: number }).code === 11000) throw new Error('payment_request_in_progress');
     throw error;
   }
 
@@ -1700,16 +1756,23 @@ export async function createPaymentForInvoice(input: CreatePaymentInput): Promis
         amount: input.amount,
       },
     });
+    // A timeout may occur after the gateway created a payment. Retain the
+    // guard until an administrator checks the provider.
+    const definitive = typeof requestError.code === 'number' && requestError.code >= 400 && requestError.code < 500 && requestError.code !== 429;
     await PaymentTransactionModel.updateOne(
       { _id: transaction._id },
       {
         $set: {
-          status: 'failed',
+          status: definitive ? 'failed' : 'initiated',
           errorMessage: error instanceof Error ? error.message : 'request_failed',
           errorCode: requestError.code,
         },
       }
     );
+    if (!definitive) {
+      await recordPaymentAmountReview(input.invoiceId, String(transaction._id), 'payment_request_unknown');
+      throw new Error('payment_review_required');
+    }
     await updateInvoicePaymentContext(invoice, gateway, {
       status: 'failed',
       lastError: {
@@ -2043,7 +2106,7 @@ async function loadLatestSnappPayTransaction(invoiceId: string) {
   return { transaction, invoice, paymentToken };
 }
 
-export async function updateSnappPayPayment(invoiceId: string, updateInput?: unknown): Promise<SnappPayMutationResult> {
+export async function updateSnappPayPayment(invoiceId: string, updateInput?: unknown, audit?: {actor:string;reason:string}): Promise<SnappPayMutationResult> {
   await connectMongoose();
   const { transaction, invoice, paymentToken } = await loadLatestSnappPayTransaction(invoiceId);
 
@@ -2116,7 +2179,7 @@ export async function updateSnappPayPayment(invoiceId: string, updateInput?: unk
   const providerTransactionId =
     result.transactionId ?? resolveSnappPayProviderTransactionId(transaction) ?? undefined;
 
-  await persistSnappPayUpdateToInvoice(invoice, transaction, prepared.payload);
+  await persistSnappPayUpdateToInvoice(invoice, transaction, prepared.payload, audit);
 
   await updateInvoicePaymentContext(invoice, 'snapppay', {
     status: 'paid',
@@ -2202,14 +2265,21 @@ export async function cancelSnappPayPayment(invoiceId: string): Promise<SnappPay
   return { ok: true, transactionId: result.transactionId };
 }
 
-export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResult> {
+export function verifyAndFinalize(input: VerifyInput): Promise<VerifyResult> {
+  return timed('payment.verify', () => performVerifyAndFinalize(input));
+}
+
+async function performVerifyAndFinalize(input: VerifyInput): Promise<VerifyResult> {
   await connectMongoose();
 
   const transaction = await PaymentTransactionModel.findById(input.transactionId).exec();
-  if (transaction && (input.authority || transaction.gateway === 'zibal') &&
-      (transaction.gateway !== 'zibal' || !transaction.authority || transaction.authority !== input.authority)) {
+  if (transaction && input.gateway && transaction.gateway !== input.gateway) throw new Error('transaction_gateway_mismatch');
+  if (transaction && transaction.gateway === 'zibal' &&
+      (!transaction.authority || transaction.authority !== input.authority)) {
     throw new Error('zibal_track_id_mismatch');
   }
+  if (transaction && transaction.gateway === 'zarinpal' && input.authority &&
+      transaction.authority && transaction.authority !== input.authority) throw new Error('transaction_authority_mismatch');
   if (!transaction) {
     throw new Error('transaction_not_found');
   }
@@ -2231,7 +2301,7 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
     };
   }
 
-  if(transaction.status==='verified' && isRecord(transaction.meta) && transaction.meta.campaignReview)return {ok:false,code:0,message:'payment_review_required'};
+  if(transaction.status==='verified' && isRecord(transaction.meta) && (transaction.meta.campaignReview||transaction.meta.paymentReview))return {ok:false,code:0,message:'payment_review_required'};
   if (transaction.gateway === 'torob' && transaction.status === 'verified') {
     return {
       ok: true,
@@ -2261,6 +2331,9 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
   if (!invoice) {
     throw new Error('invoice_not_found');
   }
+  if (invoice.status !== 'paid' && invoice.grandTotal !== transaction.amount) {
+    await recordPaymentAmountReview(String(invoice._id), String(transaction._id), 'invoice_amount_mismatch');
+  }
   ensureInvoicePayable(invoice, transaction.amount);
 
   if (transaction.gateway === 'zibal') {
@@ -2282,6 +2355,7 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
       const errorMessage = verifyResult.amountRial === undefined
         ? 'zibal_amount_missing'
         : 'zibal_amount_mismatch';
+      await recordPaymentAmountReview(String(invoice._id), String(transaction._id), errorMessage);
       await fail(errorMessage);
       return {
         ok: false,
@@ -2379,6 +2453,7 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
       callbackAmount !== undefined &&
       callbackAmount !== tomanToRial(transaction.amount)
     ) {
+      await recordPaymentAmountReview(String(invoice._id), String(transaction._id), 'snapppay_amount_mismatch');
       throw new Error('snapppay_amount_mismatch');
     }
 
@@ -2552,6 +2627,7 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
       callbackAmount !== undefined &&
       callbackAmount !== tomanToRial(transaction.amount)
     ) {
+      await recordPaymentAmountReview(String(invoice._id), String(transaction._id), 'digipay_amount_mismatch');
       throw new Error('digipay_amount_mismatch');
     }
 
@@ -2608,6 +2684,7 @@ export async function verifyAndFinalize(input: VerifyInput): Promise<VerifyResul
       callbackAmount !== undefined &&
       callbackAmount !== tomanToRial(transaction.amount)
     ) {
+      await recordPaymentAmountReview(String(invoice._id), String(transaction._id), 'bajetpay_amount_mismatch');
       throw new Error('bajetpay_amount_mismatch');
     }
 

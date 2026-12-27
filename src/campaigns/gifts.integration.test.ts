@@ -1,4 +1,5 @@
 import { MongoClient, ObjectId } from "mongodb";
+import { randomBytes } from "node:crypto";
 import { expect, it } from "vitest";
 import { giftInventory } from "./gifts";
 
@@ -7,8 +8,10 @@ it.runIf(Boolean(process.env.GIFT_TEST_MONGO_URI))("returns catalog variant deta
   if (uri.protocol !== "mongodb:" || uri.hostname !== "127.0.0.1" ||
       !/^\/gift_test_[a-f0-9]{24}$/.test(uri.pathname)) throw Error("Use an isolated local gift test database");
   const client = await MongoClient.connect(uri.toString());
+  // Each run owns a fresh database. Reusing the supplied name can leave
+  // duplicate SKUs from a previous interrupted test.
+  const db = client.db("gift_test_" + randomBytes(12).toString("hex"));
   try {
-    const db = client.db();
     const type = new ObjectId(), product = new ObjectId(), variant = new ObjectId(), media = new ObjectId();
     const soldOut = new ObjectId();
     await db.collection("producttypes").insertOne({ _id: type, attributes: [
@@ -36,5 +39,5 @@ it.runIf(Boolean(process.env.GIFT_TEST_MONGO_URI))("returns catalog variant deta
     const choices = await giftInventory(db, ["GIFT-GREEN"], undefined, { includeUnavailable: true });
     expect(choices.get("GIFT-GREEN")).toMatchObject({ available: 0,
       variantAttributes: [{ label: "رنگ", value: "سبز" }] });
-  } finally { await client.close(); }
+  } finally { try { await db.dropDatabase(); } finally { await client.close(); } }
 });

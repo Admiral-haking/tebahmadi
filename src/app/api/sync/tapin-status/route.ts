@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
   }
   try {
     const result = await runTapinStatusSync();
-    return NextResponse.json({ status: 'succeeded', result }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json({ status: result.skipped ?? (result.failed ? 'partial' : 'succeeded'), result }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return NextResponse.json({ error: 'همگام‌سازی خودکار تاپین ناموفق بود.' }, { status: 502 });
   }

@@ -4,6 +4,7 @@ import {
   buildManualTapinPayload,
   calculateTapinProductWeight,
   manualTapinPayloadFingerprint,
+  storedTapinUnitWeight,
 } from './tapin-shipment-form';
 
 describe('manual Tapin shipment form payload', () => {
@@ -63,6 +64,14 @@ describe('manual Tapin shipment form payload', () => {
         {},
       ),
     ).toBe(280);
+  });
+  it('handles custom gifts and fractional measured products', () => {
+    const gift={sku:'GIFT',quantity:3,weightGrams:50,customGift:true};
+    const measured={sku:'WEIGHT',requestedQty:0.25,weightGrams:250,priceModel:'per_unit'};
+    expect(storedTapinUnitWeight(gift)).toBe(50);
+    expect(storedTapinUnitWeight(measured)).toBe(250);
+    expect(calculateTapinProductWeight([gift,measured],{})).toBe(400);
+    expect(calculateTapinProductWeight([gift],{GIFT:60})).toBe(180);
   });
 
   it('changes the quote fingerprint when any packaging choice changes', () => {

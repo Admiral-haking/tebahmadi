@@ -1,5 +1,12 @@
 import type { TapinEnvelope } from './types';
 import { axiosRequest } from '@/utils/axios-request';
+import { timed } from '@/observability/store-timing';
+import { recordIntegrationSuccess } from '@/observability/integration-health';
+import { createConcurrencyLimit } from '@/lib/concurrency-limit';
+
+// Bound outbound requests per application process, including dashboard reads.
+const tapinConcurrency=Math.min(16,Math.max(1,Math.floor(Number(process.env.TAPIN_CONCURRENCY)||6)));
+const limitTapinRequest=createConcurrencyLimit(tapinConcurrency);
 
 const DEFAULT_BASE_URL = 'https://api.tapin.ir/api/v2/public';
 
@@ -69,17 +76,23 @@ export function tapinRetryDelayMs(attempt: number, retryAfter?: string | null) {
   return Math.min(400 * 2 ** Math.max(0, attempt - 1), 5_000);
 }
 
-export async function tapinRequest<T>(
+export function tapinRequest<T>(path: string, body?: unknown, options: TapinRequestOptions = {}): Promise<T> {
+  return limitTapinRequest(()=>timed('tapin.request', async () => {
+    const result = await performTapinRequest<T>(path, body, options);
+    recordIntegrationSuccess('tapin');
+    return result;
+  }));
+}
+
+type TapinRequestOptions = {
+  method?: 'GET' | 'POST'; responseType?: 'json' | 'text' | 'raw'; retrySafe?: boolean;
+  timeoutMs?: number; retryAttempts?: number; includeShopId?: boolean;
+};
+
+async function performTapinRequest<T>(
   path: string,
   body?: unknown,
-  options: {
-    method?: 'GET' | 'POST';
-    responseType?: 'json' | 'text' | 'raw';
-    retrySafe?: boolean;
-    timeoutMs?: number;
-    retryAttempts?: number;
-    includeShopId?: boolean;
-  } = {},
+  options: TapinRequestOptions = {},
 ): Promise<T> {
   const { token, shopId, baseUrl } = getTapinConfig();
   const method = options.method ?? 'POST';

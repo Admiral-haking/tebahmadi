@@ -1,5 +1,7 @@
 import { invoiceCampaignAmounts } from "@/orders/services/invoiceCampaignAmounts";
 import { randomUUID } from "node:crypto";
+import { orderCorrelationId } from './order-correlation';
+import { normalizeTrackingCode } from './tracking-code';
 import { convertQuantity } from '@/lib/commerce-quantity';
 import { couponModeForInvoice, refundPolicySnapshot, type RefundPolicySnapshot } from '@/payments/refundPolicy';
 import { statusTelegramEvents } from "@/telegram/status-events";
@@ -23,7 +25,8 @@ import {
 } from '@/orders/services/offerService';
 import { quoteShipping } from '@/orders/services/transportService';
 import { clampNonNegative } from '@/lib/calc';
-import { sendOrderConfirmationSms, sendShipmentTrackingSms } from '@/lib/sms';
+import { sendOrderConfirmationSms } from '@/lib/sms';
+import { shipmentSmsId } from './shipment-sms-policy';
 import type { OfferDocument } from '@/orders/models/Offer';
 import { supportsMongoTransactions } from '@/lib/mongo';
 import { connectMongoose, isMongoConfigured } from '@/lib/mongoose';
@@ -39,7 +42,8 @@ import { syncServiceStock, type SyncStockProps } from '@/sync/service-stock';
 import { TrackerModel } from '@/tracking';
 import { normalizeTrackerItems } from '@/tracking/service/tracker-items';
 import { scheduleHolooInvoiceSync, scheduleHolooReturnSync } from '@/holoo/services/sync-invoice';
-import { tapinStatusMeansDelivered } from '@/services/tapin/statuses';
+import { tapinStatusAdvancesToShipment, tapinStatusMeansDelivered } from '@/services/tapin/statuses';
+import { tapinOperationalStatus } from '@/services/tapin/operational-status';
 // Side-effect import: boots the Holoo auto-sync sweep (no-op unless HOLOO_AUTO_SWEEP=1).
 import '@/holoo/services/auto-sync-sweep';
 
@@ -220,6 +224,7 @@ type PlainInvoiceProgress = {
 };
 type InvoiceProgressTransitionOptions = {
   trackingCode?: string;
+  audit?: OrderOperationAudit;
 };
 
 function buildInvoiceTrackerPayload(invoice: InvoiceDocument) {
@@ -356,11 +361,7 @@ function toObjectId(id: string): Types.ObjectId {
 }
 
 function sanitizeTrackingCode(value?: string | null): string | undefined {
-  if (typeof value !== 'string') {
-    return undefined;
-  }
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
+  return normalizeTrackingCode(value);
 }
 
 function cloneProgress(progress?: InvoiceDocument['progress']): PlainInvoiceProgress {
@@ -457,6 +458,10 @@ function formatAttributeValue(value: unknown): string {
   return String(value);
 }
 
+class InvoiceProgressConflictError extends Error {
+  constructor() { super('invoice_progress_conflict'); }
+}
+
 async function applyInvoiceProgressTransition(
   invoice: InvoiceDocument,
   nextProgress: InvoiceProgressState,
@@ -486,11 +491,29 @@ async function applyInvoiceProgressTransition(
   progress.history = history;
   progress.current = nextProgress;
 
-  await InvoiceModel.updateOne(
-    { _id: invoice._id },
-    { $set: { progress, updatedAt: now }, $push: { telegramEvents: { $each: [{ id: randomUUID(), kind: nextProgress === 'in-progress' ? 'preparing' : nextProgress === 'packaged-posted' ? 'shipped' : 'delivered', at: now }, ...(trackingCode ? [{ id: randomUUID(), kind: 'tracking', at: now }] : [])] } } },
-    { session },
+  const smsId = trackingCode ? shipmentSmsId(String(invoice._id), trackingCode) : undefined;
+  const changes = {
+    $set: { progress, updatedAt: now },
+    $push: {
+      telegramEvents: { $each: [{ id: randomUUID(), kind: nextProgress === 'in-progress' ? 'preparing' : nextProgress === 'packaged-posted' ? 'shipped' : 'delivered', at: now, correlationId: orderCorrelationId(invoice._id) }, ...(trackingCode ? [{ id: randomUUID(), kind: 'tracking', at: now, correlationId: orderCorrelationId(invoice._id) }] : [])] },
+      ...(options?.audit ? { operationHistory: { id: randomUUID(), at: now, actor: options.audit.actor,
+        reason: options.audit.reason, kind: 'progress', correlationId: orderCorrelationId(invoice._id), before: invoice.progress?.current ?? null, after: nextProgress } } : {}),
+    },
+  };
+  const filter = { _id: invoice._id, updatedAt: invoice.updatedAt,statusTransitionLock:{$exists:false} };
+  let write = await InvoiceModel.updateOne(
+    { ...filter, ...(smsId ? { 'shipmentSms.id': { $ne: smsId } } : {}) },
+    { ...changes, ...(smsId && invoice.addressSnapshot?.phone ? {
+      $push: { ...changes.$push, shipmentSms: { id: smsId, trackingCode, state: 'pending', createdAt: now } },
+    } : {}) }, { session },
   ).exec();
+  if (write.matchedCount === 0 && smsId) {
+    // A previously used tracking code must not send another SMS.
+    write = await InvoiceModel.updateOne(
+      { ...filter, 'shipmentSms.id': smsId }, changes, { session },
+    ).exec();
+  }
+  if (write.matchedCount !== 1) throw new InvoiceProgressConflictError();
 
   invoice.progress = progress as typeof invoice.progress;
   invoice.updatedAt = now;
@@ -1313,6 +1336,10 @@ async function createInvoiceWithoutTransactions(input: InvoicePricingInput): Pro
 
 export async function createInvoice(input: InvoicePricingInput): Promise<InvoiceDocument> {
   const attemptKey = input.checkoutAttemptKey?.trim();
+  if (attemptKey) {
+    const { ensureCheckoutIdempotencyIndexes } = await import('@/payments/payment-indexes');
+    await ensureCheckoutIdempotencyIndexes();
+  }
   const findExistingAttempt = async () => {
     if (!attemptKey || !input.userId) return null;
     const invoice=await InvoiceModel.findOne({ userId: input.userId, checkoutAttemptKey: attemptKey }).exec();
@@ -1498,8 +1525,13 @@ export async function listInvoicesForUser(userId: string, limit = 50) {
     const id = toStringId(invoice._id);
     const review = id ? reviewMap.get(id) : null;
     const shipment = invoice.tapinShipment;
+    const publicInvoice = { ...invoice } as Record<string, unknown>;
+    for (const field of ['recipientHistory','operationHistory','telegramEvents','operationalIncidents',
+      'statusTransitionLock','tapinRegistrationLock','tapinRegistrationAttempt','shipmentSms','zibalRefundLock'])
+      delete publicInvoice[field];
     return {
-      ...invoice,
+      ...publicInvoice,
+      customerMessages: (invoice.customerMessages ?? []).map(message => ({ id:message.id, at:message.at, text:message.text })),
       campaignLineAmounts: invoiceCampaignAmounts(invoice),
       // Customer APIs receive only the fields needed for their shipment
       // timeline. Never expose the Tapin shop id or private package settings.
@@ -1524,11 +1556,14 @@ export async function listInvoicesForUser(userId: string, limit = 50) {
   });
 }
 
+type OrderOperationAudit = { actor: string; reason: string };
 async function updateInvoiceStatusInternal(
   id: string,
   nextStatus: InvoiceStatus,
   session?: ClientSession,
   gatewayRefundId?: string,
+  expectedVersion?:string,
+  audit?:OrderOperationAudit,
 ): Promise<InvoiceStatusUpdateResult> {
   try {
     const query = InvoiceModel.findById(id);
@@ -1539,13 +1574,20 @@ async function updateInvoiceStatusInternal(
     if (!invoice) {
       return { ok: false as const, reason: 'not_found' };
     }
+    if(expectedVersion&&new Date(invoice.updatedAt).toISOString()!==expectedVersion)
+      return {ok:false,reason:'invoice_progress_conflict'};
 
-    const result = await applyInvoiceStatusTransition(invoice, nextStatus, session, gatewayRefundId);
+    const result = await applyInvoiceStatusTransition(invoice, nextStatus, session, gatewayRefundId,audit);
     return result.ok
       ? { ok: true as const, invoice: result.invoice! }
       : { ok: false as const, reason: result.reason! };
   } catch (error) {
+    if(error instanceof InvoiceProgressConflictError) {
+      if(session)throw error;
+      return {ok:false,reason:'invoice_progress_conflict'};
+    }
     if (error instanceof InventoryAdjustmentError) {
+      if(session)throw error;
       return { ok: false as const, reason: error.reason };
     }
     throw error;
@@ -1557,9 +1599,11 @@ export async function updateInvoiceStatus(
   nextStatus: InvoiceStatus,
   session?: ClientSession,
   gatewayRefundId?: string,
+  expectedVersion?:string,
+  audit?:OrderOperationAudit,
 ): Promise<InvoiceStatusUpdateResult> {
   if (!Types.ObjectId.isValid(id)) return { ok: false, reason: 'invalid_id' };
-  const result = await updateInvoiceStatusImpl(id, nextStatus, session, gatewayRefundId);
+  const result = await updateInvoiceStatusImpl(id, nextStatus, session, gatewayRefundId,expectedVersion,audit);
   if(!session&&!result.ok&&['insufficient_inventory','invalid_inventory_configuration','product_not_found','variant_not_found'].includes(result.reason)) {
     try {
       await InvoiceModel.updateOne({_id:id},{$push:{telegramEvents:{id:randomUUID(),kind:"stock_issue",at:new Date()}}},session?{session}:undefined);
@@ -1582,9 +1626,11 @@ async function updateInvoiceStatusImpl(
   nextStatus: InvoiceStatus,
   session?: ClientSession,
   gatewayRefundId?: string,
+  expectedVersion?:string,
+  audit?:OrderOperationAudit,
 ): Promise<InvoiceStatusUpdateResult> {
   if (session) {
-    return updateInvoiceStatusInternal(id, nextStatus, session, gatewayRefundId);
+    return updateInvoiceStatusInternal(id, nextStatus, session, gatewayRefundId,expectedVersion,audit);
   }
 
   if (supportsMongoTransactions()) {
@@ -1592,10 +1638,11 @@ async function updateInvoiceStatusImpl(
     try {
       let result: InvoiceStatusUpdateResult | undefined;
       await managedSession.withTransaction(async () => {
-        result = await updateInvoiceStatusInternal(id, nextStatus, managedSession, gatewayRefundId);
+        result = await updateInvoiceStatusInternal(id, nextStatus, managedSession, gatewayRefundId,expectedVersion,audit);
       });
       return result ?? { ok: false as const, reason: 'unknown_error' };
     } catch (error) {
+      if(error instanceof InvoiceProgressConflictError)return {ok:false,reason:'invoice_progress_conflict'};
       if (error instanceof InventoryAdjustmentError) {
         return { ok: false as const, reason: error.reason };
       }
@@ -1605,12 +1652,14 @@ async function updateInvoiceStatusImpl(
     }
   }
 
-  return updateInvoiceStatusInternal(id, nextStatus, undefined, gatewayRefundId);
+  return updateInvoiceStatusInternal(id, nextStatus, undefined, gatewayRefundId,expectedVersion,audit);
 }
 
 type UpdateInvoiceProgressOptions = {
   trackingCode?: string;
   source?: 'tapin';
+  expectedVersion?: string;
+  audit?: OrderOperationAudit;
 };
 
 export async function updateInvoiceProgress(
@@ -1628,10 +1677,20 @@ export async function updateInvoiceProgress(
   if (!invoice) {
     return { ok: false as const, reason: 'not_found' };
   }
+  if(options?.expectedVersion&&new Date(invoice.updatedAt).toISOString()!==options.expectedVersion)
+    return {ok:false,reason:'invoice_progress_conflict'};
   if (invoice.status !== 'paid') {
     return { ok: false as const, reason: 'status_not_paid' };
   }
-  if (isInvoiceFrozen(invoice)) {
+  const shipment = invoice.tapinShipment;
+  const carrierStatus = shipment ? tapinOperationalStatus(shipment.status, shipment.statusHistory ?? []) : null;
+  const verifiedCarrierUpdate = options?.source === 'tapin' && carrierStatus !== null &&
+    (nextProgress === 'order-finished' ? tapinStatusMeansDelivered(carrierStatus) :
+      tapinStatusAdvancesToShipment(carrierStatus));
+  if (options?.source === 'tapin' && !verifiedCarrierUpdate) {
+    return { ok: false as const, reason: 'invalid_progress_transition' };
+  }
+  if (isInvoiceFrozen(invoice) && !verifiedCarrierUpdate) {
     return { ok: false as const, reason: 'invoice_frozen' };
   }
   const currentProgress = invoice.progress?.current as InvoiceProgressState | undefined;
@@ -1641,7 +1700,11 @@ export async function updateInvoiceProgress(
 
   const trackingCode = sanitizeTrackingCode(options?.trackingCode);
   const previousTracking = invoice.progress?.packagedPostedTrackingNumber ?? undefined;
-  if (nextProgress === 'packaged-posted' && !trackingCode) {
+  // A confirmed postal event can establish handover even if the carrier has
+  // not returned a barcode. Never invent a tracking number for that event.
+  const carrierConfirmed = verifiedCarrierUpdate &&
+    (!trackingCode || sanitizeTrackingCode(shipment?.barcode) === trackingCode);
+  if (nextProgress === 'packaged-posted' && !trackingCode && !carrierConfirmed) {
     return { ok: false as const, reason: 'tracking_code_required' };
   }
 
@@ -1658,32 +1721,17 @@ export async function updateInvoiceProgress(
     const { packingReady } = await import('@/telegram/checklist');
     // A verified carrier event records a physical handover. Manual changes still
     // require the packing checklist, and an issued barcode alone is insufficient.
-    const shipment = invoice.tapinShipment;
-    const { tapinOperationalStatus } = await import('@/services/tapin/operational-status');
-    const { tapinStatusAdvancesToShipment } = await import('@/services/tapin/statuses');
-    const carrierStatus = shipment ? tapinOperationalStatus(shipment.status, shipment.statusHistory ?? []) : null;
-    const carrierConfirmed = options?.source === 'tapin' && carrierStatus !== null &&
-      tapinStatusAdvancesToShipment(carrierStatus) && Boolean(shipment?.barcode) &&
-      sanitizeTrackingCode(shipment?.barcode) === trackingCode;
     if (!carrierConfirmed && !await packingReady(invoice as unknown as import("@/telegram/order").Order))
       return { ok: false as const, reason: 'packing_checklist_incomplete' };
   }
 
-  await applyInvoiceProgressTransition(invoice, nextProgress, session, { trackingCode });
-
-  if (nextProgress === 'packaged-posted' && trackingCode && trackingCode !== previousTracking) {
-    const receptor = invoice.addressSnapshot?.phone;
-    if (receptor) {
-      const payload = {
-        trackingCode,
-        orderNumber: invoice.number,
-        transportName: invoice.transportName ?? '',
-      };
-      sendShipmentTrackingSms(receptor, payload).catch((error) => {
-        console.error('Failed to send shipment tracking SMS', error);
-      });
-    }
+  try {
+    await applyInvoiceProgressTransition(invoice, nextProgress, session, { trackingCode, audit: options?.audit });
+  } catch (error) {
+    if (error instanceof InvoiceProgressConflictError) return { ok: false, reason: 'invoice_progress_conflict' };
+    throw error;
   }
+
 
   if (nextProgress === 'order-finished') {
     createReviewInvitationForInvoice(invoice).catch((error) => {
@@ -1694,11 +1742,41 @@ export async function updateInvoiceProgress(
   return { ok: true as const, invoice };
 }
 
+// A carrier may provide the tracking code only after delivery. Preserve the
+// completed stage while attaching verified tracking and queuing one SMS.
+export async function attachDeliveredTapinTracking(id:string, value:string) {
+  const code=normalizeTrackingCode(value);
+  if(!code||!Types.ObjectId.isValid(id))return false;
+  const invoice=await InvoiceModel.findById(id);
+  const shipment=invoice?.tapinShipment;
+  if(!invoice||invoice.status!=='paid'||invoice.progress?.current!=='order-finished'||!shipment||
+    normalizeTrackingCode(shipment.barcode)!==code||invoice.progress.packagedPostedTrackingNumber===code)return false;
+  const operational=tapinOperationalStatus(shipment.status,shipment.statusHistory??[]);
+  if(operational===null||!tapinStatusMeansDelivered(operational))return false;
+  const at=new Date(),smsId=shipmentSmsId(id,code);
+  const changes={
+    $set:{'progress.packagedPostedTrackingNumber':code,updatedAt:at},
+    $push:{telegramEvents:{id:randomUUID(),kind:'tracking',at,correlationId:orderCorrelationId(id)}},
+  };
+  const filter={_id:invoice._id,updatedAt:invoice.updatedAt,status:'paid',
+    statusTransitionLock:{$exists:false},'progress.current':'order-finished','tapinShipment.barcode':shipment.barcode};
+  let result=await InvoiceModel.updateOne({...filter,'shipmentSms.id':{$ne:smsId}} as import('mongoose').QueryFilter<Record<string,unknown>>,{
+    ...changes,...(invoice.addressSnapshot?.phone?{$push:{...changes.$push,
+      shipmentSms:{id:smsId,trackingCode:code,state:'pending',createdAt:at}}}:{}),
+  });
+  if(!result.matchedCount)result=await InvoiceModel.updateOne({...filter,'shipmentSms.id':smsId} as import('mongoose').QueryFilter<Record<string,unknown>>,changes);
+  if(!result.matchedCount)return false;
+  invoice.progress.packagedPostedTrackingNumber=code;
+  await syncInvoiceTracker(invoice);
+  return true;
+}
+
 async function applyInvoiceStatusTransition(
   invoice: InvoiceDocument,
   nextStatus: InvoiceStatus,
   session?: ClientSession,
   gatewayRefundId?: string,
+  audit?:OrderOperationAudit,
 ): Promise<{ ok: true; invoice: InvoiceDocument } | { ok: false; reason: string }> {
   const currentStatus = invoice.status;
 
@@ -1723,6 +1801,15 @@ async function applyInvoiceStatusTransition(
   if (!canTransition(currentStatus, nextStatus)) {
     return { ok: false as const, reason: 'invalid_transition' };
   }
+
+  // Claim the transition before touching inventory. A crash on a standalone
+  // MongoDB leaves a visible lock for review instead of repeating stock changes.
+  const owner=randomUUID();
+  const claim=await InvoiceModel.updateOne(
+    {_id:invoice._id,status:currentStatus,updatedAt:invoice.updatedAt,statusTransitionLock:{$exists:false}},
+    {$set:{statusTransitionLock:{owner,startedAt:new Date(),target:nextStatus}}},{session,timestamps:false},
+  );
+  if(claim.matchedCount!==1)return {ok:false,reason:'invoice_progress_conflict'};
 
   if (currentStatus === 'draft' && nextStatus === 'pending') {
     await adjustInventoryForInvoice(invoice, 'deduct', session);
@@ -1753,11 +1840,13 @@ async function applyInvoiceStatusTransition(
     }
   }
 
-  await InvoiceModel.updateOne(
-    { _id: invoice._id },
-    { $set: setPayload, $push: { telegramEvents: { $each: statusTelegramEvents(nextStatus,invoice.shippingDeferred,now) } } },
-    { session },
+  const committed=await InvoiceModel.updateOne(
+    { _id: invoice._id,status:currentStatus,updatedAt:invoice.updatedAt,'statusTransitionLock.owner':owner },
+    { $set: setPayload, $unset:{statusTransitionLock:''}, $push: { telegramEvents: { $each: statusTelegramEvents(nextStatus,invoice.shippingDeferred,now).map(event => ({ ...event, correlationId: orderCorrelationId(invoice._id) })) },
+      ...(audit?{operationHistory:{id:randomUUID(),at:now,actor:audit.actor,reason:audit.reason,kind:'status',correlationId:orderCorrelationId(invoice._id),before:currentStatus,after:nextStatus}}:{}) } },
+    { session,timestamps:false },
   ).exec();
+  if(committed.matchedCount!==1)throw new InvoiceProgressConflictError();
 
   invoice.status = nextStatus;
   invoice.updatedAt = now;
@@ -1813,11 +1902,9 @@ async function forceCompleteInvoiceProgress(invoiceId: string): Promise<void> {
   if (!invoice) {
     return;
   }
-  if (
-    invoice.tapinShipment?.orderId &&
-    !tapinStatusMeansDelivered(invoice.tapinShipment.status)
-  ) {
-    return;
+  if (invoice.tapinShipment?.orderId) {
+    const postal = tapinOperationalStatus(invoice.tapinShipment.status, invoice.tapinShipment.statusHistory ?? []);
+    if (postal === null || !tapinStatusMeansDelivered(postal)) return;
   }
   if (invoice.progress?.current === 'order-finished') {
     return;

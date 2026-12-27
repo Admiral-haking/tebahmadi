@@ -4,6 +4,7 @@ import { tapinStatusAdvancesToShipment, tapinStatusLabel, tapinStatusPresentatio
 
 export type Shipment = {
   orderId: number;
+  shopId?: string;
   barcode?: string | null;
   status: number;
   syncedAt?: Date | string | null;
@@ -59,12 +60,12 @@ export function shipmentView(order:Order & {tapinShipment?:Shipment|null}) {
     "شناسه تاپین <code>"+escapeHtml(s.orderId)+"</code>",
     "بارکد <code>"+escapeHtml(s.barcode||"ثبت نشده")+"</code>",
     "",
-    "📍 <b>وضعیت فعلی</b> · "+escapeHtml(tapinStatusLabel(s.status)),
+    "📍 <b>وضعیت پستی</b> · "+(operational===null?"هنوز تأیید نشده":escapeHtml(tapinStatusLabel(operational))),
   ];
   if(siteSent)lines.push("وضعیت سایت · "+(order.progress?.current==="order-finished"?"تحویل‌شده":"ارسال‌شده"));
   if(siteSent&&(operational===null||!tapinStatusAdvancesToShipment(operational)))
     lines.push("⚠️ پذیرش پستی هنوز در گزارش تاپین تأیید نشده است. بارکد را بررسی و دوباره استعلام کنید.");
-  if(operational!==null&&operational!==s.status)lines.push("وضعیت پستی · "+escapeHtml(tapinStatusLabel(operational)));
+  if([70,71,72].includes(s.status))lines.push("وضعیت مالی تاپین · "+escapeHtml(tapinStatusLabel(s.status)));
   if(operational!==null&&!siteSent)lines.push(escapeHtml(tapinStatusPresentation(operational).nextStep));
   lines.push("آخرین همگام‌سازی · "+dateLabel(s.syncedAt));
   if(history.length) {

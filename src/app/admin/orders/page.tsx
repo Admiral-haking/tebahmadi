@@ -31,10 +31,15 @@ export default async function OrdersPage({ searchParams }: { searchParams?: Prom
   const page = toPageNumber(firstValue(resolvedSearchParams?.page));
   const status = firstValue(resolvedSearchParams?.status) ?? null;
   const q = firstValue(resolvedSearchParams?.q) ?? null;
+  const filters=new URLSearchParams();
+  for(const key of ["operation","from","to","assignee","payment","shipping"]) {
+    const value=firstValue(resolvedSearchParams?.[key]);
+    if(value)filters.set(key,value);
+  }
 
   return (
     <Container maxWidth="lg" sx={{ py: 0 }}>
-      <OrdersAdminView page={page} status={status} q={q} />
+      <OrdersAdminView page={page} status={status} q={q} filters={filters.toString()} />
     </Container>
   );
 }

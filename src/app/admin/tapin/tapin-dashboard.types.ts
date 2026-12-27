@@ -14,6 +14,8 @@ export type TapinOverview = {
   linked: number;
   active: number;
   syncFailures: number;
+  stalled: number;
+  unknown: number;
   remote: { list: TapinOrder[]; total_count: number };
   shop: {
     title: string;
@@ -41,6 +43,7 @@ export type TapinOverview = {
     enabled: boolean;
     running: boolean;
     lastRunAt: string | null;
+    lastSuccessAt?: string | null;
     lastResult: {
       checked: number;
       updated: number;

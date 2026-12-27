@@ -2,15 +2,17 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useCart, type CartLine } from '@/hooks/cart/useCart';
+import type { CartAttribution } from '@/features/cart/cart-domain';
 
 type LinkedLine = { line: CartLine; qty: number };
-type Result = { lines?: LinkedLine[]; error?: string };
+type Result = { lines?: LinkedLine[]; error?: string; priceChanged?: boolean; attribution?:CartAttribution;
+  selection?:{context:string;ids:string[]} };
 
 /** Import a server-validated Telegram basket without replacing the existing cart. */
 export default function TelegramOrderLink() {
-  const { addFixedLine, addPerUnitLine } = useCart();
-  const actions = useRef({ addFixedLine, addPerUnitLine });
-  actions.current = { addFixedLine, addPerUnitLine };
+  const { addFixedLine, addPerUnitLine, setAttribution, setCampaignSelection, lines } = useCart();
+  const actions = useRef({ addFixedLine, addPerUnitLine, setAttribution, setCampaignSelection, lines });
+  actions.current = { addFixedLine, addPerUnitLine, setAttribution, setCampaignSelection, lines };
   const request = useRef<{ token: string; promise: Promise<Result> } | null>(null);
   const applied = useRef(false);
   const [notice, setNotice] = useState('');
@@ -51,13 +53,18 @@ export default function TelegramOrderLink() {
       if (body.lines.some(item => !item.line?.variantId || !Number.isFinite(item.qty) || item.qty <= 0))
         throw new Error('اطلاعات سبد معتبر نیست.');
       applied.current = true;
+      const emptyCart=actions.current.lines.length===0;
       for (const { line, qty } of body.lines) {
         if (line.priceModel === 'per_unit') actions.current.addPerUnitLine(line, qty, line.unitOfMeasure);
         else actions.current.addFixedLine(line, qty);
       }
+      if(body.attribution)actions.current.setAttribution(body.attribution);
+      if(emptyCart&&body.selection)actions.current.setCampaignSelection(body.selection);
       try { sessionStorage.setItem(storageKey, '1'); } catch { /* Storage may be disabled. */ }
       clean();
-      setNotice('کالاهای لینک سفارش به سبد شما اضافه شدند. پیش از پرداخت سبد را بررسی کنید.');
+      setNotice(body.priceChanged
+        ? 'قیمت بعضی کالاها از زمان ساخت لینک تغییر کرده است. قیمت‌های فعلی را پیش از پرداخت بررسی کنید.'
+        : 'کالاهای لینک سفارش به سبد شما اضافه شدند. پیش از پرداخت سبد را بررسی کنید.');
     }).catch(error => {
       if (!active) return;
       request.current = null;

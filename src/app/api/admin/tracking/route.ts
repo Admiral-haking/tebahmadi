@@ -6,6 +6,8 @@ import { InvoiceModel, type InvoiceDocument } from "@/orders/models/Invoice";
 import { syncInvoiceTracker, updateInvoiceProgress, updateInvoiceStatus } from "@/orders/services/invoiceService";
 import { INVOICE_PROGRESS_STATES, type InvoiceProgressState } from "@/orders/constants/progress";
 import { NextRequest, NextResponse } from "next/server";
+import { requirePermission } from "@/lib/auth";
+import { updateOrderRecipient } from "@/orders/services/recipient-update";
 
 const INVOICE_STATUSES: InvoiceDocument['status'][] = ['draft', 'pending', 'paid', 'refunded', 'canceled'];
 
@@ -18,6 +20,7 @@ function isInvoiceProgress(value: string): value is InvoiceProgressState {
 }
 
 export async function GET(req: NextRequest) {
+    await requirePermission(req, 'orders:read');
 
     await connectMongoose();
 
@@ -64,6 +67,9 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
+    const user = await requirePermission(req, 'orders:write');
+    if (!user.roles.some(role => role === 'admin' || role === 'manager'))
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     await connectMongoose();
 
     const payload = await req.json();
@@ -131,6 +137,13 @@ export async function PATCH(req: NextRequest) {
         const status = typeof payload.status === 'string' && isInvoiceStatus(payload.status) ? payload.status : undefined;
         const progress = typeof payload.progress === 'string' && isInvoiceProgress(payload.progress) ? payload.progress : undefined;
         const trackingCode = typeof payload.trackingCode === 'string' ? payload.trackingCode.trim() : undefined;
+        const reason = typeof payload.reason === 'string' ? payload.reason.trim() : '';
+        const version = typeof payload.version === 'string' ? payload.version : '';
+        if ((status || progress) && (reason.length < 5 || reason.length > 250 || !Number.isFinite(Date.parse(version)) || (status && progress)))
+            return NextResponse.json({ error: 'reason_and_version_required' }, { status: 400 });
+        if ((status || progress) && Object.keys(payload).some(key => key.startsWith('customer')))
+            return NextResponse.json({ error: 'one_operation_at_a_time' }, { status: 400 });
+        const audit = { actor: String(user._id), reason };
         const addressPatch: Record<string, string> = {};
 
         const addressFields = [
@@ -144,20 +157,23 @@ export async function PATCH(req: NextRequest) {
         ] as const;
 
         for (const [key, value] of addressFields) {
-            if (typeof value === 'string') addressPatch[`addressSnapshot.${key}`] = value.trim();
+            if (typeof value === 'string') addressPatch[key] = value.trim();
         }
 
         if (Object.keys(addressPatch).length) {
-            await InvoiceModel.updateOne({ _id: invoice._id }, { $set: addressPatch });
+            const snapshot = Object.fromEntries(addressFields.map(([key]) => [key, invoice.addressSnapshot?.[key]]));
+            const result = await updateOrderRecipient(String(invoice._id), { ...snapshot, ...addressPatch },
+                String(user._id), invoice.updatedAt.toISOString());
+            if (!result.ok) return NextResponse.json({ error: result.reason }, { status: 409 });
         }
 
         if (status) {
-            const result = await updateInvoiceStatus(invoice._id.toString(), status);
+            const result = await updateInvoiceStatus(invoice._id.toString(), status, undefined, undefined, version, audit);
             if (!result.ok) return NextResponse.json({ error: result.reason }, { status: 400 });
         }
 
         if (progress) {
-            const result = await updateInvoiceProgress(invoice._id.toString(), progress, { trackingCode });
+            const result = await updateInvoiceProgress(invoice._id.toString(), progress, { trackingCode, expectedVersion: version, audit });
             if (!result.ok) return NextResponse.json({ error: result.reason }, { status: 400 });
         }
 

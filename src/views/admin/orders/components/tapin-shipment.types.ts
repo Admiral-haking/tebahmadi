@@ -51,6 +51,8 @@ export type TapinShipmentView = {
   syncFailureCount?: number;
   syncLastError?: string;
   syncLastErrorAt?: string;
+  syncHistory?: Array<{ at: string; outcome: 'changed' | 'unchanged' | 'ignored' | 'conflict' | 'failed'; status?: number; error?: string }>;
+  actionLock?: { owner: string; startedAt: string; target: number; state: string };
   statusHistory?: Array<{
     status: number;
     barcode?: string;
@@ -66,6 +68,7 @@ export type TapinShipmentView = {
   contentType?: number;
   hasInsurance?: boolean;
   shopId?: string;
+  description?: string;
   payType?: number;
   employeeCode?: number;
   prePaidPrice?: number;

@@ -1,5 +1,6 @@
 import type { InvoiceDocument } from '@/orders/models/Invoice';
 import { normalizeIranMobile } from '@/utils/iran-mobile';
+import { convertQuantity } from '@/lib/commerce-quantity';
 import type { TapinRegisterInput } from './types';
 
 type TapinInvoiceOptions = {
@@ -106,10 +107,10 @@ export function invoiceTapinWeight(
   const overrides = itemWeightOverrides(options as TapinInvoiceOptions);
   return (invoice.lines || []).reduce((total: number, line: Record<string, any>) => {
     const variantId = String(line.variantId ?? '');
-    const count = Math.max(1, Math.round(line.qty ?? line.requestedQty ?? 1));
+    const count = line.priceModel === 'per_unit' ? 1 : Math.max(1, Math.round(line.qty ?? line.requestedQty ?? 1));
     const weight = overrides.has(variantId)
       ? Math.max(0, Math.round(overrides.get(variantId) ?? 0)) * count
-      : Math.max(0, Math.round(line.weightGrams ?? 0));
+      : Math.max(0, Math.round(line.weightGrams ?? 0)) * (line.customGift ? count : 1);
     return total + weight;
   }, 0);
 }
@@ -134,12 +135,18 @@ export function invoiceToTapin(
   if (!mobile) throw new Error('شماره موبایل گیرنده معتبر نیست.');
   const products: TapinRegisterInput['products'] = (invoice.lines || []).map((line: Record<string, any>) => {
     const variantId = String(line.variantId ?? '');
-    const count = Math.max(1, Math.round(line.qty ?? line.requestedQty ?? 1));
+    const count = line.priceModel === 'per_unit' ? 1 : Math.max(1, Math.round(line.qty ?? line.requestedQty ?? 1));
     const weight = overrides.has(variantId)
       ? overrides.get(variantId)
-      : Math.round(Math.max(0, Number(line.weightGrams ?? 0)) / count);
-    const effectivePrice = Math.max(0, Number(line.unitPriceEffective ?? line.unitPriceBase ?? 0));
-    const basePrice = Math.max(effectivePrice, Number(line.unitPriceBase ?? effectivePrice));
+      : Math.round(Math.max(0, Number(line.weightGrams ?? 0)) / (line.customGift ? 1 : count));
+    // Measured goods are represented as one Tapin item with the price of the
+    // requested quantity, rather than the price of one catalogue unit.
+    const units = line.priceModel === 'per_unit'
+      ? convertQuantity(Number(line.requestedQty ?? 1), line.requestedUnit, line.unitOfMeasure)
+      : 1;
+    if (!Number.isFinite(units) || units <= 0) throw new Error('مقدار کالای وزنی معتبر نیست.');
+    const effectivePrice = Math.max(0, Number(line.unitPriceEffective ?? line.unitPriceBase ?? 0) * units);
+    const basePrice = Math.max(effectivePrice, Number(line.unitPriceBase ?? line.unitPriceEffective ?? 0) * units);
     return {
       count,
       discount: rial(basePrice - effectivePrice),

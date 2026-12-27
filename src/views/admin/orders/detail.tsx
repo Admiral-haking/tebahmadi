@@ -20,6 +20,7 @@ import {
   ListItemIcon,
   ListItemText,
   Stack,
+  Skeleton,
   Tooltip,
   Typography,
   Table,
@@ -53,15 +54,21 @@ import {
   INVOICE_STATUSES,
   type InvoiceStatus,
 } from './constants';
-import Splash from '@/components/splash';
 import { ORDER_PROGRESS_FREEZE_MS } from '@/orders/constants/progress';
 import { defaultFont } from '@/theme';
 import { useSiteInfo } from '../site-settings/hooks';
 import { ContentCopy } from '@mui/icons-material';
 import { toast } from 'sonner';
 import { copyShippingText } from '@/orders/utils/shippingText';
+import { buildSupportOrderSummary } from '@/orders/utils/support-summary';
 import { getReceiptAddress } from './receipt-utils';
 import TapinShipmentCard from './components/TapinShipmentCard';
+import ShipmentSmsStatus from './components/ShipmentSmsStatus';
+import PaymentReview from './components/PaymentReview';
+import TransitionReview from './components/TransitionReview';
+import TapinRegistrationReview from './components/TapinRegistrationReview';
+import RecipientEditDialog from './components/RecipientEditDialog';
+import OrderOperationHistory, { CustomerOrderMessages } from './components/OrderOperationHistory';
 import type { TapinShipmentView } from './components/tapin-shipment.types';
 import {
   cancelSnappPayInvoiceAction,
@@ -69,11 +76,13 @@ import {
 } from '@/app/admin/orders/[id]/actions';
 
 const dateFormatter = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  timeZone: 'Asia/Tehran',
   dateStyle: 'full',
   timeStyle: 'short',
 });
 
 const receiptDateFormatter = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  timeZone: 'Asia/Tehran',
   dateStyle: 'medium',
   timeStyle: 'short',
 });
@@ -83,6 +92,10 @@ interface InvoiceDetailProps {
 }
 
 interface InvoiceView {
+  tapinRecipientMismatch?: boolean | null;
+  customerMessages?:Array<{id:string;at:string;text:string}>;
+  operationHistory?: Array<{id?:string;at:string;actor?:string;kind?:string;reason?:string;before?:unknown;after?:unknown}>;
+  recipientHistory?: Array<{id?:string;at:string;actor?:string}>;
   id: string;
   number: string;
   status: InvoiceStatus;
@@ -107,6 +120,7 @@ interface InvoiceView {
   paymentMethod?: string;
   paymentMethodData?: Record<string, any> | null;
   tapinShipment?: TapinShipmentView | null;
+  tapinRegistrationAttempt?: { manualId: string; state: string; startedAt: string } | null;
 }
 
 interface ReceiptToPrintProps {
@@ -237,6 +251,29 @@ const ReceiptToPrint = forwardRef<HTMLDivElement, ReceiptToPrintProps>(({ invoic
 
 ReceiptToPrint.displayName = 'ReceiptToPrint';
 
+const FulfillmentToPrint = forwardRef<HTMLDivElement, { invoice: InvoiceView; kind: 'packing' | 'recipient' }>(
+  ({ invoice, kind }, ref) => {
+    const address = invoice.addressSnapshot ?? {};
+    return <Box ref={ref} dir="rtl" sx={{ bgcolor: '#fff', color: '#000', p: 3, fontFamily: defaultFont.style.fontFamily }}>
+      <Typography variant="h5" fontWeight={800}>{kind === 'packing' ? 'برگه بسته‌بندی' : 'مشخصات گیرنده'}</Typography>
+      <Typography>طب احمدی · سفارش <bdi>{invoice.number}</bdi></Typography>
+      {kind === 'packing' ? <>
+        {invoice.lines.map((line, index) => <Box key={line.id ?? index} sx={{ borderBottom: '1px solid #999', py: 1 }}>
+          □ {line.title} · {line.variantSummary ?? ''} · تعداد {Number(line.quantity ?? line.requestedQty ?? 1).toLocaleString('fa-IR')}
+          <Typography variant="body2">شناسه <bdi>{line.sku}</bdi></Typography>
+        </Box>)}
+        <Typography sx={{ mt: 2 }}>□ بررسی نهایی بسته</Typography>
+      </> : <Box sx={{ mt: 2 }}>
+        <Typography>گیرنده · {[address.fname, address.lname].filter(Boolean).join(' ')}</Typography>
+        <Typography>تلفن · <bdi>{address.phone}</bdi></Typography>
+        <Typography>نشانی · {[address.state, address.city, address.address].filter(Boolean).join('، ')}</Typography>
+        <Typography>کدپستی · <bdi>{address.postalCode}</bdi></Typography>
+      </Box>}
+    </Box>;
+  },
+);
+FulfillmentToPrint.displayName = 'FulfillmentToPrint';
+
 type InvoiceResponse = {
   data?: Record<string, any> | null;
 };
@@ -336,6 +373,10 @@ function serializeInvoice(invoice: any): InvoiceView {
           : undefined,
       }
       : null,
+    tapinRegistrationAttempt: invoice?.tapinRegistrationAttempt
+      ? { manualId: invoice.tapinRegistrationAttempt.manualId, state: invoice.tapinRegistrationAttempt.state,
+          startedAt: String(invoice.tapinRegistrationAttempt.startedAt) }
+      : null,
   };
 }
 
@@ -430,6 +471,15 @@ const fetchInvoice = async (url: string): Promise<InvoiceResponse> => {
 
 export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
   const { data, error, isLoading, mutate } = useSWR(`/api/invoices/${invoiceId}`, fetchInvoice);
+  const {data:remoteVersion}=useSWR<{version:string}>(
+    data ? `/api/admin/orders/${invoiceId}/version` : null,
+    async url=>{
+      const response=await fetch(url,{cache:'no-store'});
+      if(!response.ok)throw new Error('version_unavailable');
+      return response.json();
+    },
+    {refreshInterval:15000,revalidateOnFocus:true},
+  );
   const invoice = useMemo<InvoiceView | null>(() => {
     if (!data?.data) return null;
     return serializeInvoice(data.data);
@@ -461,6 +511,10 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
   const [isSnappPayPending, startSnappPayTransition] = useTransition();
   const [isSnappPayUpdateDialogOpen, setSnappPayUpdateDialogOpen] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
+  const packingPrintRef = useRef<HTMLDivElement>(null);
+  const recipientPrintRef = useRef<HTMLDivElement>(null);
+  const printPacking = useReactToPrint({ contentRef: packingPrintRef, documentTitle: `packing-${invoice?.number ?? 'order'}` });
+  const printRecipient = useReactToPrint({ contentRef: recipientPrintRef, documentTitle: `recipient-${invoice?.number ?? 'order'}` });
   const handlePrint = useReactToPrint({
     contentRef: printRef,
     documentTitle: invoice ? `receipt-${invoice.number}` : 'receipt',
@@ -488,7 +542,11 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
   if (isLoading) {
     return (
       <Container maxWidth="lg" sx={{ py: 6 }}>
-        <Splash />
+        <Stack gap={2} role="status" aria-label="در حال بارگیری سفارش">
+          <Skeleton width="45%" height={56} />
+          <Skeleton variant="rounded" height={180} />
+          <Skeleton variant="rounded" height={240} />
+        </Stack>
       </Container>
     );
   }
@@ -533,6 +591,11 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
   const createdDate = dateFormatter.format(new Date(invoice.createdAt));
   const updatedDate = dateFormatter.format(new Date(invoice.updatedAt));
 
+  const handleCopySupportSummary = () => {
+    navigator.clipboard.writeText(buildSupportOrderSummary(invoice))
+      .then(() => toast.success('خلاصه سفارش کپی شد.'))
+      .catch(() => toast.error('کپی خلاصه سفارش انجام نشد.'));
+  };
   const customerName = [invoice.addressSnapshot?.fname, invoice.addressSnapshot?.lname]
     .filter(Boolean)
     .join(' ');
@@ -766,8 +829,11 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
     );
     if (!confirmed) return;
 
+    const reason=window.prompt('دلیل تغییر مبلغ یا اقلام را وارد کنید.');
+    if(!reason||reason.trim().length<5||reason.length>250){toast.error('دلیل معتبر بین ۵ تا ۲۵۰ نویسه لازم است.');return;}
+
     startSnappPayTransition(async () => {
-      const result = await updateSnappPayInvoiceAction(invoice.id, payload);
+      const result = await updateSnappPayInvoiceAction(invoice.id, payload,reason);
       if (!result.ok) {
         toast.error(resolveSnappPayMutationError(result.reason, result.code));
         return;
@@ -799,7 +865,12 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
   return (
     <Box sx={{ py: 6, px: 2 }}>
       <Stack spacing={4}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
+        {remoteVersion&&new Date(remoteVersion.version).getTime()!==new Date(invoice.updatedAt).getTime()&&
+          <Alert severity="warning" action={<Button onClick={()=>void mutate()}>تازه‌سازی</Button>}>
+            این سفارش توسط کاربر یا پردازش دیگری تغییر کرده است. پیش از ثبت تغییر، اطلاعات را تازه‌سازی کنید.
+          </Alert>}
+        <Stack direction="row" alignItems="center" justifyContent="space-between"
+          sx={{position:'sticky',top:0,zIndex:2,bgcolor:'background.paper',py:1,borderBottom:1,borderColor:'divider'}}>
           <Stack spacing={1}>
             <Typography variant="h4" sx={{ fontWeight: 800 }}>
               سفارش #{invoice.number}
@@ -809,6 +880,14 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
               <Tooltip title="زمان ثبت">
                 <Chip icon={<ScheduleRoundedIcon />} label={createdDate} variant="outlined" />
               </Tooltip>
+            </Stack>
+            <Stack direction="row" gap={1} flexWrap="wrap">
+              <Button size="small" href="#order-status">وضعیت سفارش</Button>
+              <Button size="small" href="#order-progress">مراحل ارسال</Button>
+              {invoice.tapinShipment && <Button size="small" href="#order-tapin">مرسوله تاپین</Button>}
+              <Button size="small" startIcon={<ContentCopy />} onClick={handleCopySupportSummary}>
+                کپی خلاصه پشتیبانی
+              </Button>
             </Stack>
           </Stack>
           <IconButton LinkComponent={Link} href="/admin/orders" color="primary">
@@ -902,11 +981,25 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
                         <ListItemText primary="گیرنده" secondary={customerName || '—'} />
                       </ListItem>
                     </List>
+                    <RecipientEditDialog id={invoice.id} snapshot={invoice.addressSnapshot} version={invoice.updatedAt}
+                      registered={Boolean(invoice.tapinShipment?.orderId)} onChanged={() => void mutate()} />
                   </Stack>
                 </CardContent>
               </Card>
 
-              <TapinShipmentCard invoice={invoice} onChanged={() => void mutate()} />
+              <Box id="order-tapin" sx={{ scrollMarginTop: 140 }}>
+                {invoice.tapinRecipientMismatch && <Alert severity="warning" sx={{ mb: 1 }}>
+                  مشخصات گیرندهٔ سایت با آخرین مشخصات ثبت‌شده برای تاپین متفاوت است. پیش از ارسال، مرسوله را بررسی کنید.
+                </Alert>}
+                <TapinShipmentCard invoice={invoice} onChanged={() => void mutate()} />
+              </Box>
+              {invoice.tapinRegistrationAttempt && <TapinRegistrationReview invoiceId={invoice.id}
+                manualId={invoice.tapinRegistrationAttempt.manualId} onChanged={() => void mutate()} />}
+              <ShipmentSmsStatus invoiceId={invoice.id} />
+              <TransitionReview invoiceId={invoice.id} />
+              <OrderOperationHistory entries={invoice.operationHistory} recipientEntries={invoice.recipientHistory}
+                progressEntries={invoice.progress?.history} shipmentEntries={invoice.tapinShipment?.statusHistory} />
+              <CustomerOrderMessages id={invoice.id} messages={invoice.customerMessages} onChanged={()=>void mutate()} />
             </Stack>
           </Grid>
 
@@ -915,10 +1008,15 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
               <Button variant="contained" fullWidth onClick={() => handlePrint?.()}>
                 پرینت فاکتور
               </Button>
+              <Button variant="outlined" onClick={() => printPacking()}>چاپ برگه بسته‌بندی</Button>
+              <Button variant="outlined" onClick={() => printRecipient()}>چاپ مشخصات گیرنده</Button>
               <Card variant="outlined" sx={{ borderRadius: 4 }}>
                 <CardContent>
                   <Stack spacing={1.5}>
                     <Typography variant="h6">اطلاعات پرداخت</Typography>
+                    {paymentData.review?.state === 'open' && <PaymentReview invoiceId={invoice.id}
+                      transactionId={String(paymentData.review.transactionId)} reason={paymentData.review.reason}
+                      onChanged={()=>void mutate()} />}
                     <Stack spacing={0.75}>
                       <Typography variant="body2" color="text.secondary">
                         روش پرداخت: {paymentMethod === 'snapppay' ? 'اسنپ‌پی' : invoice.paymentMethod ?? '—'}
@@ -1022,7 +1120,7 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
                 </CardContent>
               </Card>
 
-              <Card variant="outlined" sx={{ borderRadius: 4 }}>
+              <Card id="order-status" variant="outlined" sx={{ borderRadius: 4, scrollMarginTop: 140 }}>
                 <CardContent>
                   <Stack spacing={2}>
                     <Stack direction="row" spacing={1} alignItems="center">
@@ -1033,6 +1131,7 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
                       invoiceId={invoice.id}
                       status={statusValue}
                       disabled={isFrozen}
+                      version={invoice.updatedAt}
                       onStatusChange={(next) => {
                         setCurrentStatus(next);
                         void mutate();
@@ -1066,7 +1165,7 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
                 </CardContent>
               </Card>
 
-              <Card variant="outlined" sx={{ borderRadius: 4 }}>
+              <Card id="order-progress" variant="outlined" sx={{ borderRadius: 4, scrollMarginTop: 140 }}>
                 <CardContent>
                   <Stack spacing={2}>
                     <Stack direction="row" spacing={1} alignItems="center">
@@ -1085,6 +1184,7 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
                       isFrozen={isFrozen}
                       freezeDeadline={freezeDeadlineLabel}
                       shipmentBarcode={invoice.tapinShipment?.barcode}
+                      version={invoice.updatedAt}
                       onProgressChange={() => {
                         void mutate();
                       }}
@@ -1145,7 +1245,11 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
         />
 
         <Box sx={{ position: 'fixed', top: -10000, left: -10000 }}>
-          {invoice ? <ReceiptToPrint ref={printRef} invoice={invoice} /> : null}
+          {invoice ? <><ReceiptToPrint ref={printRef} invoice={invoice} />
+            <Box sx={{ display: 'none' }}>
+              <FulfillmentToPrint ref={packingPrintRef} invoice={invoice} kind="packing" />
+              <FulfillmentToPrint ref={recipientPrintRef} invoice={invoice} kind="recipient" />
+            </Box></> : null}
         </Box>
       </Stack>
     </Box>

@@ -48,26 +48,34 @@ export function buildSmsIrVerifyPayload(
   };
 }
 
-export async function sendSmsIrVerifyCode(
-  config: SmsIrConfig,
+export async function sendSmsIrTemplate(
+  config: Pick<SmsIrConfig, 'apiKey' | 'templateId' | 'timeoutMs'>,
   mobile: string,
-  code: string,
+  parameters: Array<{ name: string; value: string }>,
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
   if (!config.apiKey.trim()) throw new Error('sms_not_configured');
-  const payload = buildSmsIrVerifyPayload(mobile, config.templateId, code, config.parameterName);
+  if (!Number.isSafeInteger(config.templateId) || config.templateId <= 0) throw new Error('sms_template_not_configured');
+  if (!/^09\d{9}$/.test(mobile)) throw new Error('sms_mobile_invalid');
+  if (!parameters.length || parameters.some(p => !/^[A-Za-z0-9_]{1,50}$/.test(p.name) || !p.value || p.value.length > 200))
+    throw new Error('sms_parameters_invalid');
+  // A network failure after sending may mean the provider accepted the message.
+  // Callers must treat that outcome as unknown before attempting another send.
   const response = await fetchImpl('https://api.sms.ir/v1/send/verify', {
     method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      'X-API-KEY': config.apiKey,
-    },
-    body: JSON.stringify(payload),
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-API-KEY': config.apiKey },
+    body: JSON.stringify({ mobile, templateId: config.templateId, parameters }),
     signal: AbortSignal.timeout(config.timeoutMs ?? 8000),
   });
   const body = await response.json().catch(() => null) as { status?: number; message?: string } | null;
   if (!response.ok || Number(body?.status) !== 1) {
     throw new Error(mapSmsIrProviderError(response.status, body?.message));
   }
+}
+
+export async function sendSmsIrVerifyCode(
+  config: SmsIrConfig, mobile: string, code: string, fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const payload = buildSmsIrVerifyPayload(mobile, config.templateId, code, config.parameterName);
+  return sendSmsIrTemplate(config, payload.mobile, payload.parameters, fetchImpl);
 }

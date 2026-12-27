@@ -28,6 +28,7 @@ const stepDateFormatter = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
 
 export interface InvoiceProgressView {
   current?: InvoiceProgressState;
+  history?: Array<{ state: string; changedAt: string; trackingNumber?: string }>;
   inProgressAt?: string;
   packagedPostedAt?: string;
   orderFinishedAt?: string;
@@ -41,6 +42,7 @@ interface ProgressUpdateFormProps {
   isFrozen: boolean;
   freezeDeadline?: string;
   shipmentBarcode?: string;
+  version?:string;
   onProgressChange?: (state: InvoiceProgressState) => void;
 }
 
@@ -51,6 +53,7 @@ export default function ProgressUpdateForm({
   isFrozen,
   freezeDeadline,
   shipmentBarcode,
+  version,
   onProgressChange,
 }: ProgressUpdateFormProps) {
   const [currentProgress, setCurrentProgress] = useState<InvoiceProgressState | undefined>(
@@ -118,12 +121,14 @@ export default function ProgressUpdateForm({
     if (!confirm) {
       return;
     }
+    const reason = window.prompt('دلیل تغییر مرحله را بنویسید.');
+    if (!reason || reason.trim().length < 5 || reason.length > 250) { setError('دلیل تغییر باید بین ۵ تا ۲۵۰ نویسه باشد.'); return; }
 
     startTransition(async () => {
       setError(null);
       let result: Awaited<ReturnType<typeof updateProgress>>;
       try {
-        result = await updateProgress(next, trackingCode);
+        result = await updateProgress(next, trackingCode,version,reason);
       } catch {
         setError('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.');
         return;

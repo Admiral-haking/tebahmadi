@@ -34,10 +34,15 @@ export function shopVariantLine(product:{_id:Types.ObjectId;title:string;slug:st
 export function shopVariantAvailable(v:VariantSchema) {
   return v.active!==false&&!v.inventory?.frozen&&Number(v.inventory?.quantity)>0&&Boolean(v._id)&&Number(v.price?.amount)>0;
 }
-function shopProductView(p:{_id:Types.ObjectId;title:string;variants:VariantSchema[]}) {
-  return {id:String(p._id),title:p.title,variants:p.variants.filter(shopVariantAvailable).map(v=>({
+export function shopDescription(value?: string) {
+  return String(value??'').replace(/<[^>]*>/g,' ').replace(/&nbsp;/gi,' ')
+    .replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/&#39;/g,"'")
+    .replace(/\s+/g,' ').trim().slice(0,240);
+}
+function shopProductView(p:{_id:Types.ObjectId;title:string;description?:string;variants:VariantSchema[]}) {
+  return {id:String(p._id),title:p.title,description:shopDescription(p.description),variants:p.variants.filter(shopVariantAvailable).map(v=>({
     id:String(v._id),sku:v.sku,summary:summary(v.attributeValues),model:v.price.model,
-    price:effectiveUnitPrice(v,new Date()),available:v.inventory.quantity,
+    price:effectiveUnitPrice(v,new Date()),basePrice:v.price.amount,available:v.inventory.quantity,
     min:v.minimumOrderQuantity,max:v.maximumOrderQuantity,unit:v.price.unitOfMeasure,
     mediaId:v.mediaIds?.[0]?.toString(),
   }))};
@@ -54,7 +59,7 @@ export async function searchShopProducts(query:string,page:number,categoryId?:st
     variants:{$elemMatch:{active:{$ne:false},"inventory.frozen":{$ne:true},"inventory.quantity":{$gt:0},"price.amount":{$gt:0}}},
     ...(categoryId&&Types.ObjectId.isValid(categoryId)?{categories:new Types.ObjectId(categoryId)}:{}),
     ...shopSearchFilter(query),
-  }).select("title slug variants").sort({_id:-1}).skip(Math.max(0,page)*SHOP_PAGE_SIZE).limit(SHOP_PAGE_SIZE+1).lean();
+  }).select("title slug description variants").sort({_id:-1}).skip(Math.max(0,page)*SHOP_PAGE_SIZE).limit(SHOP_PAGE_SIZE+1).lean();
   return {products:products.slice(0,SHOP_PAGE_SIZE).filter(p=>p.variants.some(shopVariantAvailable)).map(shopProductView),more:products.length>SHOP_PAGE_SIZE};
 }
 export async function resolveShopSelections(selections:ShopSelection[]) {
@@ -62,7 +67,7 @@ export async function resolveShopSelections(selections:ShopSelection[]) {
   await connectMongoose();
   const products=await ProductModel.find({
     _id:{$in:selections.map(x=>x.productId)},status:"active",
-  }).select("title slug variants").lean();
+  }).select("title slug description variants").lean();
   const result:Array<{line:CartLine;qty:number}>=[];
   for(const selection of selections) {
     const product=products.find(p=>String(p._id)===selection.productId);
@@ -83,6 +88,6 @@ export async function getShopProducts(ids:string[]) {
   const valid=[...new Set(ids.filter(id=>Types.ObjectId.isValid(id)))];
   if(!valid.length)return [];
   await connectMongoose();
-  const products=await ProductModel.find({_id:{$in:valid},status:"active"}).select("title slug variants").lean();
+  const products=await ProductModel.find({_id:{$in:valid},status:"active"}).select("title slug description variants").lean();
   return products.map(shopProductView);
 }

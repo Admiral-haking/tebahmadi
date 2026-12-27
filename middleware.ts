@@ -262,7 +262,8 @@ async function authorizeRequest(req: NextRequest): Promise<NextResponse> {
 
   // The Tapin worker validates its own bearer secret in the route handler.
   // Let that request reach the handler instead of requiring a browser session.
-  if (pathname === "/api/sync/tapin-status" && method === "GET") {
+  if ((pathname === "/api/sync/tapin-status" && method === "GET") ||
+      (pathname === "/api/sync/shipment-sms" && method === "POST")) {
     return NextResponse.next();
   }
 

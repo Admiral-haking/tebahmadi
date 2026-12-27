@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandDefinitions, menuKeyboard, parseMenuCallback } from "./menu";
+import { commandDefinitions, menuGuides, menuKeyboard, parseMenuCallback } from "./menu";
 
 const labels=(page:Parameters<typeof menuKeyboard>[1],role:Parameters<typeof menuKeyboard>[0],group=false)=>
   menuKeyboard(role,page,group).inline_keyboard.flat().map(button=>button.text);
@@ -15,17 +15,20 @@ describe("Telegram Persian menu",()=>{
   });
 
   it("shows navigation and common order actions to viewers",()=>{
-    expect(labels("home","viewer")).toEqual(expect.arrayContaining(["🛍 سفارش‌ها","📦 آماده‌سازی","🚚 مرسوله‌های تاپین","🔎 جست‌وجوی سریع","📊 گزارش‌ها","❔ راهنما"]));
+    expect(labels("home","admin")).toContain("⚙️ تنظیمات اتصال ربات");
+    expect(labels("home","operator")).not.toContain("⚙️ تنظیمات اتصال ربات");
+    expect(labels("home","operator")).toEqual(expect.arrayContaining(["🛍 سفارش‌ها","📦 آماده‌سازی","🚚 مرسوله‌های تاپین","🔎 جست‌وجوی سریع","📊 گزارش‌ها","❔ راهنما"]));
     expect(labels("orders","viewer")).toEqual(expect.arrayContaining(["🛍 سفارش‌های اخیر","⏳ در انتظار پرداخت","✅ پرداخت‌شده","جزئیات سفارش","جست‌وجوی کالا"]));
     expect(labels("orders","viewer")).toEqual(expect.arrayContaining(["📬 تحویل‌شده","لغوشده","بازپرداخت‌شده"]));
   });
 
-  it("hides packing actions from private viewers but keeps the shared group controls visible",()=>{
+  it("hides packing actions from viewers in private and group chats",()=>{
     const privateLabels=labels("fulfillment","viewer");
     const groupLabels=labels("fulfillment","viewer",true);
     expect(privateLabels).toContain("صف آماده‌سازی");
     expect(privateLabels).not.toEqual(expect.arrayContaining(["چک‌لیست بسته‌بندی","شروع بسته‌بندی","تکمیل بسته‌بندی","ثبت رهگیری"]));
-    expect(groupLabels).toEqual(expect.arrayContaining(["چک‌لیست بسته‌بندی","شروع آماده‌سازی","شروع بسته‌بندی","تکمیل بسته‌بندی","ثبت کد رهگیری"]));
+    expect(groupLabels).not.toContain("شروع آماده‌سازی");
+    expect(groupLabels).not.toContain("ثبت کد رهگیری");
     expect(privateLabels).not.toContain("شروع آماده‌سازی");
   });
 
@@ -37,6 +40,12 @@ describe("Telegram Persian menu",()=>{
   });
 
   it("parses only allowlisted menu page and action callback data",()=>{
+    for (const page of ["orders","fulfillment","shipments","find","reports","help"] as const) {
+      expect(parseMenuCallback("menu:guide:"+page)).toEqual({guide:page});
+      expect(menuGuides[page].length).toBeLessThanOrEqual(200);
+      expect(menuKeyboard("operator",page,false).inline_keyboard.flat()
+        .some(button=>button.callback_data==="menu:guide:"+page)).toBe(true);
+    }
     expect(parseMenuCallback("menu:page:orders")).toEqual({page:"orders"});
     expect(parseMenuCallback("menu:action:track")).toEqual({action:"track"});
     expect(parseMenuCallback("menu:action:settings")).toEqual({action:"settings"});

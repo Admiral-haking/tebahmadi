@@ -6,6 +6,7 @@ vi.mock("@/orders/models/Invoice",()=>({InvoiceModel:{find:()=>({
 })}}));
 vi.mock("./worker",()=>({deliver:vi.fn()}));
 vi.mock("./reports",()=>({runReports:vi.fn()}));
+vi.mock("@/orders/services/operational-incidents",()=>({scanOrderIncidents:vi.fn()}));
 import { jobId, reconcile } from "./queue";
 import { settingsSchema } from "./config";
 

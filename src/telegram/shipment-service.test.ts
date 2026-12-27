@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks=vi.hoisted(()=>({find:vi.fn(),statuses:vi.fn(),change:vi.fn(),persist:vi.fn(),advance:vi.fn()}));
-vi.mock("@/orders/models/Invoice",()=>({InvoiceModel:{findById:mocks.find}}));
-vi.mock("@/services/tapin/orders",()=>({getTapinOrderStatuses:mocks.statuses,changeTapinOrderStatus:mocks.change}));
+const mocks=vi.hoisted(()=>({find:vi.fn(),statuses:vi.fn(),detail:vi.fn(),update:vi.fn(),change:vi.fn(),persist:vi.fn(),advance:vi.fn()}));
+vi.mock("@/orders/models/Invoice",()=>({InvoiceModel:{findById:mocks.find,updateOne:mocks.update}}));
+vi.mock("@/services/tapin/orders",()=>({getTapinOrderStatuses:mocks.statuses,getTapinOrder:mocks.detail,changeTapinOrderStatus:mocks.change}));
 vi.mock("@/services/tapin/persist-status",()=>({persistTapinStatus:mocks.persist}));
 vi.mock("@/services/tapin/sync",()=>({advanceTapinInvoiceProgress:mocks.advance}));
 import { changeTelegramShipment, refreshTelegramShipment } from "./shipment-service";
@@ -13,6 +13,8 @@ describe("Telegram Tapin operations",()=>{
     vi.resetAllMocks();
     mocks.find.mockReturnValue({lean:async()=>order});
     mocks.statuses.mockResolvedValue({list:[{order_id:42,status:1,barcode:"123456"}]});
+    mocks.detail.mockResolvedValue({status:1});
+    mocks.update.mockResolvedValue({matchedCount:1});
     mocks.change.mockResolvedValue({status:2,barcode:"123456"});
     mocks.persist.mockResolvedValue({found:true,barcode:"123456"});
     mocks.advance.mockResolvedValue(undefined);
@@ -30,7 +32,7 @@ describe("Telegram Tapin operations",()=>{
   it("rejects stale, forbidden and changed remote states",async()=>{
     expect((await changeTelegramShipment("id",2,"old")).ok).toBe(false);
     expect((await changeTelegramShipment("id",80,"v1")).ok).toBe(false);
-    mocks.statuses.mockResolvedValue({list:[{order_id:42,status:7}]});
+    mocks.detail.mockResolvedValue({status:7});
     expect((await changeTelegramShipment("id",2,"v1")).ok).toBe(false);
     expect(mocks.change).not.toHaveBeenCalled();
   });
@@ -38,6 +40,8 @@ describe("Telegram Tapin operations",()=>{
     mocks.change.mockRejectedValue(Error("network"));
     expect(await changeTelegramShipment("id",2,"v1")).toEqual(expect.objectContaining({ok:false,message:expect.stringContaining("استعلام")}));
     expect(mocks.persist).not.toHaveBeenCalled();
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({'tapinShipment.actionLock.owner':expect.any(String)}),
+      expect.objectContaining({$set:expect.objectContaining({'tapinShipment.actionLock.state':'unknown'})}));
     mocks.statuses.mockRejectedValue(Error("network"));
     expect((await refreshTelegramShipment("id",order.tapinShipment)).ok).toBe(false);
   });

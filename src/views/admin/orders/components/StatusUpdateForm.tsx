@@ -10,10 +10,11 @@ interface StatusUpdateFormProps {
   invoiceId: string;
   status: InvoiceStatus;
   disabled?: boolean;
+  version?:string;
   onStatusChange?: (status: InvoiceStatus) => void;
 }
 
-export default function StatusUpdateForm({ invoiceId, status, disabled = false, onStatusChange }: StatusUpdateFormProps) {
+export default function StatusUpdateForm({ invoiceId, status, disabled = false, version,onStatusChange }: StatusUpdateFormProps) {
   const [currentStatus, setCurrentStatus] = useState<InvoiceStatus>(status);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -29,11 +30,13 @@ export default function StatusUpdateForm({ invoiceId, status, disabled = false, 
     const confirm2 = window.confirm("در نظر داشته باشید بعد از تغییر وضعیت، دیگر قابل به بازگشت به وضعیت دیگر نخواید بود. ایا میخواید تغییر دهید؟");
 
     if (!confirm2) return;
+    const reason = window.prompt('دلیل تغییر وضعیت را بنویسید.');
+    if (!reason || reason.trim().length < 5 || reason.length > 250) { setError('دلیل تغییر باید بین ۵ تا ۲۵۰ نویسه باشد.'); return; }
     startTransition(async () => {
       setError(null);
-      const result = await updateStatus(nextStatus);
+      const result = await updateStatus(nextStatus,version,reason);
       if (!result.ok) {
-        setError('امکان تغییر وضعیت وجود ندارد.');
+        setError(result.reason==='invoice_progress_conflict'?'سفارش توسط فرد دیگری تغییر کرده است. صفحه را تازه‌سازی کنید.':'امکان تغییر وضعیت وجود ندارد.');
         return;
       }
       setCurrentStatus(nextStatus);

@@ -14,6 +14,18 @@ describe("Telegram security and operations",()=>{
     const parts=encrypted.split(".");parts[2]=Buffer.from("changed").toString("base64");
     expect(()=>decryptToken(parts.join("."))).toThrow();
   });
+  it("decrypts with a previous key during rotation and encrypts with the current key",()=>{
+    const old=Buffer.alloc(32,7).toString("base64"), current=Buffer.alloc(32,8).toString("base64");
+    vi.stubEnv("TELEGRAM_ENCRYPTION_KEY",old);
+    const encrypted=encryptToken("123:example");
+    vi.stubEnv("TELEGRAM_ENCRYPTION_KEY",current);
+    vi.stubEnv("TELEGRAM_PREVIOUS_ENCRYPTION_KEYS",old);
+    expect(decryptToken(encrypted)).toBe("123:example");
+    const rotated=encryptToken(decryptToken(encrypted));
+    vi.stubEnv("TELEGRAM_PREVIOUS_ENCRYPTION_KEYS","");
+    expect(decryptToken(rotated)).toBe("123:example");
+    expect(()=>decryptToken(encrypted)).toThrow();
+  });
   it("rejects enabled settings without destinations and invalid routing",()=>{
     expect(settingsSchema.safeParse({enabled:true}).success).toBe(false);
     expect(settingsSchema.safeParse({destinations:[{chatId:"-123"}],routes:{paid:2}}).success).toBe(false);

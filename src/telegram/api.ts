@@ -1,4 +1,6 @@
 import { styleTelegramKeyboard } from "./keyboard-style";
+import { timed } from '@/observability/store-timing';
+import { recordIntegrationSuccess } from '@/observability/integration-health';
 export class TelegramError extends Error {
   constructor(public code:number,public retryAfter?:number,public unchanged=false) { super("Telegram API error "+code); }
 }
@@ -39,14 +41,15 @@ export async function telegram<T>(token:string,method:string,body:Record<string,
   await reserveSendSlot(token,body);
   let response:Awaited<ReturnType<typeof telegramFetch>>;
   try {
-    response=await telegramFetch("https://api.telegram.org/bot"+token+"/"+method,{
+    response=await timed('telegram.request', () => telegramFetch("https://api.telegram.org/bot"+token+"/"+method,{
       method:"POST",body:body instanceof FormData?body:JSON.stringify(styleTelegramKeyboard(body)),
       ...(body instanceof FormData?{}:{headers:{"Content-Type":"application/json"}}),
       signal:AbortSignal.timeout(20000),cache:"no-store",
-    });
+    }));
   } catch { throw new TelegramError(503); }
   const data=await response.json().catch(()=>null);
   if(!response.ok||!data?.ok)throw new TelegramError(data?.error_code??response.status, data?.parameters?.retry_after, /message is not modified/i.test(data?.description??""));
+  recordIntegrationSuccess('telegram');
   return data.result as T;
 }
 export function retryDelay(attempt:number,retryAfter?:number) {

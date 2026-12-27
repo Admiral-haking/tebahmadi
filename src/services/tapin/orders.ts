@@ -47,10 +47,10 @@ export const changeTapinOrdersStatus = (ids: string[], status: 1 | 2 | 80, shopI
     shop_id: shopId,
   });
 
-export const getTapinStates = (fast = false) =>
+export const getTapinStates = (fast = false, shopId?: string) =>
   tapinRequest<
     Array<{ code: number; title: string; cities: Array<{ code: number; title: string }> }>
-  >('state/tree', {}, fast ? { timeoutMs: 8_000, retryAttempts: 1 } : { retrySafe: true });
+  >('state/tree', { shop_id: shopId }, fast ? { timeoutMs: 8_000, retryAttempts: 1 } : { retrySafe: true });
 
 export const getTapinPackingBoxes = (shopId?: string, fast = false) =>
   tapinRequest<{
@@ -79,7 +79,7 @@ export const getTapinKiosks = (provinceCode: number, cityCode: number, shopId?: 
     shop_id: shopId,
   });
 
-export const getTapinOrderStatuses = (ordersId: number[]) =>
+export const getTapinOrderStatuses = (ordersId: number[], shopId?: string) =>
   tapinRequest<{
     list: Array<{
       id: string;
@@ -88,7 +88,7 @@ export const getTapinOrderStatuses = (ordersId: number[]) =>
       status: number;
       last_change_status?: string;
     }>;
-  }>('order/post/get-status/report', { orders_id: ordersId }, { retrySafe: true });
+  }>('order/post/get-status/report', { orders_id: ordersId, shop_id: shopId }, { retrySafe: true });
 
 export const getTapinOrderStatusesBulk = (ids: string[], shopId?: string) =>
   tapinRequest<{

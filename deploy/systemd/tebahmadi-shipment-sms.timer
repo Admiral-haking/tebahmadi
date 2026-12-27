@@ -1,0 +1,11 @@
+[Unit]
+Description=Process Tebahmadi shipment SMS queue
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=30s
+Persistent=true
+Unit=tebahmadi-shipment-sms.service
+
+[Install]
+WantedBy=timers.target

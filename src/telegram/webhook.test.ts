@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks=vi.hoisted(()=>({
-  config:{settings:{enabled:true,destinations:[{chatId:"-123"}],users:["42","77"],roles:{},fields:{customer:true,location:true,financial:true,campaign:true}},token:"123:test"},
+  config:{settings:{enabled:true,destinations:[{chatId:"-123"}] as Array<{chatId:string;showCustomerDetails?:boolean;allowOperations?:boolean}>,users:["42","77"],roles:{},fields:{customer:true,location:true,financial:true,campaign:true}},token:"123:test"},
   send:vi.fn(),consume:vi.fn(),lookup:vi.fn(),insert:vi.fn(),findById:vi.fn(),fulfill:vi.fn(),records:[] as Record<string,unknown>[],
 }));
 vi.mock("./config",()=>({getConfig:async()=>mocks.config}));
@@ -9,7 +9,7 @@ vi.mock("@/orders/models/Invoice",()=>({InvoiceModel:{findById:mocks.findById}})
 vi.mock("@/catalog/models/Product",()=>({default:{}}));
 vi.mock("@/orders/services/invoiceService",()=>({updateInvoiceProgress:vi.fn()}));
 vi.mock("./queue",()=>({enqueueManual:vi.fn()}));
-vi.mock("./limits",()=>({allowOperatorRequest:async()=>true}));
+vi.mock("./limits",()=>({allowOperatorRequest:async()=>true,allowGroupRequest:async()=>true}));
 vi.mock("./audit",()=>({writeTelegramAudit:vi.fn()}));
 vi.mock("./fulfillment",()=>({recordFulfillment:mocks.fulfill}));
 import { handleUpdate } from "./webhook";
@@ -32,6 +32,7 @@ const click=(user:number,data:string)=>({callback_query:{id:"cb",from:{id:user},
 describe("Telegram operator authorization",()=>{
   beforeEach(()=>{
     mocks.config.settings.roles={};
+    mocks.config.settings.destinations=[{chatId:"-123"}];
     mocks.records=[];
     mocks.send.mockReset().mockResolvedValue({message_id:5});
     mocks.lookup.mockImplementation((query:Record<string,unknown>)=>mocks.records.find(record=>matches(record,query))??null);
@@ -61,6 +62,7 @@ describe("Telegram operator authorization",()=>{
   });
 
   it("preserves an operator action for a packer, then lets an operator complete it",async()=>{
+    mocks.config.settings.destinations=[{chatId:"-123",showCustomerDetails:true,allowOperations:true}];
     const nonce="c".repeat(32);mocks.records.push(action(nonce,"confirm_order"));
     mocks.config.settings.roles={"77":"packer","42":"operator"};
     await handleUpdate(db(),click(77,"act:"+nonce));

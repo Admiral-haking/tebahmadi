@@ -15,6 +15,7 @@ const paymentSchema = new Schema(
     callbackURL: { type: String, required: true },
     gateway: { type: String, required: true, enum: ['zibal', 'zarinpal', 'torob', 'azkivam', 'digipay', 'snapppay', 'bajetpay'], default: 'zibal' },
     requestKey: { type: String, trim: true, maxlength: 128 },
+    activePaymentGuard: { type: Boolean },
     gatewayUrl: { type: String },
     status: {
       type: String,

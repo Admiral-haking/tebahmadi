@@ -41,7 +41,8 @@ const mock=createServer(async (req,res)=>{
   const body=JSON.parse(Buffer.concat(chunks).toString()||"{}");
   calls.push({method:req.url,body});
   res.setHeader("Content-Type","application/json");
-  res.end(JSON.stringify({ok:true,result:{message_id:calls.length}}));
+  const result=req.url==="/getMe"?{id:123,username:"tebahmadi_bot",can_read_all_group_messages:true}:{message_id:calls.length};
+  res.end(JSON.stringify({ok:true,result}));
 });
 let mongo,web,client;
 try {
@@ -77,7 +78,7 @@ try {
   assert.equal((await request("/api/admin/telegram","GET",undefined,customer)).status,403);
   const saved=await request("/api/admin/telegram","POST",{
     action:"save",token:"123:test",settings:{enabled:true,destinations:[{chatId:"-123",topicId:2}],
-      events:["created"],users:["42"],images:false},
+      events:["created"],users:["42"],roles:{"42":"operator"},images:false},
   },token);
   assert.equal(saved.status,200);
   const orderId=new ObjectId(),now=new Date();
@@ -86,12 +87,32 @@ try {
   const worker=()=>request("/api/telegram/worker","POST",undefined,undefined,{Authorization:"Bearer "+secret});
   assert.equal((await worker()).status,200);
   assert.equal(calls.filter(c=>c.method==="/sendMessage").length,1);
+  const config=await db.collection("telegram_settings").findOne({_id:"main"});
+  const webhook=(update,secretValue)=>request("/api/telegram/webhook","POST",update,undefined,
+    {"X-Telegram-Bot-Api-Secret-Token":secretValue});
+  const groupMessage=(id,user,text)=>({update_id:id,message:{chat:{id:-123,type:"supergroup"},message_thread_id:2,from:{id:user},text}});
+  assert.equal((await webhook(groupMessage(101,42,"/order E2E"),"incorrect")).status,401);
+  const before=calls.length;
+  assert.equal((await webhook(groupMessage(102,99,"/order E2E"),config.webhookSecret)).status,200);
+  assert.equal(calls.length,before);
+  assert.equal((await webhook(groupMessage(103,42,"/order E2E"),config.webhookSecret)).status,200);
+  const groupReply=calls.slice(before).find(call=>call.method==="/sendMessage");
+  assert.ok(groupReply);
+  assert.equal(groupReply.body.chat_id,"-123");
+  assert.ok(!String(groupReply.body.text).includes("E2E"));
+  const url=groupReply.body.reply_markup.inline_keyboard[0][0].url;
+  const payload=new URL(url).searchParams.get("start");
+  assert.equal((await webhook({update_id:104,message:{chat:{id:42,type:"private"},from:{id:42},text:"/start "+payload}},config.webhookSecret)).status,200);
+  assert.ok(calls.some(call=>call.method==="/sendMessage"&&call.body.chat_id==="42"&&String(call.body.text).includes("E2E")));
+  const after=calls.length;
+  assert.equal((await webhook(groupMessage(103,42,"/order E2E"),config.webhookSecret)).status,200);
+  assert.equal(calls.length,after);
   assert.equal(calls[0].body.chat_id,"-123");
   assert.equal(calls[0].body.message_thread_id,2);
   assert.equal(await db.collection("telegram_outbox").countDocuments({state:"sent"}),1);
   assert.equal(await db.collection("telegram_messages").countDocuments(),1);
   assert.equal((await worker()).status,200);
-  assert.equal(calls.filter(c=>c.method==="/sendMessage").length,1);
+  assert.equal(calls.length,after);
   console.log("Telegram HTTP end-to-end test passed with a loopback Bot API mock.");
 } finally {
   await stop(web);

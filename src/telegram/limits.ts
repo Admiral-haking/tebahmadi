@@ -9,3 +9,8 @@ export async function allowOperatorRequest(db:Db,chat:string,user:string,now=new
   );
   return Boolean(row&&row.count<=limit);
 }
+
+// Bound aggregate traffic even when many different group members send commands.
+export async function allowGroupRequest(db: Db, chat: string, now = new Date(), limit = 300) {
+  return allowOperatorRequest(db, chat, 'all', now, limit, 'group');
+}

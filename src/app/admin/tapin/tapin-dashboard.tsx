@@ -124,6 +124,14 @@ function useTapinDashboardView() {
   };
   const bulkStatus = async (status: 1 | 2 | 80) => {
     if (!selected.length) return;
+    let reason: string | undefined;
+    if (status === 80) {
+      reason = window.prompt('دلیل حذف مرسوله‌های انتخاب‌شده از تاپین را وارد کنید. سفارش‌های سایت باقی می‌مانند.')?.trim();
+      if (!reason || reason.length < 5 || reason.length > 250) {
+        if (reason !== undefined) toast.error('دلیل باید بین ۵ تا ۲۵۰ نویسه باشد.');
+        return;
+      }
+    }
     if (!window.confirm(`وضعیت ${selected.length.toLocaleString('fa-IR')} مرسوله تغییر کند؟`))
       return;
     setLoading(true);
@@ -131,17 +139,21 @@ function useTapinDashboardView() {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids: selected, status, shopId: advanced.shopId || undefined }),
+      body: JSON.stringify({ ids: selected, status, reason, shopId: advanced.shopId || undefined }),
     });
     const result = await safeJson(response);
     if (!response.ok || result.error) toast.error(result.error || 'عملیات گروهی ناموفق بود.');
     else {
-      const syncResult = result.sync as { updated?: number; failed?: number } | undefined;
-      toast.success(
-        `درخواست ثبت شد؛ وضعیت داخلی ${syncResult?.updated ?? 0} مرسوله به‌روزرسانی شد` +
-          (syncResult?.failed ? ` و ${syncResult.failed} مورد نیازمند بررسی است.` : '.'),
-      );
-      setSelected([]);
+      const failed = Number(result.failed ?? 0);
+      if (failed) {
+        const rows = result.results as Array<{id:string;ok:boolean;message?:string}> | undefined;
+        toast.error(`${failed.toLocaleString('fa-IR')} مورد نیازمند بررسی است.`);
+        setTaskDetail({ results: rows ?? [] });
+        setSelected((rows ?? []).filter(row => !row.ok).map(row => row.id));
+      } else {
+        toast.success(`وضعیت ${Number(result.succeeded ?? 0).toLocaleString('fa-IR')} مرسوله به‌روز شد.`);
+        setSelected([]);
+      }
     }
     await load();
   };
@@ -235,6 +247,15 @@ function useTapinDashboardView() {
           warnings={data?.warnings}
           syncHealth={data?.syncHealth}
         />
+        {data && (data.stalled > 0 || data.unknown > 0) ? (
+          <Alert severity="warning">
+            <Stack direction={{xs:'column',sm:'row'}} gap={1} alignItems={{sm:'center'}}>
+              <span>مرسوله معطل بیش از سه روز · {data.stalled.toLocaleString('fa-IR')} | وضعیت ناشناخته · {data.unknown.toLocaleString('fa-IR')}</span>
+              {data.stalled > 0 && <Button component={Link} href="/admin/orders?operation=stalled" size="small">بررسی مرسوله‌های معطل</Button>}
+              {data.unknown > 0 && <Button component={Link} href="/admin/orders?operation=tapin-unknown" size="small">بررسی وضعیت ناشناخته</Button>}
+            </Stack>
+          </Alert>
+        ) : null}
         <TapinDashboardFilters
           query={{ orderId, barcode, status: statusFilter }}
           advanced={advanced}

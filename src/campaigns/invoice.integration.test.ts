@@ -8,6 +8,7 @@ import {
   reconcileOrder,
   recordRefund,
 } from "./reconcile";
+const gatewayFixture=vi.hoisted(()=>({timeoutOnce:false}));
 vi.mock("@/payments/snapppayAdapter", () => ({
   getSnappPayClient: () => ({
     cancelPayment: async () => ({
@@ -19,13 +20,16 @@ vi.mock("@/payments/snapppayAdapter", () => ({
 }));
 vi.mock("@/payments/zibalAdapter", () => ({
   getZibalClient: () => ({
-    verifyPayment: async ({ trackId }: { trackId: string }) => ({
+    verifyPayment: async ({ trackId }: { trackId: string }) => {
+      if(gatewayFixture.timeoutOnce){gatewayFixture.timeoutOnce=false;throw new Error('gateway_timeout');}
+      return ({
       ok: true,
       code: 100,
       amountRial: trackId === "bad" ? 1 : 8500,
       refId: trackId,
       raw: { fixture: true },
-    }),
+      });
+    },
   }),
 }));
 vi.mock("@/lib/sms", () => ({
@@ -155,6 +159,10 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
         campaignRequest: { selected: ["discount"] },
         checkoutAttemptKey: randomUUID(),
       };
+      const { quoteTelegramShop }=await import('@/telegram/shop-quote');
+      const telegramQuote=await quoteTelegramShop(input.lines.map(l=>({...l,qty:l.qty})),
+        {state:'تهران',city:'تهران'},String(carrier),'123','operator',[]);
+      expect(telegramQuote).toMatchObject({subtotal:1000,shipping:100,total:1100});
       const quote = await previewInvoice(input);
       expect(quote.grandTotal).toBe(850);
       await expect(createInvoice(input)).rejects.toThrow("CAMPAIGN_CHANGED");
@@ -166,7 +174,9 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
           expected: quote.campaign!.summary.token,
         },
       };
-      const invoice = await createInvoice(confirmed);
+      const simultaneous = await Promise.all(Array.from({ length: 3 }, () => createInvoice(confirmed)));
+      expect(new Set(simultaneous.map(row => String(row._id))).size).toBe(1);
+      const invoice = simultaneous[0];
       expect(invoice.grandTotal).toBe(850);
       expect((await db.collection("invoices").findOne({ _id: invoice._id }))?.refundPolicySnapshot)
         .toEqual({ version: 0, method: "manual" });
@@ -216,8 +226,12 @@ it.runIf(process.env.CAMPAIGN_TEST_REPLICA === "1")(
         assertPayableReservation(client, pool._id, order, String(user), 851, 1),
       ).rejects.toThrow("CAMPAIGN_CHANGED");
       const callback = await payment(invoice._id, "ok");
+      await expect(verifyAndFinalize({...callback,gateway:'torob'})).rejects.toThrow('transaction_gateway_mismatch');
       await expect(verifyAndFinalize({...callback,authority:"different"})).rejects.toThrow("zibal_track_id_mismatch");
       await expect(verifyAndFinalize({...callback,transactionId:String(id())})).rejects.toThrow("transaction_not_found");
+      gatewayFixture.timeoutOnce=true;
+      await expect(verifyAndFinalize(callback)).rejects.toThrow('gateway_timeout');
+      expect(await db.collection('payment_transactions').findOne({_id:new Types.ObjectId(callback.transactionId)})).toMatchObject({status:'requested'});
       expect((await verifyAndFinalize(callback)).ok).toBe(true);
       expect((await verifyAndFinalize(callback)).ok).toBe(true);
       expect(await pools.findOne({ _id: pool._id })).toMatchObject({

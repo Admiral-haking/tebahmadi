@@ -12,6 +12,7 @@ import {
   tapinShipmentSchema,
 } from '@/services/tapin/validation';
 import { resolveTapinPayType } from '@/services/tapin/payment';
+import { assertTapinLocation } from '@/services/tapin/location';
 
 export async function POST(request: NextRequest) {
   await requirePermission(request, 'orders:read');
@@ -23,6 +24,7 @@ export async function POST(request: NextRequest) {
     await connectMongoose();
     const invoice = await InvoiceModel.findById(input.invoiceId).lean();
     if (!invoice) return NextResponse.json({ error: 'سفارش یافت نشد.' }, { status: 404 });
+    await assertTapinLocation(input.provinceCode, input.cityCode, input.shopId);
     const payload = invoiceToTapin(invoice, {
       provinceCode: input.provinceCode,
       cityCode: input.cityCode,

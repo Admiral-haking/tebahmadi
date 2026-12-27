@@ -40,11 +40,13 @@ import type {
 import { tapinStatusPresentation } from '@/services/tapin/statuses';
 import { tapinNextAdminStatus, tapinOperationalStatus } from '@/services/tapin/operational-status';
 import { normalizeIranMobile } from '@/utils/iran-mobile';
+import { readRegistrationDraft, registrationDraftKey } from './tapin-registration-draft';
 
 type TapinInvoiceView = {
   id: string;
   number: string;
   shippingPaymentMethod: string;
+  shippingTotal?: number;
   addressSnapshot: Record<string, any> | null;
   lines: InvoiceLineView[];
   tapinShipment?: TapinShipmentView | null;
@@ -142,6 +144,7 @@ function formatGrams(value: unknown): string {
 }
 
 const shipmentDateFormatter = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  timeZone: 'Asia/Tehran',
   dateStyle: 'medium',
   timeStyle: 'short',
 });
@@ -180,10 +183,43 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
   const [quoteFingerprint, setQuoteFingerprint] = useState<string | null>(null);
   const quoteRequestRef = useRef(0);
   const [itemWeights, setItemWeights] = useState<Record<string, number>>({});
+  const [draftReady,setDraftReady]=useState(false);
+  const restoredDraft=useRef(false);
 
   const tapinShipment = invoice.tapinShipment;
   const addressState = invoice.addressSnapshot?.state;
   const addressCity = invoice.addressSnapshot?.city;
+
+  useEffect(()=>{
+    if(tapinShipment) {
+      try {sessionStorage.removeItem(registrationDraftKey(invoice.id));} catch { /* Storage unavailable. */ }
+      return;
+    }
+    try {
+      const saved=readRegistrationDraft(sessionStorage.getItem(registrationDraftKey(invoice.id)));
+      if(saved) {
+        restoredDraft.current=true;
+        setShopId(saved.shopId);setProvinceCode(saved.provinceCode);setCityCode(saved.cityCode);
+        setBoxId(saved.boxId);setPackageWeight(saved.packageWeight);setOrderType(saved.orderType);
+        setRegisterType(saved.registerType);setPayType(saved.payType);setContentType(saved.contentType);
+        setHasInsurance(saved.hasInsurance);setPrePaidPriceToman(saved.prePaidPriceToman);
+        setEmployeeCode(saved.employeeCode);setPresenterCode(saved.presenterCode);setKioskId(saved.kioskId);
+        setItemWeights(saved.itemWeights);
+      }
+    } catch { /* Browser storage can be disabled. */ }
+    setDraftReady(true);
+  },[invoice.id,tapinShipment]);
+
+  useEffect(()=>{
+    if(!draftReady||tapinShipment)return;
+    try {
+      sessionStorage.setItem(registrationDraftKey(invoice.id),JSON.stringify({
+        savedAt:Date.now(),shopId,provinceCode,cityCode,boxId,packageWeight,orderType,registerType,
+        payType,contentType,hasInsurance,prePaidPriceToman,employeeCode,presenterCode,kioskId,itemWeights,
+      }));
+    } catch { /* The form remains usable without storage. */ }
+  },[draftReady,tapinShipment,invoice.id,shopId,provinceCode,cityCode,boxId,packageWeight,orderType,
+    registerType,payType,contentType,hasInsurance,prePaidPriceToman,employeeCode,presenterCode,kioskId,itemWeights]);
 
   useEffect(() => {
     if (tapinShipment) return;
@@ -198,14 +234,14 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
         } else {
           setOptionsError('');
         }
-        if (next.defaultShopId) setShopId(next.defaultShopId);
+        if (next.defaultShopId&&!restoredDraft.current) setShopId(next.defaultShopId);
 
         // Destination codes come from the customer's saved order address. The
         // admin still sees and can correct the selections before registering.
         const province = next.states.find(
           (item) => normalize(item.title) === normalize(String(addressState || '')),
         );
-        if (province) {
+        if (province&&!restoredDraft.current) {
           setProvinceCode(province.code);
           const city = province.cities?.find(
             (item) => normalize(item.title) === normalize(String(addressCity || '')),
@@ -218,7 +254,8 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
 
   useEffect(() => {
     if (tapinShipment) return;
-    setItemWeights(
+    setItemWeights(previous=>
+      Object.keys(previous).length?previous:
       Object.fromEntries(
         invoice.lines
           .map((line) => {
@@ -246,7 +283,7 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
         }
         // Do not choose a box for the admin. The selected shop only refreshes
         // the official box list; packaging remains an explicit decision.
-        setBoxId(0);
+        if(!restoredDraft.current)setBoxId(0);
         setKiosks([]);
         setKioskId('');
         quoteRequestRef.current += 1;
@@ -383,6 +420,15 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
   };
 
   const syncOrStatus = async (status?: number) => {
+    let reason: string | undefined;
+    if (status === 80) {
+      reason = window.prompt('دلیل حذف مرسوله از تاپین را وارد کنید. سفارش سایت حذف نمی‌شود.')?.trim();
+      if (!reason || reason.length < 5 || reason.length > 250) {
+        if (reason !== undefined) toast.error('دلیل باید بین ۵ تا ۲۵۰ نویسه باشد.');
+        return;
+      }
+      if (!window.confirm('مرسوله از تاپین حذف شود؟ سفارش سایت باقی می‌ماند.')) return;
+    }
     if (status === 1 || status === 2) {
       const target = status === 1 ? 'آمادهٔ چاپ برچسب' : 'آمادهٔ تحویل به پست';
       if (!window.confirm(`وضعیت مرسوله در تاپین به «${target}» تغییر کند؟`)) return;
@@ -396,7 +442,7 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
           : {
               method: 'PATCH',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ status }),
+              body: JSON.stringify({ status, reason }),
             },
       );
       toast.success(status === undefined ? 'وضعیت مرسوله به‌روز شد.' : 'وضعیت مرسوله تغییر کرد.');
@@ -471,6 +517,13 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
               <ShipmentInfo label="هزینهٔ ارسال" value={formatPrice(tapinShipment.sendPrice)} />
               <ShipmentInfo label="مبلغ کل تاپین" value={formatPrice(tapinShipment.totalPrice)} />
             </Box>
+            {typeof tapinShipment.sendPrice === 'number' && typeof invoice.shippingTotal === 'number' &&
+              Math.round(tapinShipment.sendPrice / 10) !== invoice.shippingTotal && (
+              <Alert severity="warning">
+                هزینه ارسال تاپین {formatPrice(tapinShipment.sendPrice)} با هزینه ثبت‌شده سایت{' '}
+                {invoice.shippingTotal.toLocaleString('fa-IR')} تومان تفاوت دارد.
+              </Alert>
+            )}
 
             <Alert severity={alertSeverity} sx={{ borderRadius: 2 }}>
               <Typography variant="body2" fontWeight={800}>
@@ -492,7 +545,39 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
               </Alert>
             ) : null}
 
-            {nextAdminStatus ? (
+            {tapinShipment.syncHistory?.length ? (
+              <Box component="details" sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 1.5 }}>
+                <Box component="summary" sx={{ cursor: 'pointer', fontWeight: 700 }}>سابقهٔ همگام‌سازی</Box>
+                {tapinShipment.syncHistory.slice(-10).reverse().map((entry, index) => (
+                  <Typography key={`${entry.at}-${index}`} variant="body2" sx={{ mt: 1 }}>
+                    {formatShipmentDate(entry.at)} · {{ changed: 'تغییر وضعیت', unchanged: 'بدون تغییر', ignored: 'پاسخ قدیمی یا نامعتبر', conflict: 'تغییر هم‌زمان', failed: 'ناموفق' }[entry.outcome]}
+                    {entry.error ? ` · ${entry.error}` : ''}
+                  </Typography>
+                ))}
+              </Box>
+            ) : null}
+
+            {tapinShipment.actionLock ? (
+              <Alert severity="warning">
+                <Stack gap={1}>
+                  <Typography>نتیجه تغییر قبلی نیازمند بررسی است. ابتدا وضعیت تاپین را تازه‌سازی کنید. اگر نتیجه مشخص نشد، مدیر پس از ۱۵ دقیقه می‌تواند قفل را با ثبت دلیل آزاد کند.</Typography>
+                  <Button onClick={() => void syncOrStatus()}>دریافت وضعیت تازه</Button>
+                  <Button onClick={async () => {
+                    const reason = window.prompt('پس از بررسی وضعیت تاپین، دلیل آزادسازی را در حداقل ۲۰ نویسه وارد کنید.');
+                    if (!reason || reason.trim().length < 20 || !tapinShipment.actionLock) return;
+                    try {
+                      await requestTapin('/api/admin/tapin/shipments/' + invoice.id, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ owner: tapinShipment.actionLock.owner, reason, reviewed: true }),
+                      });
+                      toast.success('قفل پس از بررسی آزاد شد.');
+                      onChanged();
+                    } catch (error) { toast.error(tapinErrorMessage(error)); }
+                  }}>آزادسازی پس از بررسی</Button>
+                </Stack>
+              </Alert>
+            ) : null}
+            {nextAdminStatus && !tapinShipment.actionLock ? (
               <Box
                 component="section"
                 aria-label="تغییر وضعیت مرسوله در تاپین"
@@ -618,7 +703,7 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
                 <Button
                   disabled={loading}
                   color="error"
-                  onClick={() => window.confirm('مرسوله حذف شود؟') && syncOrStatus(80)}
+                  onClick={() => void syncOrStatus(80)}
                 >
                   حذف مرسوله
                 </Button>

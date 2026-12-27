@@ -1,21 +1,22 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import useSWR from 'swr';
-import { Alert, Box, Button, Chip, CircularProgress, Container, Divider, Fade, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, CircularProgress, Container, Divider, Fade, Paper, Skeleton, Stack, Typography } from '@mui/material';
 
 import OrdersTable, { type OrdersTableInvoice } from './components/OrdersTable';
 import OrderMetrics, { type StatusMetric } from './components/OrderMetrics';
 import StatusFilterChips from './components/StatusFilterChips';
 import SearchBox from '@/components/search';
-import Splash from '@/components/splash';
 import { formatToman, INVOICE_STATUSES, type InvoiceStatus } from './constants';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
+import OperationFilters from './components/OperationFilters';
 
 export interface OrdersAdminViewProps {
   page?: number;
   status?: string | null;
   q?: string | null;
+  filters?: string;
 }
 
 interface OrdersApiResponse {
@@ -29,6 +30,7 @@ interface OrdersApiResponse {
   operationMetrics?: {
     paidWithoutProgress: number;
     packagedWithoutTracking: number;
+    counts?: Record<string,number>;
   };
 }
 
@@ -53,11 +55,11 @@ function normalizeStatus(value?: string | null): 'all' | InvoiceStatus {
   return (INVOICE_STATUSES.includes(value as InvoiceStatus) ? value : 'all') as 'all' | InvoiceStatus;
 }
 
-export default function OrdersAdminView({ page = 1, status, q }: OrdersAdminViewProps) {
+export default function OrdersAdminView({ page = 1, status, q, filters = '' }: OrdersAdminViewProps) {
   const currentPage = normalizePage(page);
   const currentStatus = normalizeStatus(status);
   const endpoint = useMemo(() => {
-    const params = new URLSearchParams();
+    const params = new URLSearchParams(filters);
     params.set('page', currentPage.toString());
     if (currentStatus !== 'all') {
       params.set('status', currentStatus);
@@ -67,21 +69,27 @@ export default function OrdersAdminView({ page = 1, status, q }: OrdersAdminView
       params.set('q', query);
     }
     return `/api/admin/orders?${params.toString()}`;
-  }, [currentPage, currentStatus, q]);
+  }, [currentPage, currentStatus, q, filters]);
 
-  const { data, error, isLoading, mutate } = useSWR(endpoint, fetcher, {
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const { data, error, isLoading, isValidating, mutate } = useSWR(endpoint, fetcher, {
     keepPreviousData: true,
+    onSuccess: () => setLastUpdated(new Date()),
   });
 
   if (isLoading) {
     return (
       <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 } }}>
-        <Splash />
+        <Stack spacing={2} aria-label="در حال بارگذاری سفارش‌ها">
+          <Skeleton width="40%" height={48} />
+          <Skeleton variant="rounded" height={90} />
+          <Skeleton variant="rounded" height={280} />
+        </Stack>
       </Container>
     );
   }
 
-  if (error) {
+  if (error && !data) {
     return (
       <Container maxWidth="lg" sx={{ py: { xs: 3, md: 4 } }}>
         <Alert severity="error">
@@ -120,10 +128,16 @@ export default function OrdersAdminView({ page = 1, status, q }: OrdersAdminView
             <Typography variant="body2" color="text.secondary">
               {`تا کنون ${totalCount.toLocaleString('fa-IR')} سفارش پردازش شده و ${formatToman(totalRevenue)} ثبت شده است.`}
             </Typography>
+            <Typography variant="caption" color={error ? 'warning.main' : 'text.secondary'} role="status">
+              {error ? 'داده‌ها قدیمی‌اند؛ اتصال را بررسی کنید.' : isValidating ? 'در حال تازه‌سازی…' :
+                lastUpdated ? `آخرین دریافت · ${new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', timeStyle: 'short' }).format(lastUpdated)}` : 'داده‌های دریافت‌شده'}
+            </Typography>
           </div>
+          <Button aria-label="تازه‌سازی سفارش‌ها" disabled={isValidating} onClick={() => void mutate()}><RefreshRoundedIcon /></Button>
         </Stack>
 
         <OrderMetrics totalCount={totalCount} metrics={metrics} />
+        <OperationFilters key={filters} query={new URLSearchParams([...(new URLSearchParams(filters)),...(q?[['q',q] as [string,string]]:[]),...(status?[['status',status] as [string,string]]:[])]).toString()} counts={operationMetrics.counts}/>
 
         <Paper
           elevation={0}
@@ -202,6 +216,7 @@ export default function OrdersAdminView({ page = 1, status, q }: OrdersAdminView
                 <StatusFilterChips
                   currentStatus={resolvedStatus}
                   query={q ?? undefined}
+                  filters={filters}
                   counts={statusCounts}
                   totalCount={totalCount}
                 />

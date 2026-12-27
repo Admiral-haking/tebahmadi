@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/auth';
 import { connectMongoose } from '@/lib/mongoose';
 import { InvoiceModel } from '@/orders/models/Invoice';
-import { TAPIN_TERMINAL_STATUSES } from '@/services/tapin/statuses';
+import { TAPIN_TERMINAL_STATUSES, TAPIN_STATUS_LABELS } from '@/services/tapin/statuses';
 import {
   getTapinCredit,
   getTapinShop,
@@ -15,6 +15,8 @@ import {
 } from '@/services/tapin/orders';
 import { TapinError } from '@/services/tapin/client';
 import { getTapinSyncHealth } from '@/services/tapin/sync';
+import { readTapinSyncHealth } from '@/services/tapin/sync-health';
+import { tapinStalledQuery } from '@/services/tapin/stalled';
 
 export async function GET(request: NextRequest) {
   await requirePermission(request, 'orders:read');
@@ -58,7 +60,7 @@ export async function GET(request: NextRequest) {
       }),
       { list: [], page, count: 20, total_count: 0 },
     );
-    const [transactions, tasks, shops, shop, customers, employees, linked, active, syncFailures] =
+    const [transactions, tasks, shops, shop, customers, employees, linked, active, syncFailures, stalled, unknown] =
       await Promise.all([
         optional('transactions', listTapinTransactions(1, 10, shopId), {
           list: [],
@@ -86,6 +88,9 @@ export async function GET(request: NextRequest) {
           'tapinShipment.status': { $nin: TAPIN_TERMINAL_STATUSES },
         } as import("mongoose").QueryFilter<Record<string, unknown>>)),
         InvoiceModel.countDocuments({ 'tapinShipment.syncFailureCount': { $gt: 0 } }),
+        InvoiceModel.countDocuments(tapinStalledQuery() as import('mongoose').QueryFilter<Record<string,unknown>>),
+        InvoiceModel.countDocuments({ 'tapinShipment.orderId': { $type: 'number' },
+          'tapinShipment.status': { $nin: Object.keys(TAPIN_STATUS_LABELS).map(Number).filter(n=>n!==74) } } as import('mongoose').QueryFilter<Record<string,unknown>>),
       ]);
     return NextResponse.json({
       data: {
@@ -100,8 +105,10 @@ export async function GET(request: NextRequest) {
         linked,
         active,
         syncFailures,
+        stalled,
+        unknown,
         warnings,
-        syncHealth: getTapinSyncHealth(),
+        syncHealth: { ...getTapinSyncHealth(), ...await readTapinSyncHealth() },
       },
     });
   } catch (error) {

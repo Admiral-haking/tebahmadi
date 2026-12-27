@@ -23,4 +23,10 @@ describe("Telegram shop links",()=>{
     expect(addShopSelection(lines,{...lines[0],qty:2})).toEqual([{...lines[0],qty:3}]);
     expect(lines[0].qty).toBe(1);
   });
+  it("keeps different variants of the same product separate",()=>{
+    const lines=[{productId:"p",variantId:"small",qty:1}];
+    expect(addShopSelection(lines,{productId:"p",variantId:"large",qty:2})).toEqual([
+      ...lines,{productId:"p",variantId:"large",qty:2},
+    ]);
+  });
 });

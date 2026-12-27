@@ -4,7 +4,7 @@ if (!secret) {
   process.exit(1);
 }
 
-const endpoint = 'http://127.0.0.1:3210/api/sync/tapin-status';
+const endpoint = new URL('/api/sync/tapin-status', process.env.INTERNAL_STORE_URL || 'http://127.0.0.1:3210');
 try {
   const response = await fetch(endpoint, {
     headers: { authorization: `Bearer ${secret}`, accept: 'application/json' },
@@ -15,6 +15,10 @@ try {
   }
 
   const payload = await response.json();
+  if (payload?.status === 'busy' || payload?.status === 'disabled') {
+    console.log('Tapin status sync skipped: ' + payload.status);
+    process.exit(0);
+  }
   if (payload?.status !== 'succeeded') {
     throw new Error('sync endpoint did not confirm a successful run');
   }

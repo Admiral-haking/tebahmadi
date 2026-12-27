@@ -1,3 +1,5 @@
+import { orderSearchPattern } from './search-policy';
+import { extraOrderFilter, operationFilters, operationQuery } from './operation-filters';
 import { NextRequest, NextResponse } from "next/server";
 import type { QueryFilter } from "mongoose";
 
@@ -115,7 +117,8 @@ function buildFilter(
     return statusFilter;
   }
 
-  const regex = new RegExp(trimmed, "i");
+  const regex = orderSearchPattern(trimmed);
+  if (!regex) return { ...statusFilter, _id: { $exists: false } };
   const searchFilter: QueryFilter<InvoiceDocument> = {
     $or: [
       { number: regex },
@@ -138,6 +141,7 @@ function buildFilter(
       { "paymentMethodData.refId": regex },
       { "paymentMethodData.paymentToken": regex },
       { "progress.packagedPostedTrackingNumber": regex },
+      { "tapinShipment.barcode": regex },
       ...(trackerOrderIds.length ? [{ number: { $in: trackerOrderIds } }] : []),
     ],
   };
@@ -162,10 +166,6 @@ function readNonEmptyString(value: unknown): string | undefined {
     return String(value);
   }
   return undefined;
-}
-
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function resolvePaymentMethod(invoice: InvoiceDocument): string {
@@ -354,17 +354,18 @@ export async function GET(request: NextRequest) {
   const statusParam = url.searchParams.get("status");
   const qParam = url.searchParams.get("q");
 
-  const page = Number.isNaN(pageParam) || pageParam < 1 ? 1 : pageParam;
+  const page = Number.isNaN(pageParam) || pageParam < 1 ? 1 : Math.min(pageParam, 100000);
   const currentStatus = resolveStatus(statusParam);
-  const trackerOrderIds = qParam?.trim()
+  const trackerPattern = qParam ? orderSearchPattern(qParam) : null;
+  const trackerOrderIds = trackerPattern
     ? await TrackerModel.find(
         {
           $or: [
-            { orderId: new RegExp(escapeRegExp(qParam.trim()), "i") },
-            { "items.trackingCode": new RegExp(escapeRegExp(qParam.trim()), "i") },
-            { shippingServiceName: new RegExp(escapeRegExp(qParam.trim()), "i") },
-            { serviceId: new RegExp(escapeRegExp(qParam.trim()), "i") },
-            { orderStatus: new RegExp(escapeRegExp(qParam.trim()), "i") },
+            { orderId: trackerPattern },
+            { "items.trackingCode": trackerPattern },
+            { shippingServiceName: trackerPattern },
+            { serviceId: trackerPattern },
+            { orderStatus: trackerPattern },
           ],
         },
         { orderId: 1 },
@@ -373,7 +374,36 @@ export async function GET(request: NextRequest) {
         .lean<Array<{ orderId?: string }>>()
         .then((items) => items.map((item) => item.orderId).filter(Boolean) as string[])
     : [];
-  const filter = buildFilter(currentStatus, qParam, trackerOrderIds);
+  const extra = extraOrderFilter(url.searchParams);
+  const assignee = url.searchParams.get("assignee");
+  const assignedIds = assignee && /^\d{1,20}$/.test(assignee)
+    ? await (await connectMongoose()).connection.db!.collection("telegram_assignments").find({user:assignee},{projection:{_id:1}}).limit(10000).toArray()
+    : null;
+  const filter = { $and: [buildFilter(currentStatus, qParam, trackerOrderIds), extra,
+    ...(assignedIds ? [{ _id: { $in: assignedIds.map(row => row._id) } }] : [])] } as QueryFilter<InvoiceDocument>;
+  if (url.searchParams.get("export") === "csv") {
+    const csvCell=(value:unknown)=>{
+      const text=String(value??"");
+      const safe=/^[\s]*[=+@-]/.test(text)?"'"+text:text;
+      return '"'+safe.replace(/"/g,'""')+'"';
+    };
+    const cursor=InvoiceModel.find(filter).select("number status createdAt addressSnapshot.fname addressSnapshot.lname grandTotal shippingTotal discountTotal progress.current progress.packagedPostedTrackingNumber tapinShipment.barcode").sort({createdAt:-1}).limit(10000).lean().cursor();
+    const encoder=new TextEncoder();
+    const stream=new ReadableStream<Uint8Array>({
+      async start(controller) {
+        try {
+          controller.enqueue(encoder.encode("\uFEFF"+["شماره سفارش","وضعیت","تاریخ","مشتری","مبلغ","تخفیف","ارسال","رهگیری"].map(csvCell).join(",")+"\r\n"));
+          for await (const row of cursor) {
+            const values=[row.number,row.status,row.createdAt?.toISOString(),[row.addressSnapshot?.fname,row.addressSnapshot?.lname].filter(Boolean).join(" "),row.grandTotal,row.discountTotal,row.shippingTotal,row.tapinShipment?.barcode??row.progress?.packagedPostedTrackingNumber];
+            controller.enqueue(encoder.encode(values.map(csvCell).join(",")+"\r\n"));
+          }
+          controller.close();
+        } catch(error) { controller.error(error); }
+      },
+      async cancel() { await cursor.close(); },
+    });
+    return new Response(stream,{headers:{"Content-Type":"text/csv; charset=utf-8","Content-Disposition":'attachment; filename="orders.csv"',"Cache-Control":"private, no-store"}});
+  }
   const skip = (page - 1) * PAGE_SIZE;
 
   const [invoicesRaw, filteredCount, aggregated] = await Promise.all([
@@ -417,7 +447,7 @@ export async function GET(request: NextRequest) {
     ]).exec(),
   ]);
 
-  const [paidWithoutProgress, packagedWithoutTracking] = await Promise.all([
+  const [paidWithoutProgress, packagedWithoutTracking, ...operationCounts] = await Promise.all([
     InvoiceModel.countDocuments(({
       status: "paid",
       $or: [
@@ -435,6 +465,7 @@ export async function GET(request: NextRequest) {
         { "progress.packagedPostedTrackingNumber": "" },
       ],
     }).exec(),
+    ...operationFilters.map(operation => InvoiceModel.countDocuments(operationQuery(operation)).exec()),
   ]);
 
   const metricsMap = new Map<
@@ -514,6 +545,7 @@ export async function GET(request: NextRequest) {
     operationMetrics: {
       paidWithoutProgress,
       packagedWithoutTracking,
+      counts: Object.fromEntries(operationFilters.map((key,index)=>[key,operationCounts[index]])),
     },
   });
 }

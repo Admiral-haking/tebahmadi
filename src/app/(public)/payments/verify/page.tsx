@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { ReactElement } from "react";
 import { connectMongoose } from "@/lib/mongoose";
-import { markTransactionFailed, verifyAndFinalize } from "@/payments/paymentService";
+import { verifyAndFinalize } from "@/payments/paymentService";
 import { InvoiceModel } from "@/models/Invoice";
-import { updateInvoiceStatus } from "@/orders/services/invoiceService";
 import PaymentVerificationView from "@/views/payment";
 import { generatePageMetadata } from "@/seo/services/metadataGenerator";
 import { getPaymentVerificationDecision } from "@/payments/paymentVerificationPolicy";
@@ -48,17 +47,6 @@ function isSuccessState(value: string | undefined, accepted: string[]): boolean 
   const normalized = (value ?? '').trim().toUpperCase();
   if (!normalized) return false;
   return accepted.includes(normalized);
-}
-
-async function cancelPendingInvoice(invoiceId: string) {
-  try {
-    const result = await updateInvoiceStatus(invoiceId, "canceled");
-    if (!result.ok && result.reason !== "invalid_transition" && result.reason !== "not_found") {
-      console.warn(`Failed to cancel invoice ${invoiceId} after payment failure: ${result.reason}`);
-    }
-  } catch (error) {
-    console.error(`Error canceling invoice ${invoiceId} after payment failure`, error);
-  }
 }
 
 function parseVerifyInput(searchParams?: Record<string, string | string[] | undefined>): GatewayVerifyInput | null {
@@ -162,224 +150,34 @@ function parseVerifyInput(searchParams?: Record<string, string | string[] | unde
 }
 
 async function renderResult(input: GatewayVerifyInput | null): Promise<ReactElement> {
-  if (!input) {
+  if (!input) return <PaymentVerificationView status={false} />;
+  const decision = getPaymentVerificationDecision(input.gateway, { allowLegacyZarinpal: false });
+  if (!decision.allowed) return <PaymentVerificationView status={false} failureReason="unavailable" />;
+
+  // Browser query parameters are not proof of payment or cancellation. Only
+  // a server-to-server verification may change the transaction or the order.
+  if (input.gateway === "zibal" && !input.authority) return <PaymentVerificationView status={false} />;
+  if (input.gateway === "zarinpal" && !isSuccessState(input.state, ["OK"])) return <PaymentVerificationView status={false} />;
+  if (["torob", "snapppay"].includes(input.gateway) &&
+      !isSuccessState(input.state, ["OK", "SUCCESS", "SUCCEEDED", "VERIFIED"])) {
     return <PaymentVerificationView status={false} />;
   }
-
-  const gatewayDecision = getPaymentVerificationDecision(input.gateway, {
-    allowLegacyZarinpal: false,
-  });
-  if (!gatewayDecision.allowed) {
-    return <PaymentVerificationView status={false} failureReason="unavailable" />;
-  }
-
-  if (input.gateway === "torob") {
-    const state = (input.state ?? "").toUpperCase();
-    if (!isSuccessState(state, ["OK", "SUCCESS", "SUCCEEDED", "VERIFIED"])) {
-      await Promise.all([
-        markTransactionFailed(input.tx, undefined, "canceled", `gateway_status_${state || "FAILED"}`),
-        cancelPendingInvoice(input.invoiceId),
-      ]);
-      return <PaymentVerificationView status={false} />;
-    }
-
-    try {
-      const result = await verifyAndFinalize({
-        invoiceId: input.invoiceId,
-        transactionId: input.tx,
-      });
-      if (result.ok) {
-        const invoice = await InvoiceModel.findById(input.invoiceId).lean();
-        return <PaymentVerificationView status invoiceNumber={invoice?.number} transactionId={result.refId} />;
-      }
-
-      await cancelPendingInvoice(input.invoiceId);
-      return <PaymentVerificationView status={false} />;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "verification_failed";
-      await Promise.all([
-        markTransactionFailed(input.tx, undefined, "failed", message),
-        cancelPendingInvoice(input.invoiceId),
-      ]);
-      return <PaymentVerificationView status={false} failureReason="unavailable" />;
-    }
-  }
-
-  if (input.gateway === "zibal") {
-    // A redirect is not trusted evidence of cancellation or successful payment.
-    if (!input.authority) return <PaymentVerificationView status={false} />;
-    try {
-      const result = await verifyAndFinalize({
-        invoiceId: input.invoiceId, transactionId: input.tx, authority: input.authority,
-      });
-      if (result.ok) {
-        const invoice = await InvoiceModel.findById(input.invoiceId).lean();
-        return <PaymentVerificationView status invoiceNumber={invoice?.number} transactionId={result.refId}
-          accountCartBound={typeof invoice?.accountCartRevision === 'number'} />;
-      }
-      return <PaymentVerificationView status={false} />;
-    } catch {
-      // Leave ambiguous outcomes for retry and the existing reconciliation worker.
-      return <PaymentVerificationView status={false} failureReason="unavailable" />;
-    }
-  }
-
-  if (input.gateway === "snapppay") {
-    const state = (input.state ?? "").toUpperCase();
-    if (!isSuccessState(state, ["OK", "SUCCESS", "SUCCEEDED", "VERIFIED"])) {
-      await Promise.all([
-        markTransactionFailed(input.tx, undefined, "canceled", `gateway_status_${state || "FAILED"}`),
-        cancelPendingInvoice(input.invoiceId),
-      ]);
-      return <PaymentVerificationView status={false} />;
-    }
-
-    try {
-      const result = await verifyAndFinalize({
-        invoiceId: input.invoiceId,
-        transactionId: input.tx,
-        snapppay: input.snapppay,
-      });
-      if (result.ok) {
-        const invoice = await InvoiceModel.findById(input.invoiceId).lean();
-        return <PaymentVerificationView status invoiceNumber={invoice?.number} transactionId={result.refId} />;
-      }
-
-      await cancelPendingInvoice(input.invoiceId);
-      return <PaymentVerificationView status={false} />;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "verification_failed";
-      await Promise.all([
-        markTransactionFailed(input.tx, undefined, "failed", message),
-        cancelPendingInvoice(input.invoiceId),
-      ]);
-      return <PaymentVerificationView status={false} failureReason="unavailable" />;
-    }
-  }
-
-  if (input.gateway === "azkivam") {
-    const state = (input.state ?? "").toLowerCase();
-    if (state === "failed") {
-      await Promise.all([
-        markTransactionFailed(input.tx, undefined, "canceled", "gateway_status_failed"),
-        cancelPendingInvoice(input.invoiceId),
-      ]);
-      return <PaymentVerificationView status={false} />;
-    }
-
-    try {
-      const result = await verifyAndFinalize({
-        invoiceId: input.invoiceId,
-        transactionId: input.tx,
-      });
-      if (result.ok) {
-        const invoice = await InvoiceModel.findById(input.invoiceId).lean();
-        return <PaymentVerificationView status invoiceNumber={invoice?.number} transactionId={result.refId} />;
-      }
-
-      await cancelPendingInvoice(input.invoiceId);
-      return <PaymentVerificationView status={false} />;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "verification_failed";
-      await Promise.all([
-        markTransactionFailed(input.tx, undefined, "failed", message),
-        cancelPendingInvoice(input.invoiceId),
-      ]);
-      return <PaymentVerificationView status={false} failureReason="unavailable" />;
-    }
-  }
-
-  if (input.gateway === "digipay") {
-    const state = (input.state ?? "").toUpperCase();
-    if (state && state !== "SUCCESS") {
-      await Promise.all([
-        markTransactionFailed(input.tx, undefined, "canceled", `gateway_status_${state}`),
-        cancelPendingInvoice(input.invoiceId),
-      ]);
-      return <PaymentVerificationView status={false} />;
-    }
-
-    try {
-      const result = await verifyAndFinalize({
-        invoiceId: input.invoiceId,
-        transactionId: input.tx,
-        digipay: input.digipay,
-      });
-      if (result.ok) {
-        const invoice = await InvoiceModel.findById(input.invoiceId).lean();
-        return <PaymentVerificationView status invoiceNumber={invoice?.number} transactionId={result.refId} />;
-      }
-
-      await cancelPendingInvoice(input.invoiceId);
-      return <PaymentVerificationView status={false} />;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "verification_failed";
-      await Promise.all([
-        markTransactionFailed(input.tx, undefined, "failed", message),
-        cancelPendingInvoice(input.invoiceId),
-      ]);
-      return <PaymentVerificationView status={false} failureReason="unavailable" />;
-    }
-  }
-
-  if (input.gateway === "bajetpay") {
-    const state = (input.state ?? "").trim().toLowerCase();
-    if (["failed", "cancel", "canceled", "cancelled", "nok"].includes(state)) {
-      await Promise.all([
-        markTransactionFailed(input.tx, input.bajetpay?.referenceId, "canceled", `gateway_status_${state}`),
-        cancelPendingInvoice(input.invoiceId),
-      ]);
-      return <PaymentVerificationView status={false} />;
-    }
-
-    try {
-      const result = await verifyAndFinalize({
-        invoiceId: input.invoiceId,
-        transactionId: input.tx,
-        authority: input.bajetpay?.referenceId,
-        bajetpay: input.bajetpay,
-      });
-      if (result.ok) {
-        const invoice = await InvoiceModel.findById(input.invoiceId).lean();
-        return <PaymentVerificationView status invoiceNumber={invoice?.number} transactionId={result.refId} />;
-      }
-
-      await cancelPendingInvoice(input.invoiceId);
-      return <PaymentVerificationView status={false} />;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "verification_failed";
-      await Promise.all([
-        markTransactionFailed(input.tx, input.bajetpay?.referenceId, "failed", message),
-        cancelPendingInvoice(input.invoiceId),
-      ]);
-      return <PaymentVerificationView status={false} failureReason="unavailable" />;
-    }
-  }
-
-  const { authority, state, invoiceId, tx } = input;
-  if (state !== "OK") {
-    await Promise.all([
-      markTransactionFailed(tx, authority, "canceled", `gateway_status_${state}`),
-      cancelPendingInvoice(invoiceId),
-    ]);
+  if (["azkivam", "digipay", "bajetpay"].includes(input.gateway) &&
+      ["FAILED", "CANCEL", "CANCELED", "CANCELLED", "NOK"].includes((input.state ?? "").toUpperCase())) {
     return <PaymentVerificationView status={false} />;
   }
-
   try {
-    const result = await verifyAndFinalize({ authority, invoiceId, transactionId: tx });
-    if (result.ok) {
-      const invoice = await InvoiceModel.findById(invoiceId).lean();
-      return <PaymentVerificationView status invoiceNumber={invoice?.number} transactionId={result.refId} />;
-    }
-
-    await cancelPendingInvoice(invoiceId);
-    return <PaymentVerificationView status={false} />;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "verification_failed";
-    await Promise.all([
-      markTransactionFailed(tx, authority, "failed", message),
-      cancelPendingInvoice(invoiceId),
-    ]);
+    const result = await verifyAndFinalize({
+      gateway: input.gateway, authority: input.authority, invoiceId: input.invoiceId, transactionId: input.tx,
+      digipay: input.digipay, snapppay: input.snapppay, bajetpay: input.bajetpay,
+    });
+    if (!result.ok) return <PaymentVerificationView status={false} />;
+    const invoice = await InvoiceModel.findById(input.invoiceId).lean();
+    return <PaymentVerificationView status invoiceNumber={invoice?.number} transactionId={result.refId}
+      accountCartBound={typeof invoice?.accountCartRevision === "number"} />;
+  } catch {
+    // A timeout can follow a successful provider operation. Keep the outcome
+    // pending for a safe retry or review.
     return <PaymentVerificationView status={false} failureReason="unavailable" />;
   }
 }

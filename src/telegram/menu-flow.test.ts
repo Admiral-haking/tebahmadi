@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks=vi.hoisted(()=>({
   config:{settings:{enabled:true,destinations:[{chatId:"42"},{chatId:"77"},{chatId:"-123"}],users:["42","77"],roles:{"42":"operator","77":"viewer"},fields:{customer:true,location:true,financial:true,campaign:true},checklistRequired:true},token:"123:test"},
-  api:vi.fn(),invoiceFindOne:vi.fn(),invoiceFind:vi.fn(),orderList:[] as Array<Record<string,unknown>>,progress:vi.fn(),fulfillment:vi.fn(),audit:vi.fn(),report:vi.fn(),
+  api:vi.fn(),invoiceFindOne:vi.fn(),invoiceFind:vi.fn(),orderList:[] as Array<Record<string,unknown>>,progress:vi.fn(),fulfillment:vi.fn(),audit:vi.fn(),report:vi.fn(),attachment:vi.fn(),
   order:{_id:"65f000000000000000000001",number:"INV-TEST-1",status:"paid",createdAt:new Date("2026-01-01T00:00:00Z"),lines:[{title:"روغن",qty:1,unitPriceEffective:500000,lineTotal:500000}],grandTotal:500000},
 }));
 
@@ -11,8 +11,8 @@ vi.mock("./api",()=>({telegram:mocks.api}));
 vi.mock("@/orders/models/Invoice",()=>({InvoiceModel:{findOne:mocks.invoiceFindOne,find:mocks.invoiceFind,findById:vi.fn(()=>({lean:async()=>mocks.order}))}}));
 vi.mock("@/catalog/models/Product",()=>({default:{find:vi.fn()}}));
 vi.mock("@/orders/services/invoiceService",()=>({updateInvoiceProgress:mocks.progress}));
-vi.mock("./queue",()=>({enqueueManual:vi.fn()}));
-vi.mock("./limits",()=>({allowOperatorRequest:async()=>true}));
+vi.mock("./queue",()=>({enqueueManual:vi.fn(),enqueuePrivateAttachment:mocks.attachment}));
+vi.mock("./limits",()=>({allowOperatorRequest:async()=>true,allowGroupRequest:async()=>true}));
 vi.mock("./audit",()=>({writeTelegramAudit:mocks.audit}));
 vi.mock("./fulfillment",()=>({recordFulfillment:mocks.fulfillment}));
 vi.mock("./reports",()=>({buildReport:mocks.report}));
@@ -73,6 +73,7 @@ const callback=(chat:number,user:number,data:string,messageId=10,topic?:number)=
 describe("Telegram menu and private input flow",()=>{
   beforeEach(()=>{
     stores.clear();
+    mocks.attachment.mockReset();
     mocks.config.settings.destinations=[{chatId:"42"},{chatId:"77"},{chatId:"-123"}];
     mocks.order={_id:"65f000000000000000000001",number:"INV-TEST-1",status:"paid",createdAt:new Date("2026-01-01T00:00:00Z"),lines:[{title:"روغن",qty:1,unitPriceEffective:500000,lineTotal:500000}],grandTotal:500000};
     mocks.config.settings.roles={"42":"operator","77":"viewer"};
@@ -94,6 +95,28 @@ describe("Telegram menu and private input flow",()=>{
     mocks.report.mockReset().mockResolvedValue("گزارش");
   });
 
+  it("moves a cancellation request from a limited group to private confirmation",async()=>{
+    const db=testDb();
+    stores.set("telegram_callbacks",[{_id:"a".repeat(32),chat:"-123",topicId:null,
+      orderId:mocks.order._id,action:"cancel_request",expiresAt:new Date(Date.now()+60000)}]);
+    await handleUpdate(db,callback(-123,42,"act:"+"a".repeat(32)));
+    const url=String(apiBody("answerCallbackQuery").url);
+    expect(url).toMatch(/^https:\/\/t\.me\/tebahmadi_bot\?start=p_/);
+    expect(apiCalls().some(call=>call[1]==="sendMessage"&&call[2]!.chat_id==="-123")).toBe(false);
+    await handleUpdate(db,msg(42,42,"/start p_"+url.split("start=p_")[1]));
+    const confirm=apiCalls().filter(call=>call[1]==="sendMessage").at(-1)?.[2];
+    expect(confirm?.chat_id).toBe("42");
+    expect(confirm?.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data).toMatch(/^confirm:/);
+  });
+
+  it("blocks management commands in a group with details enabled but operations disabled",async()=>{
+    (mocks.config.settings.destinations as Array<{chatId:string;showCustomerDetails?:boolean;allowOperations?:boolean}>)
+      .push({chatId:"-1234",showCustomerDetails:true,allowOperations:false});
+    await handleUpdate(testDb(),msg(-1234,42,"/track INV-TEST-1 0451234567"));
+    expect(mocks.progress).not.toHaveBeenCalled();
+    expect(apiBody("sendMessage").text).toContain("غیرفعال");
+  });
+
   it("shows full order details and accepts commands and replies in an opted-in management group",async()=>{
     const db=testDb();
     (mocks.config.settings.destinations as Array<{chatId:string;showCustomerDetails?:boolean}>).push({chatId:"-1006015183896",showCustomerDetails:true});
@@ -106,7 +129,13 @@ describe("Telegram menu and private input flow",()=>{
     await handleUpdate(db,callback(-1006015183896,42,"menu:action:track"));
     expect(stores.get("telegram_callbacks")?.some(record=>record.action==="input:track")).toBe(true);
     await handleUpdate(db,msg(-1006015183896,42,"INV-TEST-1 0451234567",{reply_to_message:{message_id:501}}));
-    expect(mocks.progress).toHaveBeenCalledWith(mocks.order._id,"packaged-posted",{trackingCode:"0451234567"});
+    expect(mocks.progress).toHaveBeenCalledWith(mocks.order._id,"packaged-posted",{trackingCode:"0451234567",audit:{actor:"telegram:42",reason:"ثبت رهگیری از ربات"}});
+  });
+
+  it("replies to the originating order message in a management group",async()=>{
+    (mocks.config.settings.destinations as Array<{chatId:string;showCustomerDetails?:boolean}>).push({chatId:"-1234",showCustomerDetails:true});
+    await handleUpdate(testDb(),msg(-1234,42,"/order INV-TEST-1",{reply_to_message:{message_id:123}}));
+    expect(apiBody("sendMessage")).toMatchObject({chat_id:"-1234",reply_parameters:{message_id:123,allow_sending_without_reply:true}});
   });
 
   it("opens group order buttons in the group and keeps shared read-only buttons usable",async()=>{
@@ -120,6 +149,19 @@ describe("Telegram menu and private input flow",()=>{
     await handleUpdate(db,callback(-1006015183896,77,button!.callback_data!));
     const details=apiCalls().filter(c=>c[1]==="sendMessage"&&c[2].chat_id==="-1006015183896"&&String(c[2].text).includes("INV-TEST-1"));
     expect(details.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("does not expose hidden customer fields through copy buttons",async()=>{
+    mocks.config.settings.fields.customer=false;
+    Object.assign(mocks.order,{addressSnapshot:{phone:"09123456789",address:"نشانی خصوصی",postalCode:"1234567890"}});
+    await handleUpdate(testDb(),msg(42,42,"/order INV-TEST-1"));
+    const markup=apiBody("sendMessage").reply_markup as unknown as {inline_keyboard:Array<Array<{text:string}>>};
+    const labels=markup.inline_keyboard.flat().map(button=>button.text);
+    expect(labels).toContain("کپی شماره سفارش");
+    expect(labels).not.toContain("کپی همراه");
+    expect(labels).not.toContain("کپی نشانی");
+    expect(labels).not.toContain("کپی کدپستی");
+    mocks.config.settings.fields.customer=true;
   });
 
   it("accepts commands in forum topics when the whole management group is configured",async()=>{
@@ -243,7 +285,7 @@ describe("Telegram menu and private input flow",()=>{
 
   it("starts preparation with the dedicated command and updates the order workflow",async()=>{
     await handleUpdate(testDb(),msg(42,42,"/prepare INV-TEST-1"));
-    expect(mocks.progress).toHaveBeenCalledWith(mocks.order._id,"in-progress");
+    expect(mocks.progress).toHaveBeenCalledWith(mocks.order._id,"in-progress",expect.objectContaining({audit:{actor:"telegram:42",reason:"شروع آماده‌سازی از ربات"}}));
     expect(apiBody("sendMessage").text).toContain("آماده‌سازی");
   });
 
@@ -254,13 +296,48 @@ describe("Telegram menu and private input flow",()=>{
     expect(sent.reply_markup?.inline_keyboard?.flat().some(button=>button.callback_data==="menu:page:home")).toBe(true);
   });
 
+  it("keeps financial reports out of limited groups and opens them privately",async()=>{
+    const db=testDb();
+    await handleUpdate(db,msg(-123,42,"/stats"));
+    expect(mocks.report).not.toHaveBeenCalled();
+    const sent=apiBody("sendMessage");
+    const nonce=String(sent.reply_markup?.inline_keyboard?.[0]?.[0]?.url).split("start=p_")[1];
+    expect(nonce).toMatch(/^[a-f0-9]{32}$/);
+    await handleUpdate(db,msg(42,42,"/start p_"+nonce));
+    expect(mocks.report).toHaveBeenCalledOnce();
+    expect(apiCalls().filter(call=>call[1]==="sendMessage").at(-1)?.[2].chat_id).toBe("42");
+  });
+
+  it("denies financial reports to viewers even with a direct command",async()=>{
+    await handleUpdate(testDb(),msg(77,77,"/stats"));
+    expect(mocks.report).not.toHaveBeenCalled();
+    expect(apiBody("sendMessage").text).toContain("دسترسی");
+  });
+
+  it("sends a private document to the requesting operator without a configured group destination",async()=>{
+    const db=testDb();
+    const nonce="a".repeat(32);
+    stores.set("telegram_callbacks",[{_id:nonce,chat:"42",topicId:null,operator:"42",orderId:mocks.order._id,action:"doc_invoice",expiresAt:new Date(Date.now()+60000)}]);
+    await handleUpdate(db,callback(42,42,"doc:"+nonce));
+    expect(mocks.attachment).toHaveBeenCalledWith(db,mocks.order._id,"42",expect.any(Object),"invoice");
+  });
+
+  it("moves document selection from a limited group into the operator's private chat",async()=>{
+    const db=testDb(),nonce="b".repeat(32);
+    stores.set("telegram_callbacks",[{_id:nonce,chat:"-123",topicId:null,operator:"42",orderId:mocks.order._id,action:"doc_invoice",expiresAt:new Date(Date.now()+60000)}]);
+    await handleUpdate(db,callback(-123,42,"doc:"+nonce));
+    expect(mocks.attachment).not.toHaveBeenCalled();
+    expect(apiBody("answerCallbackQuery").url).toMatch(/^https:\/\/t\.me\/tebahmadi_bot\?start=p_/);
+    expect(stores.get("telegram_callbacks")?.some(record=>record.action==="continue:attachment"&&record.documentKind==="invoice")).toBe(true);
+  });
+
   it("starts preparation from the order card when the invoice has no updatedAt field",async()=>{
     const db=testDb();
     await handleUpdate(db,msg(42,42,"/order INV-TEST-1"));
     const button=apiBody("sendMessage").reply_markup?.inline_keyboard?.flat().find(item=>item.text?.includes("آماده‌سازی"));
     expect(button?.callback_data).toMatch(/^act:/);
     await handleUpdate(db,callback(42,42,button!.callback_data!));
-    expect(mocks.progress).toHaveBeenCalledWith(mocks.order._id,"in-progress");
+    expect(mocks.progress).toHaveBeenCalledWith(mocks.order._id,"in-progress",expect.objectContaining({audit:{actor:"telegram:42",reason:"شروع آماده‌سازی از ربات"}}));
     expect(apiBody("answerCallbackQuery").text).toBe("ثبت شد");
   });
 
@@ -276,7 +353,7 @@ describe("Telegram menu and private input flow",()=>{
     expect(prompt?.reply_markup?.force_reply).not.toBe(true);
     expect(stores.get("telegram_callbacks")?.some(record=>record.action==="input:track"&&record.orderId===mocks.order._id)).toBe(true);
     await handleUpdate(db,msg(42,42,"0451234567",{reply_to_message:{message_id:501}}));
-    expect(mocks.progress).toHaveBeenCalledWith(mocks.order._id,"packaged-posted",{trackingCode:"0451234567"});
+    expect(mocks.progress).toHaveBeenCalledWith(mocks.order._id,"packaged-posted",{trackingCode:"0451234567",audit:{actor:"telegram:42",reason:"ثبت رهگیری از ربات"}});
     expect(apiCalls().filter(call=>call[1]==="sendMessage").at(-1)?.[2]?.text).toContain("رهگیری ثبت شد");
   });
 
@@ -287,7 +364,7 @@ describe("Telegram menu and private input flow",()=>{
     const track=apiBody("sendMessage").reply_markup?.inline_keyboard?.flat().find(b=>b.text?.includes("ثبت کد رهگیری"));
     await handleUpdate(db,callback(-1006015183896,42,track!.callback_data!,15,9));
     await handleUpdate(db,msg(-1006015183896,42,"۰۴۵۱۵۰۵۲۸۲۰۴۵۲۸۶۳۰۰۷۵۱۴۷",{message_thread_id:9}));
-    expect(mocks.progress).toHaveBeenCalledWith(mocks.order._id,"packaged-posted",{trackingCode:"045150528204528630075147"});
+    expect(mocks.progress).toHaveBeenCalledWith(mocks.order._id,"packaged-posted",{trackingCode:"045150528204528630075147",audit:{actor:"telegram:42",reason:"ثبت رهگیری از ربات"}});
     expect(apiCalls().filter(c=>c[1]==="sendMessage").at(-1)?.[2].text).toContain("رهگیری ثبت شد");
   });
 

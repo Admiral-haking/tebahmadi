@@ -1,36 +1,51 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 const mocks=vi.hoisted(()=>({
-  api:vi.fn(),search:vi.fn(),categories:vi.fn(),product:vi.fn(),products:vi.fn(),photo:vi.fn(),link:vi.fn(),limit:vi.fn(),sessions:[] as Record<string,unknown>[],
+  api:vi.fn(),search:vi.fn(),categories:vi.fn(),product:vi.fn(),products:vi.fn(),photo:vi.fn(),link:vi.fn(),limit:vi.fn(),quote:vi.fn(),carriers:vi.fn(),sessions:[] as Record<string,unknown>[],drafts:[] as Record<string,unknown>[],
 }));
 vi.mock("./api",()=>({telegram:mocks.api,TelegramError:class extends Error{}}));
 vi.mock("./limits",()=>({allowOperatorRequest:mocks.limit}));
 vi.mock("./shop-catalog",()=>({searchShopProducts:mocks.search,shopCategories:mocks.categories,getShopProduct:mocks.product,getShopProducts:mocks.products}));
 vi.mock("./shop-photo",()=>({sendShopPhoto:mocks.photo}));
 vi.mock("./shop-links",()=>({createShopLink:mocks.link}));
+vi.mock("./shop-quote",async importOriginal=>({
+  ...await importOriginal<typeof import("./shop-quote")>(),
+  quoteTelegramShop:mocks.quote,shopCarriers:mocks.carriers,
+}));
 import {handleTelegramShop} from "./shop-bot";
 const matches=(s:Record<string,unknown>,q:Record<string,unknown>)=>Object.entries(q).every(([k,v])=>{
   if(k==="expiresAt")return true;
   if(v&&typeof v==="object") {
-    const op=v as {$in?:unknown[];$ne?:unknown};
+    const op=v as {$in?:unknown[];$ne?:unknown;$lt?:number;$lte?:number};
     if(op.$in)return op.$in.includes(s[k]);
     if("$ne" in op)return s[k]!==op.$ne;
+    if(op.$lt!==undefined)return Number(s[k])<op.$lt;
+    if(op.$lte!==undefined)return Number(s[k])<=op.$lte;
   }
   return s[k]===v;
 });
-const db={collection:()=>({
-  insertOne:async(doc:Record<string,unknown>)=>{mocks.sessions.push({...doc});},
-  findOne:async(q:Record<string,unknown>)=>mocks.sessions.find(s=>matches(s,q))??null,
-  findOneAndUpdate:async(q:Record<string,unknown>,update:{$set:Record<string,unknown>})=>{
-    const row=mocks.sessions.find(s=>["_id","owner","chat","revision"].every(k=>s[k]===q[k]));
-    if(!row)return null;
-    Object.assign(row,update.$set);
-    for(const k of Object.keys((update as unknown as {$unset?:Record<string,unknown>}).$unset??{}))delete row[k];
-    return {...row};
-  },
-  updateOne:async(q:Record<string,unknown>,u:{$set:Record<string,unknown>})=>{
-    const row=mocks.sessions.find(s=>matches(s,q));if(row)Object.assign(row,u.$set);return {};
-  },
-})};
+const db={collection:(name:string)=>{
+  const rows=name==="telegram_shop_drafts"?mocks.drafts:mocks.sessions;
+  return {
+    insertOne:async(doc:Record<string,unknown>)=>{rows.push({...doc});},
+    findOne:async(q:Record<string,unknown>)=>rows.find(s=>matches(s,q))??null,
+    findOneAndUpdate:async(q:Record<string,unknown>,update:{$set:Record<string,unknown>})=>{
+      const row=rows.find(s=>["_id","owner","chat","revision"].every(k=>s[k]===q[k]));
+      if(!row)return null;
+      Object.assign(row,update.$set);
+      for(const k of Object.keys((update as unknown as {$unset?:Record<string,unknown>}).$unset??{}))delete row[k];
+      return {...row};
+    },
+    updateOne:async(q:Record<string,unknown>,u:{$set:Record<string,unknown>},options?:{upsert?:boolean})=>{
+      const row=rows.find(s=>matches(s,q));
+      if(row)Object.assign(row,u.$set);
+      else if(options?.upsert)rows.push({_id:q._id,...u.$set});
+      return {};
+    },
+    deleteOne:async(q:Record<string,unknown>)=>{
+      const i=rows.findIndex(s=>matches(s,q));if(i>=0)rows.splice(i,1);return {};
+    },
+  };
+}};
 const product={id:"p",title:"روغن",variants:[{id:"v",sku:"sku",model:"fixed",price:500,available:4}]};
 const context=(overrides:Record<string,unknown>={})=>({
   db,token:"123:test",settings:{users:["42"],enabled:true,imageQuality:85},chat:"99",user:"99",
@@ -45,6 +60,7 @@ function action(name:string) {
 describe("Telegram shopping",()=>{
   beforeEach(()=>{
     mocks.sessions.length=0;
+    mocks.drafts.length=0;
     mocks.api.mockReset().mockResolvedValue({message_id:1});
     mocks.limit.mockReset().mockResolvedValue(true);
     mocks.search.mockReset().mockResolvedValue({products:[product],more:false});
@@ -53,7 +69,18 @@ describe("Telegram shopping",()=>{
     mocks.products.mockReset().mockResolvedValue([product]);
     mocks.photo.mockReset().mockResolvedValue(undefined);
     mocks.link.mockReset().mockResolvedValue("https://example.com/cart?tg_order=abc");
+    mocks.quote.mockReset();
+    mocks.carriers.mockReset().mockResolvedValue([{id:"post",name:"پست"}]);
     vi.stubEnv("STORE_PUBLIC_URL","https://example.com");
+  });
+  it("offers account and support actions in the public menu",async()=>{
+    await handleTelegramShop(context({update:msg('/start')}));
+    expect(mocks.api).toHaveBeenCalledWith('123:test','sendMessage',expect.objectContaining({
+      reply_markup:expect.objectContaining({inline_keyboard:expect.arrayContaining([
+        expect.arrayContaining([expect.objectContaining({callback_data:'customer:menu:orders'})]),
+        expect.arrayContaining([expect.objectContaining({callback_data:'customer:menu:support'})]),
+      ])}),
+    }));
   });
   it("allows a public customer to select a variant and receive a checkout link",async()=>{
     expect(await handleTelegramShop(context({update:msg("/shop")}))).toBe(true);
@@ -66,7 +93,7 @@ describe("Telegram shopping",()=>{
     await handleTelegramShop(context({update:click(stale)}));
     expect(mocks.sessions[0].lines).toHaveLength(1);
     await handleTelegramShop(context({update:click(action("finish"))}));
-    expect(mocks.link).toHaveBeenCalledWith(db,[{productId:"p",variantId:"v",qty:2}],"https://example.com","99","customer");
+    expect(mocks.link).toHaveBeenCalledWith(db,[{productId:"p",variantId:"v",qty:2}],"https://example.com","99","customer",undefined);
   });
   it("does not grant customers operator access or allow another user to use a session",async()=>{
     await handleTelegramShop(context({update:msg("/neworder")}));
@@ -129,6 +156,14 @@ describe("Telegram shopping",()=>{
     expect(mocks.sessions[0].lines).toHaveLength(1);
     expect(mocks.sessions[0].stage).toBe("basket");
   });
+  it("restores the saved basket after the interactive session expires",async()=>{
+    await handleTelegramShop(context({update:msg("/shop")}));
+    for(const a of ["p0","v0","accept"])await handleTelegramShop(context({update:click(action(a))}));
+    expect(mocks.drafts).toHaveLength(1);
+    mocks.sessions.length=0;
+    await handleTelegramShop(context({update:msg("/shop")}));
+    expect(mocks.sessions[0]).toMatchObject({stage:"basket",lines:[{productId:"p",variantId:"v",qty:1}]});
+  });
   it("offers a recovery action for an empty search",async()=>{
     mocks.search.mockResolvedValue({products:[],more:false});
     await handleTelegramShop(context({update:msg("/shop")}));
@@ -170,6 +205,35 @@ describe("Telegram shopping",()=>{
     expect(mocks.sessions[0]).toMatchObject({stage:"basket",lines:[{productId:"p",variantId:"v",qty:1}]});
     await handleTelegramShop(context({update:click(action("finish"))}));
     expect(mocks.sessions[0].stage).toBe("done");
+  });
+  it("carries an explicitly selected campaign gift into the checkout link",async()=>{
+    const option={id:"gift-1",group:"g",limit:1,locked:false,confirmed:false,
+      replaces:[],excludes:[],requires:[],reason:"",title:"هدیه",gift:"هدیه"};
+    mocks.quote.mockResolvedValue({subtotal:500,discount:0,shipping:10,total:510,
+      options:[option],gifts:[],requirements:[],context:"campaign:1"});
+    await handleTelegramShop(context({update:msg("/shop")}));
+    for(const a of ["p0","v0","accept","destination"])
+      await handleTelegramShop(context({update:click(action(a))}));
+    await handleTelegramShop(context({update:msg("تهران، تهران")}));
+    for(const a of ["carrier0","reward0","basket","finish"])
+      await handleTelegramShop(context({update:click(action(a))}));
+    expect(mocks.link).toHaveBeenCalledWith(db,[{productId:"p",variantId:"v",qty:1}],
+      "https://example.com","99","customer",{context:"campaign:1",ids:["gift-1"]});
+  });
+  it("clears a gift selection when the campaign changes before confirmation",async()=>{
+    const option={id:"gift-1",group:"g",limit:1,locked:false,confirmed:false,
+      replaces:[],excludes:[],requires:[],reason:"",title:"هدیه"};
+    const quote={subtotal:500,discount:0,shipping:10,total:510,options:[option],
+      gifts:[],requirements:[],context:"campaign:1"};
+    mocks.quote.mockResolvedValue(quote);
+    await handleTelegramShop(context({update:msg("/shop")}));
+    for(const a of ["p0","v0","accept","destination"])
+      await handleTelegramShop(context({update:click(action(a))}));
+    await handleTelegramShop(context({update:msg("تهران، تهران")}));
+    await handleTelegramShop(context({update:click(action("carrier0"))}));
+    mocks.quote.mockResolvedValue({...quote,context:"campaign:2"});
+    await handleTelegramShop(context({update:click(action("reward0"))}));
+    expect(mocks.sessions[0].rewards).toEqual([]);
   });
   it("opens a cancellable search from the management menu",async()=>{
     await handleTelegramShop(context({user:"42",chat:"42",operator:true,update:click("menu:action:search")}));

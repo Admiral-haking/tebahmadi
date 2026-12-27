@@ -584,7 +584,12 @@ export async function checkoutAndPayAction(
         requestKey: checkoutAttemptKey,
       });
     } catch (error) {
-      await updateInvoiceStatus(invoice._id.toString(), 'canceled');
+      const message = error instanceof Error ? error.message : '';
+      // Another checkout may own the payment request. Canceling here would
+      // invalidate its invoice while the customer is at the gateway.
+      if (!['payment_request_in_progress', 'payment_review_required'].includes(message)) {
+        await updateInvoiceStatus(invoice._id.toString(), 'canceled');
+      }
       throw error;
     }
 

@@ -11,14 +11,19 @@ import {
 } from "./shop-domain";
 import type { Settings } from "./config";
 import { allowOperatorRequest } from "./limits";
+import { parseShopDestination, quoteTelegramShop, shopCarriers } from "./shop-quote";
+import { planRewardSelection } from "@/components/cart/reward-selection";
 
 type Button={text:string;callback_data?:string;url?:string;style?:"primary"|"success"|"danger";copy_text?:{text:string}};
-type Stage="products"|"categories"|"variants"|"quantity"|"basket"|"clear"|"search"|"custom"|"paused"|"done";
+type Stage="products"|"categories"|"variants"|"quantity"|"basket"|"clear"|"search"|"custom"|"destination"|"carrier"|"rewards"|"paused"|"done";
 type Session={
   _id:string; owner:string; chat:string; stage:Stage; mode:"operator"|"customer";
-  revision:number; lines:ShopSelection[]; query:string; page:number;
+  revision:number; lines:ShopSelection[]; query:string; page:number; draftId?:string;
   productId?:string; variantId?:string; ids?:string[]; promptId?:number; menuMessageId?:number; editingIndex?:number; draftQty?:number; basketPage?:number; catalogPage?:number; variantPage?:number; categoryId?:string; categoryName?:string; categoryPage?:number; expiresAt:Date;
+  destination?:{state:string;city:string}; carrierId?:string; rewards?:string[]; rewardIds?:string[]; rewardPage?:number; quoteContext?:string;
+  pendingReward?:{id:string;conflicts:string[]};
 };
+type ShopDraft={_id:string;owner:string;chat:string;mode:Session["mode"];lines:ShopSelection[];revision:number;updatedAt:Date;expiresAt:Date};
 type Update={
   message?:{text?:string;message_id?:number;reply_to_message?:{message_id:number}};
   callback_query?:{id:string;data?:string;message?:{message_id?:number}};
@@ -68,6 +73,7 @@ async function show(ctx:Context,text:string,keyboard:Button[][],messageId?:numbe
   return (await send(ctx,text,keyboard)).message_id;
 }
 async function save(ctx:Context,s:Session,patch:Partial<Session>):Promise<Session|null> {
+  if(patch.lines)patch={...patch,rewards:undefined,quoteContext:undefined,pendingReward:undefined};
   const next={...s,...patch,revision:s.revision+1,expiresAt:new Date(Date.now()+ttl)};
   const { _id, ...fields }=next;
   const set=Object.fromEntries(Object.entries(fields).filter(([,v])=>v!==undefined));
@@ -76,6 +82,17 @@ async function save(ctx:Context,s:Session,patch:Partial<Session>):Promise<Sessio
     {_id,owner:ctx.user,chat:ctx.chat,revision:s.revision,expiresAt:{$gt:new Date()}},
     {$set:set,...(Object.keys(unset).length?{$unset:unset}:{})},{returnDocument:"after"},
   );
+  if(result&&patch.lines) {
+    const drafts=ctx.db.collection<ShopDraft>("telegram_shop_drafts");
+    const draftId=result.draftId??result._id;
+    if(result.lines.length) {
+      // Older concurrent saves must not overwrite a newer basket.
+      await drafts.updateOne({_id:draftId,revision:{$lt:result.revision}},
+        {$set:{owner:ctx.user,chat:ctx.chat,mode:result.mode,lines:result.lines,revision:result.revision,
+          updatedAt:new Date(),expiresAt:new Date(Date.now()+30*86400000)}},{upsert:true})
+        .catch((error:unknown)=>{if((error as {code?:number}).code!==11000)throw error;});
+    } else await drafts.deleteOne({_id:draftId,revision:{$lte:result.revision}});
+  }
   return result??null;
 }
 async function start(ctx:Context,mode:Session["mode"],query="",ask=false) {
@@ -89,13 +106,19 @@ async function start(ctx:Context,mode:Session["mode"],query="",ask=false) {
     if(resumed)await render(ctx,resumed,resumed.menuMessageId);
     return;
   }
+  const draft=await ctx.db.collection<ShopDraft>("telegram_shop_drafts").findOne({
+    owner:ctx.user,chat:ctx.chat,mode,expiresAt:{$gt:new Date()},
+  },{sort:{updatedAt:-1}});
   const session:Session={
     _id:randomBytes(12).toString("hex"),owner:ctx.user,chat:ctx.chat,mode,stage:"products",
-    revision:0,lines:[],query,page:0,expiresAt:new Date(Date.now()+ttl),
+    revision:draft?draft.revision+1:0,lines:draft?.lines??[],...(draft?{draftId:draft._id}:{}),query,page:0,expiresAt:new Date(Date.now()+ttl),
   };
   await ctx.db.collection<Session>("telegram_shop_sessions").insertOne(session);
   if(ask){await prompt(ctx,session,"search");return;}
-  await render(ctx,session);
+  if(draft&&!query) {
+    const resumed=await save(ctx,session,{stage:"basket"});
+    if(resumed)await render(ctx,resumed);
+  } else await render(ctx,session);
 }
 async function render(ctx:Context,s:Session,messageId?:number) {
   const display=async(text:string,keyboard:Button[][])=>{
@@ -151,7 +174,7 @@ async function render(ctx:Context,s:Session,messageId?:number) {
       const updated=await save(ctx,s,{ids:visible.map(v=>v.id)});
       if(!updated)return;
       s=updated;
-      await display("<b>"+escapeHtml(p.title)+"</b>\nمدل موردنظر را انتخاب کنید.",
+      await display("<b>"+escapeHtml(p.title)+"</b>"+(p.description?"\n"+escapeHtml(p.description):"")+"\nمدل موردنظر را انتخاب کنید.",
         [...visible.map((v,i)=>[button(s,cut((formatTelegramVariant(v.summary)||v.sku)+" · "+money(v.price)),"v"+i)]),
           ...(p.variants.length>8?[[...(s.page>0?[button(s,"‹ قبلی","vprev")]:[]),...(s.page*8+8<p.variants.length?[button(s,"بعدی ›","vnext")]:[])]]:[]),...footer()]);
       return;
@@ -162,7 +185,8 @@ async function render(ctx:Context,s:Session,messageId?:number) {
     const unit=v.model==="per_unit"?(units[v.unit??""]??""):"عدد";
     await display("🔢 <b>انتخاب تعداد</b>\n"+escapeHtml(p.title)+"\n"+
       escapeHtml(formatTelegramVariant(v.summary)||v.sku)+
-      "\n\nقیمت واحد · "+money(v.price)+"\nتعداد · <b>"+number.format(qty)+" "+unit+"</b>"+
+      "\n\n"+(v.basePrice>v.price?"قیمت عادی · "+money(v.basePrice)+"\n":"")+
+      "قیمت واحد · "+money(v.price)+"\nموجودی · "+number.format(v.available)+"\nتعداد · <b>"+number.format(qty)+" "+unit+"</b>"+
       "\nمبلغ تقریبی · <b>"+money(qty*v.price)+"</b>",
       [[button(s,"➖","dec"),{text:number.format(qty)+" "+unit,callback_data:callback(s,"custom")},button(s,"➕","inc")],
        [button(s,"✏️ مقدار دلخواه","custom"),...(v.mediaId?[button(s,"🖼 تصویر کالا","photo")]:[])],
@@ -172,6 +196,48 @@ async function render(ctx:Context,s:Session,messageId?:number) {
   if(s.stage==="clear") {
     await display("🗑 <b>پاک کردن سبد</b>\nهمه کالاهای انتخاب‌شده از این سبد حذف شوند؟",
       [[button(s,"بله، پاک شود","clear_yes"),button(s,"خیر، بازگشت","clear_no")]]);
+    return;
+  }
+  if(s.stage==="destination") {
+    await display("📍 <b>برآورد ارسال</b>\nاستان و شهر را با ویرگول بفرستید. نمونه · تهران، تهران",
+      [[button(s,"بازگشت به سبد","basket")]]);
+    return;
+  }
+  if(s.stage==="carrier") {
+    const carriers=await shopCarriers();
+    const next=await save(ctx,s,{ids:carriers.map(c=>c.id)});
+    if(!next)return;
+    await display("🚚 <b>روش ارسال</b>\nروش موردنظر را انتخاب کنید.",
+      [...carriers.map((c,i)=>[button(next,cut(c.name),"carrier"+i)]),[button(next,"بازگشت به سبد","basket")]]);
+    return;
+  }
+  if(s.stage==="rewards"&&s.destination&&s.carrierId) {
+    try {
+      const quote=await quoteTelegramShop(s.lines,s.destination,s.carrierId,ctx.user,s.mode,s.rewards??[]);
+      const page=s.rewardPage??0, options=quote.options;
+      const next=await save(ctx,s,{rewardIds:options.map(o=>o.id),quoteContext:quote.context});
+      if(!next)return;
+      if(s.pendingReward) {
+        await display("این انتخاب جایگزین هدیه یا تخفیف قبلی می‌شود. ادامه می‌دهید؟",
+          [[button(next,"تأیید جایگزینی","rwconfirm"),button(next,"انصراف","rwcancel")]]);
+        return;
+      }
+      const controls=options.slice(page*5,page*5+5).map((o,i)=>[button(next,
+        ((s.rewards??[]).includes(o.id)?"✓ ":"○ ")+cut(o.gift??o.title),"reward"+(page*5+i))]);
+      const nav:Button[]=[];
+      if(page>0)nav.push(button(next,"‹ قبلی","rwprev"));
+      if((page+1)*5<options.length)nav.push(button(next,"بعدی ›","rwnext"));
+      await display("🎁 <b>برآورد سبد و جشنواره</b>\nکالاها · "+money(quote.subtotal)+
+        "\nتخفیف · "+money(quote.discount)+"\nارسال · "+money(quote.shipping)+"\n<b>جمع · "+money(quote.total)+"</b>"+
+        (quote.gifts.length?"\nهدایا · "+escapeHtml(quote.gifts.map(g=>g.title).join("، ")):"")+
+        (quote.requirements.length?"\nبرای تکمیل جشنواره یک گزینه انتخاب کنید.":"")+
+        "\nمبلغ و شرایط در سایت دوباره بررسی می‌شود.",
+        [...controls,...(nav.length?[nav]:[]),...(s.rewards?.length?[[button(next,"پاک کردن انتخاب هدایا","rwclear")]]:[]),[button(next,"بازگشت به سبد","basket")]]);
+    } catch {
+      await display("برآورد فعلاً ممکن نیست. روش ارسال و موجودی را بررسی کنید.",
+        [[button(s,"تلاش دوباره","quote"),button(s,"بازگشت به سبد","basket")],
+          ...(s.rewards?.length?[[button(s,"پاک کردن انتخاب هدایا","rwclear")]]:[])]);
+    }
     return;
   }
   if(s.stage==="basket") {
@@ -199,7 +265,7 @@ async function render(ctx:Context,s:Session,messageId?:number) {
     const nav:Button[]=[];
     if(page>0)nav.push(button(s,"‹ قبلی","bprev"));
     if((page+1)*5<s.lines.length)nav.push(button(s,"بعدی ›","bnext"));
-    await display(text,[...controls,...(nav.length?[nav]:[]),...(s.lines.length&&!unavailable?[[button(s,s.mode==="operator"?"🔗 ساخت لینک سفارش":"ادامه در سایت","finish")]]:[]),
+    await display(text,[...controls,...(nav.length?[nav]:[]),...(s.lines.length&&!unavailable?[[button(s,"🚚 برآورد ارسال و هدایا","destination")], [button(s,s.mode==="operator"?"🔗 ساخت لینک سفارش":"ادامه در سایت","finish")]]:[]),
       [back,...(s.lines.length?[button(s,"🗑 پاک کردن سبد","clear")]:[])],[button(s,"بستن","close")]]);
   }
 }
@@ -253,18 +319,20 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
   };
   if(cancel) {
     const pending=await ctx.db.collection<Session>("telegram_shop_sessions").findOne({
-      owner:ctx.user,chat:ctx.chat,stage:{$in:["search","custom"]},expiresAt:{$gt:new Date()},
+      owner:ctx.user,chat:ctx.chat,stage:{$in:["search","custom","destination"]},expiresAt:{$gt:new Date()},
     },{sort:{expiresAt:-1}});
     if(!pending)return false;
     if(pending.mode==="operator"&&!ctx.operator)return true;
-    const next=await save(ctx,pending,{stage:pending.productId&&pending.stage==="custom"?"quantity":"products",promptId:undefined});
+    const next=await save(ctx,pending,{stage:pending.stage==="destination"?"basket":pending.productId&&pending.stage==="custom"?"quantity":"products",promptId:undefined});
     if(next)await render(ctx,next,next.menuMessageId);
     return true;
   }
   if(publicStart) {
     const origin=publicShopOrigin(process.env.STORE_PUBLIC_URL);
-    await send(ctx,"🌿 <b>فروشگاه طب احمدی</b>\n\n۱. کالا و مدل را انتخاب کنید.\n۲. تعداد را در سبد تنظیم کنید.\n۳. نشانی و پرداخت را در سایت تکمیل کنید.",
+    await send(ctx,"🌿 <b>فروشگاه طب احمدی</b>\n\n۱. کالا و مدل را انتخاب کنید.\n۲. تعداد را در سبد تنظیم کنید.\n۳. نشانی و پرداخت را در سایت تکمیل کنید.\n\nبرای پیگیری سفارش‌های خود، <code>/connect</code> را بفرستید و سپس <code>/myorders</code> را باز کنید.",
       [[{text:"🛍 شروع خرید",callback_data:"shop:customer",style:"success"}],
+       [{text:"📦 سفارش‌های من",callback_data:"customer:menu:orders"},{text:"🔗 اتصال حساب",callback_data:"customer:menu:connect"}],
+       [{text:"🎧 پشتیبانی",callback_data:"customer:menu:support"}],
        ...(origin?[[{text:"🏪 مشاهده فروشگاه",url:origin+"/store",style:"primary" as const},
          {text:"📞 پشتیبانی",url:origin+"/page/contact"}]]:[])]);
     return true;
@@ -293,8 +361,59 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
     const s=await ctx.db.collection<Session>("telegram_shop_sessions").findOne({
       _id:id,owner:ctx.user,chat:ctx.chat,revision:parseInt(revision,36),expiresAt:{$gt:new Date()},
     });
-    if(!s||s.stage==="done"||(s.mode==="operator"&&!ctx.operator)){await answer("این منو منقضی شده است. دوباره /shop یا /neworder را باز کنید.");return true;}
+    if(!s||s.stage==="done"||(s.mode==="operator"&&!ctx.operator)){
+      if(cb?.message?.message_id)try {
+        await telegram(ctx.token,"editMessageReplyMarkup",{chat_id:ctx.chat,message_id:cb.message.message_id,reply_markup:{inline_keyboard:[]}});
+      } catch { /* The message may already be gone. */ }
+      await answer("این منو منقضی شده است. دوباره /shop یا /neworder را باز کنید.");return true;
+    }
     await answer();
+    if(action==="destination"&&s.stage==="basket") {
+      const next=await save(ctx,s,{stage:"destination",promptId:undefined});
+      if(next) {
+        const id=await show(ctx,"📍 <b>برآورد ارسال</b>\nاستان و شهر را با ویرگول بفرستید. نمونه · تهران، تهران",
+          [[button(next,"بازگشت به سبد","basket")]],cb?.message?.message_id);
+        await ctx.db.collection<Session>("telegram_shop_sessions").updateOne({_id:next._id,revision:next.revision},{$set:{promptId:id,menuMessageId:id}});
+      }
+      return true;
+    }
+    if(/^carrier\d+$/.test(action)&&s.stage==="carrier") {
+      const carrier=s.ids?.[Number(action.slice(7))];
+      if(carrier) {
+        const next=await save(ctx,s,{stage:"rewards",carrierId:carrier,rewardPage:0});
+        if(next)await render(ctx,next,cb?.message?.message_id);
+      }
+      return true;
+    }
+    if(s.stage==="rewards"&&(action==="quote"||action==="rwclear"||action==="rwprev"||action==="rwnext"||
+      action==="rwconfirm"||action==="rwcancel"||/^reward\d+$/.test(action))) {
+      if(!s.destination||!s.carrierId)return true;
+      let patch:Partial<Session>={};
+      if(action==="rwcancel")patch={pendingReward:undefined};
+      else if(action==="rwclear")patch={rewards:[],rewardPage:0,pendingReward:undefined};
+      else if(action==="rwprev"||action==="rwnext")patch={rewardPage:Math.max(0,(s.rewardPage??0)+(action==="rwnext"?1:-1))};
+      else if(action.startsWith("reward")||action==="rwconfirm") {
+        try {
+          const current=await quoteTelegramShop(s.lines,s.destination,s.carrierId,ctx.user,s.mode,s.rewards??[]);
+          if(current.context!==s.quoteContext) {
+            patch={rewards:[],rewardPage:0,pendingReward:undefined};
+          } else {
+            const id=action==="rwconfirm"?s.pendingReward?.id:s.rewardIds?.[Number(action.slice(6))];
+            if(!id)return true;
+            const selected=s.rewards??[], checked=!selected.includes(id);
+            const plan=planRewardSelection(current.options,selected,id,checked);
+            if(plan.kind==="blocked") {await send(ctx,escapeHtml(plan.message));return true;}
+            const conflicts=plan.kind==="confirm"?plan.conflicts:[];
+            if(plan.kind==="confirm"&&(action!=="rwconfirm"||
+              JSON.stringify(conflicts)!==JSON.stringify(s.pendingReward?.conflicts)))patch={pendingReward:{id,conflicts}};
+            else patch={pendingReward:undefined,rewards:checked?[...selected.filter(x=>!conflicts.includes(x)),id]:selected.filter(x=>x!==id)};
+          }
+        } catch {await send(ctx,"برآورد تغییر کرده است. دوباره تلاش کنید.");return true;}
+      }
+      const next=await save(ctx,s,patch);
+      if(next)await render(ctx,next,cb?.message?.message_id);
+      return true;
+    }
     if(action==="close") {
       const next=await save(ctx,s,{stage:"paused",promptId:undefined});
       if(next)await show(ctx,"سبد ذخیره شد. برای ادامه، دکمه زیر را بزنید یا /shop را بفرستید.",
@@ -326,7 +445,8 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
       const next=await save(ctx,s,{stage:"done"});
       if(!next)return true;
       let url:string|null;
-      try {url=await createShopLink(ctx.db,s.lines,origin,ctx.user,s.mode);}
+      try {url=await createShopLink(ctx.db,s.lines,origin,ctx.user,s.mode,
+        s.quoteContext&&s.rewards?.length?{context:s.quoteContext,ids:s.rewards}:undefined);}
       catch {
         const restored=await save(ctx,next,{stage:"basket"});
         if(restored)await send(ctx,"ساخت لینک موقتاً ممکن نشد. سبد حفظ شده است؛ دوباره تلاش کنید.",
@@ -339,6 +459,9 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
         await send(ctx,"موجودی یا محدودیت سفارش تغییر کرده است. سبد حفظ شد؛ موارد را بررسی کنید.");
         return true;
       }
+      await ctx.db.collection<ShopDraft>("telegram_shop_drafts").deleteOne({
+        _id:s.draftId??s._id,owner:ctx.user,revision:{$lte:next.revision},
+      });
       await show(ctx,s.mode==="operator"
         ?"🔗 <b>لینک سفارش آماده شد</b>\nلینک تا ۲۴ ساعت معتبر است. مشتری پس از بازکردن لینک، نشانی و پرداخت را در سایت تکمیل می‌کند.\n\n<code>"+escapeHtml(url)+"</code>"
         :"🛍 <b>سبد آماده است</b>\nبرای بررسی نشانی و پرداخت به سایت بروید. قیمت و موجودی در سایت بررسی می‌شود.",
@@ -406,11 +529,16 @@ export async function handleTelegramShop(ctx:Context):Promise<boolean> {
   if(ctx.privateChat&&text&&!text.startsWith("/")) {
     const s=await ctx.db.collection<Session>("telegram_shop_sessions").findOne({
       owner:ctx.user,chat:ctx.chat,...(msg?.reply_to_message?{promptId:msg.reply_to_message.message_id}:{}),
-      stage:{$in:["search","custom"]},expiresAt:{$gt:new Date()},
+      stage:{$in:["search","custom","destination"]},expiresAt:{$gt:new Date()},
     },{sort:{expiresAt:-1}});
     if(!s)return false;
     if(s.mode==="operator"&&!ctx.operator)return true;
-    if(s.stage==="search") {
+    if(s.stage==="destination") {
+      const destination=parseShopDestination(text);
+      if(!destination){await send(ctx,"استان و شهر معتبر را مانند تهران، تهران وارد کنید.");return true;}
+      const next=await save(ctx,s,{stage:"carrier",destination,carrierId:undefined,rewards:[],quoteContext:undefined,promptId:undefined});
+      if(next)await render(ctx,next,next.menuMessageId);
+    } else if(s.stage==="search") {
       if(text.length<2||text.length>80){await send(ctx,"نام کالا را بین ۲ تا ۸۰ نویسه وارد کنید.");return true;}
       const next=await save(ctx,s,{stage:"products",query:text,page:0,categoryId:undefined,categoryName:undefined,promptId:undefined});
       if(next)await render(ctx,next,next.menuMessageId);

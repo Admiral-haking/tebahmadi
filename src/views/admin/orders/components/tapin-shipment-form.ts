@@ -10,12 +10,14 @@ type TapinWeightLine = {
   quantity?: number;
   requestedQty?: number;
   weightGrams?: number;
+  customGift?: boolean;
+  priceModel?: string;
 };
 
 /** Invoice snapshots store total weight for the full line, while the Tapin
  * form asks the admin for a per-unit weight. */
 export function storedTapinUnitWeight(line: TapinWeightLine): number {
-  const count = Math.max(1, Math.round(line.quantity ?? line.requestedQty ?? 1));
+  const count = line.customGift || line.priceModel === 'per_unit' ? 1 : Math.max(1, Math.round(line.quantity ?? line.requestedQty ?? 1));
   return Math.max(0, Math.round((line.weightGrams ?? 0) / count));
 }
 
@@ -30,9 +32,9 @@ export function calculateTapinProductWeight(
   return lines.reduce((sum, line) => {
     const key = line.variantId ?? line.sku;
     const override = key ? itemWeights[key] : undefined;
-    const count = Math.max(1, Math.round(line.quantity ?? line.requestedQty ?? 1));
+    const count = line.priceModel === 'per_unit' ? 1 : Math.max(1, Math.round(line.quantity ?? line.requestedQty ?? 1));
     const lineWeight = override === undefined
-      ? Math.max(0, Math.round(line.weightGrams ?? 0))
+      ? Math.max(0, Math.round(line.weightGrams ?? 0)) * (line.customGift ? count : 1)
       : Math.max(0, Math.round(override)) * count;
     return sum + lineWeight;
   }, 0);

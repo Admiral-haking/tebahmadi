@@ -5,7 +5,10 @@ type Phase =
   | "metadata"
   | "checkout.products"
   | "checkout.shipping"
-  | "checkout.campaign";
+  | "checkout.campaign"
+  | "tapin.request"
+  | "telegram.request"
+  | "payment.verify";
 export async function timed<T>(
   phase: Phase,
   work: () => Promise<T>,

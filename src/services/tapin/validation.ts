@@ -116,6 +116,8 @@ export const tapinShipmentQuoteRequestSchema = tapinManualInvoiceRequestSchema.e
 /** Editing an existing Tapin shipment requires a fresh, reviewed quote. */
 export const tapinShipmentEditRequestSchema = tapinShipmentQuoteRequestSchema.extend({
   recipient: tapinRecipientSchema,
+  description: z.string().trim().max(250).optional(),
+  reason: z.string().trim().min(5).max(250),
   expectedQuote: z.object({
     sendPrice: z.coerce.number().int().nonnegative(),
     totalPrice: z.coerce.number().int().nonnegative(),

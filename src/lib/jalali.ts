@@ -25,29 +25,21 @@ function div(a: number, b: number) {
 }
 
 export function jalaliToGregorian(jy: number, jm: number, jd: number): [number, number, number] {
-  jy += 1595;
-  let days = -355668 + 365 * jy + div(jy, 33) * 8 + div((jy % 33) + 3, 4) + jd;
-  days += jm < 7 ? (jm - 1) * 31 : (jm - 7) * 30 + 186;
-  let gy = 400 * div(days, 146097);
-  days %= 146097;
-  if (days > 36524) {
-    gy += 100 * div(--days, 36524);
-    days %= 36524;
-    if (days >= 365) days += 1;
+  // Invert the Gregorian conversion on UTC days. This also keeps leap-year
+  // behavior consistent in both directions.
+  let low = Math.floor(Date.UTC(jy + 621, 0, 1) / 86400000);
+  let high = Math.floor(Date.UTC(jy + 623, 0, 1) / 86400000);
+  const target = jy * 10000 + jm * 100 + jd;
+  while (low <= high) {
+    const mid = Math.floor((low + high) / 2);
+    const date = new Date(mid * 86400000);
+    const [y, m, d] = gregorianToJalali(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
+    const value = y * 10000 + m * 100 + d;
+    if (value === target) return [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()];
+    if (value < target) low = mid + 1;
+    else high = mid - 1;
   }
-  gy += 4 * div(days, 1461);
-  days %= 1461;
-  if (days > 365) {
-    gy += div(days - 1, 365);
-    days = (days - 1) % 365;
-  }
-  const gd = days + 1;
-  const salA = [0, 31, (gy % 4 === 0 && gy % 100 !== 0) || gy % 400 === 0 ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  let gm = 0;
-  while (gm < 13 && gd > salA[gm]) gm += 1;
-  let day = gd;
-  for (let i = 1; i < gm; i += 1) day -= salA[i];
-  return [gy, gm, day];
+  return [0, 0, 0];
 }
 
 export function gregorianToJalali(gy: number, gm: number, gd: number): [number, number, number] {
@@ -96,6 +88,7 @@ export function parseJalaliInput(value: string, withTime = false): string | null
   const jy = +m[1], jm = +m[2], jd = +m[3];
   if (jm < 1 || jm > 12 || jd < 1 || jd > 31) return null;
   const [gy, gm, gd] = jalaliToGregorian(jy, jm, jd);
+  if (!gy || !gm || !gd) return null;
   const datePart = `${gy}-${String(gm).padStart(2, "0")}-${String(gd).padStart(2, "0")}`;
   if (!withTime) return datePart;
   const hh = String(Math.min(23, +(m[4] ?? 0))).padStart(2, "0");

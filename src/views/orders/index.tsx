@@ -1,5 +1,6 @@
 'use client';
 
+import { postalTrackingUrl } from '@/services/tapin/tracking-link';
 import { useMemo, useRef, useState, useCallback, type ReactNode } from 'react';
 import useSWR from 'swr';
 import Link from 'next/link';
@@ -63,6 +64,7 @@ interface InvoiceLine {
 }
 
 interface Invoice {
+  customerMessages?:Array<{id:string;at:string;text:string}>;
   _id: string;
   number: string;
   status: InvoiceStatus;
@@ -1028,13 +1030,22 @@ export default function OrdersView() {
                               <Typography variant="caption" color="text.secondary">کد رهگیری</Typography>
                               <Typography dir="ltr" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>{trackingCode}</Typography>
                             </Box>
-                            <Button size="small" variant="outlined" startIcon={<ContentCopyRoundedIcon />}
-                              onClick={() => void copyShipmentBarcode(trackingCode)}>کپی کد</Button>
+                            <Stack direction="row" gap={1} flexWrap="wrap">
+                              <Button size="small" variant="outlined" startIcon={<ContentCopyRoundedIcon />}
+                                onClick={() => void copyShipmentBarcode(trackingCode)}>کپی کد</Button>
+                              {postalTrackingUrl(trackingCode) && <Button size="small" component="a"
+                                href={postalTrackingUrl(trackingCode)!} target="_blank" rel="noopener noreferrer">سامانه رهگیری پست</Button>}
+                            </Stack>
                           </Stack>
                         ) : null}
                       </Stack>
                     </Box>
 
+                    {!!order.customerMessages?.length && <Box component="section" aria-label="پیام‌های فروشگاه">
+                      <Typography variant="subtitle2" fontWeight={800}>پیام‌های فروشگاه</Typography>
+                      {order.customerMessages.map(message=><Typography key={message.id} variant="body2"
+                        sx={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',mt:1}}>{message.text}</Typography>)}
+                    </Box>}
                     <Box component="section" aria-label="اقلام سفارش">
                       <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 1.25 }}>اقلام سفارش</Typography>
                     <Stack
