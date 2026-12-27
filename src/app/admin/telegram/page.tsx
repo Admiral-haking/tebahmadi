@@ -93,8 +93,8 @@ export default function TelegramAdmin() {
     </section>
     <section><h2>تصاویر و گزارش‌ها</h2>
       <label>مقصد گزارش <select value={settings.reportDestination??0} onChange={e=>change({reportDestination:Number(e.target.value)})}>{settings.destinations.map((d,i)=><option key={i} value={i}>{d.chatId} {d.topicId}</option>)}</select></label>
-      <label><input type="checkbox" checked={settings.images} onChange={e=>change({images:e.target.checked})}/> ارسال تصاویر</label>{" "}
-      <label><input type="checkbox" checked={settings.gallery} onChange={e=>change({gallery:e.target.checked})}/> گالری</label>
+      <label><input type="checkbox" checked={settings.images} onChange={e=>change({images:e.target.checked})}/> ارسال خودکار تصویر اصلی هر کالا</label>{" "}
+      <label><input type="checkbox" checked={settings.gallery} onChange={e=>change({gallery:e.target.checked})}/> ارسال همه تصاویر در درخواست دستی گالری</label>
       <label>کیفیت JPEG <input type="number" min={1} max={100} value={settings.imageQuality} onChange={e=>change({imageQuality:Number(e.target.value)})}/></label>
       <p><label><input type="checkbox" checked={settings.checklistRequired??false} onChange={e=>change({checklistRequired:e.target.checked})}/> الزام چک‌لیست پیش از ثبت ارسال</label></p>
       {["daily","weekly","monthly"].map((r,i)=><label key={r}><input type="checkbox" checked={settings.reports.includes(r)} onChange={e=>change({reports:e.target.checked?[...settings.reports,r]:settings.reports.filter(x=>x!==r)})}/>{["روزانه","هفتگی","ماهانه"][i]}</label>)}

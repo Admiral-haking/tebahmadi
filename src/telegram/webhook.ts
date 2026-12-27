@@ -127,7 +127,19 @@ export async function handleUpdate(db:Db,input:unknown) {
   const shopOperator=settings.users.includes(user)&&settings.roles?.[user]==="operator";
   // Public shopping is private-only. Group entry requires a configured destination
   // and a registered operator for administrative actions.
-  if(privateUserChat||(configuredDestination&&settings.users.includes(user))) {
+  // An explicit administrative prompt takes precedence over a paused shop
+  // search when the operator types a normal message.
+  const plainAdminInput=privateUserChat&&settings.users.includes(user)&&Boolean(msg?.text&&!msg.text.startsWith("/")&&!msg.reply_to_message)&&
+    Boolean(await db.collection("telegram_callbacks").findOne({chat,topicId:null,operator:user,
+      action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(kind=>"input:"+kind)},expiresAt:{$gt:new Date()}}));
+  const cancelAdminInput=privateUserChat&&settings.users.includes(user)&&/^\/cancel(?:@\w+)?(?:\s|$)/i.test(msg?.text??"")&&
+    Boolean(await db.collection("telegram_callbacks").findOne({chat,topicId:null,operator:user,
+      action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(kind=>"input:"+kind)},expiresAt:{$gt:new Date()}}));
+  if(privateUserChat&&settings.users.includes(user)&&/^\/(?:start|menu|shop|neworder|search)(?:@\w+)?(?:\s|$)/i.test(msg?.text??"")) {
+    await db.collection("telegram_callbacks").deleteMany({chat,topicId:null,operator:user,
+      action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(k=>"input:"+k)}});
+  }
+  if(!plainAdminInput&&!cancelAdminInput&&(privateUserChat||(configuredDestination&&settings.users.includes(user)))) {
     const handled=await handleTelegramShop({db,token,settings,update,chat,user,privateChat:privateUserChat,
       groupAllowed:configuredDestination&&settings.users.includes(user),operator:shopOperator,topic});
     if(handled)return;
@@ -164,8 +176,10 @@ export async function handleUpdate(db:Db,input:unknown) {
             ?"شرح مشکل سفارش <code>"+orderLabel+"</code> را بنویسید."
             :prompt.text;
     const example=kind==="track"&&boundOrder?"نمونه: 0451234567":kind==="note"&&boundOrder?"نمونه: تماس با مشتری":kind==="assign"&&boundOrder?"نمونه: 496346732":kind==="issue"&&boundOrder?"نمونه: کمبود کالا":prompt.example;
+    if(!group)await db.collection("telegram_callbacks").deleteMany({chat,topicId:topic??null,operator:user,
+      action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(k=>"input:"+k)}});
     await db.collection("telegram_callbacks").insertOne({_id:nonce as never,chat,topicId:topic??null,operator:user,action:"input:"+kind,...context,expiresAt:new Date(Date.now()+300000)});
-    const sent=await telegram<TelegramMessage>(token,"sendMessage",{...target,text:text+"\n"+example+"\nبرای انصراف <code>/cancel</code> را بفرستید.",parse_mode:"HTML",reply_markup:{force_reply:true,selective:!group,input_field_placeholder:example.slice(0,64)}});
+    const sent=await telegram<TelegramMessage>(token,"sendMessage",{...target,text:text+"\n"+example+"\n"+(group?"به همین پیام پاسخ دهید.":"پاسخ را همین‌جا بنویسید.")+" برای انصراف <code>/cancel</code> را بفرستید.",parse_mode:"HTML",...(group?{reply_markup:{force_reply:true,selective:true,input_field_placeholder:example.slice(0,64)}}:{})});
     await db.collection("telegram_callbacks").updateOne({_id:nonce as never,chat,topicId:topic??null,operator:user},{$set:{promptMessageId:sent.message_id}});
   };
   const sendOrderDetails=async(order:Order)=>{
@@ -624,8 +638,8 @@ export async function handleUpdate(db:Db,input:unknown) {
     await send("ورودی جاری لغو شد.",{reply_markup:menuKeyboard(role,"home",group)});return;
   }
   let boundOrder:InputContext|undefined;
-  if(msg.reply_to_message&&!commandText.startsWith("/")) {
-    const replyQuery={chat,topicId:topic??null,operator:user,promptMessageId:msg.reply_to_message.message_id,action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(kind=>"input:"+kind)},expiresAt:{$gt:new Date()}};
+  if((msg.reply_to_message||plainAdminInput)&&!commandText.startsWith("/")) {
+    const replyQuery={chat,topicId:topic??null,operator:user,...(msg.reply_to_message?{promptMessageId:msg.reply_to_message.message_id}:{}),action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(kind=>"input:"+kind)},expiresAt:{$gt:new Date()}};
     const pending=await db.collection("telegram_callbacks").findOne(replyQuery);
     if(!pending)return;
     const kind=String(pending.action).slice("input:".length) as InputKind;

@@ -4,6 +4,7 @@ import { InvoiceModel } from "@/orders/models/Invoice";
 import ProductModel from "@/catalog/models/Product";
 import { telegram, TelegramError } from "./api";
 import { telegramPhotoBuffer } from "./photo";
+import { orderPhotoIds } from "./notification-policy";
 import { escapeHtml, eventLabels, formatTelegramVariant, renderOrderSummary, type Order, type EventKind } from "./order";
 import type { Settings } from "./config";
 import { documentKinds, makeDocument, makeInvoiceImages, type DocumentKind } from "./documents";
@@ -15,10 +16,10 @@ async function mediaItems(o:Order, gallery:boolean, financial:boolean, campaign:
   for(const l of lines) {
     const p=l.productId?await ProductModel.findById(l.productId).select("variants").lean():null;
     const variant=p?.variants.find(v=>String(v._id)===String(l.variantId));
-    const ids=[...(variant?.mediaIds??[]).map(String),...((l as {mediaId?:unknown}).mediaId?[String((l as {mediaId?:unknown}).mediaId)]:[])];
-    if(!ids.length)ids.push("fallback:"+String(l.productId??l.title));
-    for(const id of gallery?ids:ids.slice(0,1)) {
-      if(items.some(i=>i.id===id)&&gallery)continue;
+    const snapshot=(l as {mediaId?:unknown}).mediaId;
+    const ids=orderPhotoIds((variant?.mediaIds??[]).map(String),snapshot?String(snapshot):undefined,gallery);
+    for(const id of ids) {
+      if(items.some(i=>i.id===id))continue;
       const line=l as {title?:string;qty?:number;variantSummary?:string;unitPriceEffective?:number;retail?:number};
       items.push({id,caption:[l.gift?"🎁 هدیه":"📦 محصول",line.title,"تعداد: "+(line.qty??1),formatTelegramVariant(line.variantSummary),financial?"قیمت: "+(line.unitPriceEffective??line.retail??""):""].filter(Boolean).join(" | ").slice(0,900)});
     }
@@ -61,6 +62,8 @@ export async function deliver(db:Db,token:string,settings:Settings,job:Document)
     await telegram(token,"sendDocument",form);
     return;
   }
+  let main=state?.messageId as number|undefined;
+  if(!job.imagesOnly) {
   const base=(process.env.STORE_PUBLIC_URL??"").replace(/\/$/,"");
   const safeBase=/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(base)?base:"";
   const previous=await InvoiceModel.countDocuments({userId:raw.userId,createdAt:{$lt:raw.createdAt},status:"paid"});
@@ -84,7 +87,6 @@ export async function deliver(db:Db,token:string,settings:Settings,job:Document)
     }
   }
   const reply_markup={inline_keyboard:keyboard};
-  let main=state?.messageId as number|undefined;
   if(main) {
     try { await telegram(token,"editMessageText",{chat_id:job.chatId,message_id:main,text,parse_mode:"HTML",disable_web_page_preview:true,reply_markup}); }
     catch(e) {
@@ -102,19 +104,20 @@ export async function deliver(db:Db,token:string,settings:Settings,job:Document)
   }
   await states.updateOne({_id:stateId as never},{$set:{messageId:main,updatedAt:new Date()}},{upsert:true});
   if(kind!=="created"&&!job.replySent) {
-    await telegram(token,"sendMessage",{...target,reply_parameters:{message_id:main,allow_sending_without_reply:true},text:escapeHtml(eventLabels[kind]??kind)+(settings.fields.financial&&typeof job.amount==="number"?(kind==="payment_partial"?" | هزینه ارسال هنگام تحویل: ":" | ")+new Intl.NumberFormat("fa-IR").format(job.amount)+" تومان":""),parse_mode:"HTML"});
+    await telegram(token,"sendMessage",{...target,...((main)?{reply_parameters:{message_id:main,allow_sending_without_reply:true}}:{}),text:escapeHtml(eventLabels[kind]??kind)+(settings.fields.financial&&typeof job.amount==="number"?(kind==="payment_partial"?" | هزینه ارسال هنگام تحویل: ":" | ")+new Intl.NumberFormat("fa-IR").format(job.amount)+" تومان":""),parse_mode:"HTML"});
     await db.collection("telegram_outbox").updateOne({_id:job._id},{$set:{replySent:true}});
   }
+  }
   if((!settings.images&&!job.imagesOnly)||kind!=="created")return;
-  const items=await mediaItems(o,settings.gallery,settings.fields.financial,settings.fields.campaign);
-  const completed=new Set<number>(job.sentImages as number[]|undefined);
-  if(settings.gallery) {
+  const items=await mediaItems(o,Boolean(job.imagesOnly&&settings.gallery),settings.fields.financial,settings.fields.campaign);
+  const completed=new Set<number>([...((job.sentImages as number[]|undefined)??[]),...((job.skippedImages as number[]|undefined)??[])]);
+  if(items.length>1) {
     for(let offset=0;offset<items.length;offset+=10) {
       const group=items.slice(offset,offset+10).map((item,i)=>({item,index:offset+i})).filter(x=>!completed.has(x.index));
       if(group.length<2)continue;
       const form=new FormData();
       for(const [k,v] of Object.entries(target))form.set(k,String(v));
-      form.set("reply_parameters",JSON.stringify({message_id:main,allow_sending_without_reply:true}));
+      if(main)form.set("reply_parameters",JSON.stringify({message_id:main,allow_sending_without_reply:true}));
       const media:Array<{type:"photo";media:string;caption:string}>=[];
       let usable=true;
       for(const [i,{item}] of group.entries()) {
@@ -151,7 +154,7 @@ export async function deliver(db:Db,token:string,settings:Settings,job:Document)
     let sent:Message|undefined;
     try {
       if(cached?.fileId) {
-        try {sent=await telegram<Message>(token,"sendPhoto",{...target,photo:cached.fileId,caption:item.caption,reply_parameters:{message_id:main,allow_sending_without_reply:true}});}
+        try {sent=await telegram<Message>(token,"sendPhoto",{...target,photo:cached.fileId,caption:item.caption,...((main)?{reply_parameters:{message_id:main,allow_sending_without_reply:true}}:{})});}
         catch(e){if(!(e instanceof TelegramError)||e.code!==400)throw e;}
       }
       if(!sent) {
@@ -159,7 +162,7 @@ export async function deliver(db:Db,token:string,settings:Settings,job:Document)
         if(buffer) {
           const form=new FormData();
           for(const [k,v] of Object.entries(target))form.set(k,String(v));
-          form.set("reply_parameters",JSON.stringify({message_id:main,allow_sending_without_reply:true}));
+          if(main)form.set("reply_parameters",JSON.stringify({message_id:main,allow_sending_without_reply:true}));
           form.set("caption",item.caption);
           form.set("photo",new Blob([new Uint8Array(buffer)],{type:"image/jpeg"}),"product.jpg");
           sent=await telegram<Message>(token,"sendPhoto",form);
@@ -170,7 +173,12 @@ export async function deliver(db:Db,token:string,settings:Settings,job:Document)
     } catch(e) {
       if(!(e instanceof TelegramError)||e.code!==400)throw e;
     }
-    if(!sent)await telegram(token,"sendMessage",{...target,reply_parameters:{message_id:main,allow_sending_without_reply:true},text:item.caption});
+    // The order summary already contains the item. Missing or invalid photos
+    // must not turn into repeated text replies.
+    if(!sent) {
+      await db.collection("telegram_outbox").updateOne({_id:job._id},{$addToSet:{skippedImages:index}});
+      continue;
+    }
     await db.collection("telegram_outbox").updateOne({_id:job._id},{$addToSet:{sentImages:index}});
     await new Promise(resolve=>setTimeout(resolve,1100));
   }

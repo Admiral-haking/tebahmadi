@@ -6,6 +6,7 @@ import { getConfig, type Settings } from "./config";
 import { deliver } from "./worker";
 import { runReports } from "./reports";
 import type { DocumentKind } from "./documents";
+import { redundantNotification } from "./notification-policy";
 import { TelegramError, retryDelay } from "./api";
 
 export function jobId(orderId:string,eventId:string,destination:number) {
@@ -22,8 +23,17 @@ export async function reconcile(db:Db,settings:Settings,enabledAt:Date) {
   let count=0;
   for await (const raw of cursor) {
     const o=raw as unknown as Order;
-    for(const [sequence,ev] of orderEvents(o).entries()) {
+    const events=orderEvents(o);
+    for(const [sequence,ev] of events.entries()) {
       if(!settings.events.includes(ev.kind)||new Date(ev.at)<enabledAt||new Date(ev.at).getTime()<started.getTime()-settings.retentionDays*86400000)continue;
+      if(redundantNotification(ev.kind,ev.at,events,settings.events,settings.routes)) {
+        // Also cancel unsent jobs created by an older worker.
+        for(let destination=0;destination<settings.destinations.length;destination++) {
+          const id=jobId(String(o._id),ev.id,destination);
+          await jobs.updateOne({_id:id as never,state:"ready"},{$set:{state:"canceled"}});
+        }
+        continue;
+      }
       const primary=settings.routes[ev.kind]??0;
       const destinations=new Set([primary,...settings.destinations.flatMap((dest,index)=>dest.mirrorNotifications?[index]:[])]);
       for(const destination of destinations) {

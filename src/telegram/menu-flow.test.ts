@@ -47,6 +47,7 @@ function testDb() {
   return {collection(name:string) {
     const rows=stores.get(name)??[];stores.set(name,rows);
     return {
+      deleteMany:async(query:Doc)=>{for(let i=rows.length-1;i>=0;i--)if(matches(rows[i],query))rows.splice(i,1);},
       insertOne:async(doc:Doc)=>{rows.push(structuredClone(doc));return {insertedId:doc._id};},
       findOne:async(query:Doc)=>rows.find(doc=>matches(doc,query))??null,
       findOneAndDelete:async(query:Doc)=>{const index=rows.findIndex(doc=>matches(doc,query));return index<0?null:rows.splice(index,1)[0];},
@@ -272,7 +273,7 @@ describe("Telegram menu and private input flow",()=>{
     await handleUpdate(db,callback(42,42,track!.callback_data!));
     const prompt=apiCalls().filter(call=>call[1]==="sendMessage").at(-1)?.[2];
     expect(prompt?.text).toContain("INV-TEST-1");
-    expect(prompt?.reply_markup?.force_reply).toBe(true);
+    expect(prompt?.reply_markup?.force_reply).not.toBe(true);
     expect(stores.get("telegram_callbacks")?.some(record=>record.action==="input:track"&&record.orderId===mocks.order._id)).toBe(true);
     await handleUpdate(db,msg(42,42,"0451234567",{reply_to_message:{message_id:501}}));
     expect(mocks.progress).toHaveBeenCalledWith(mocks.order._id,"packaged-posted",{trackingCode:"0451234567"});
@@ -288,7 +289,7 @@ describe("Telegram menu and private input flow",()=>{
     await handleUpdate(db,msg(42,42,"/start p_"+url.split("start=p_")[1]));
     const privatePrompt=apiCalls().filter(call=>call[1]==="sendMessage"&&call[2]!.chat_id==="42").at(-1)?.[2];
     expect(privatePrompt?.text).toContain("INV-TEST-1");
-    expect(privatePrompt?.reply_markup?.force_reply).toBe(true);
+    expect(privatePrompt?.reply_markup?.force_reply).not.toBe(true);
     expect(privatePrompt?.text).toContain("کد رهگیری");
   });
 
@@ -344,17 +345,17 @@ describe("Telegram menu and private input flow",()=>{
     expect(apiCalls().some(call=>call[1]==="answerCallbackQuery"&&call[2]!.show_alert===true)).toBe(true);
   });
 
-  it("prompts privately with ForceReply when a detail action needs an order number",async()=>{
+  it("prompts privately without forcing a reply when a detail action needs an order number",async()=>{
     const db=testDb();
     await handleUpdate(db,callback(42,42,"menu:action:order"));
     const sent=apiBody("sendMessage");
-    expect(sent.reply_markup).toMatchObject({force_reply:true});
+    expect(sent.reply_markup?.force_reply).not.toBe(true);
     expect(stores.get("telegram_callbacks")?.[0]).toMatchObject({chat:"42",operator:"42",action:"input:order",promptMessageId:501});
   });
 
   it.each(["order","check","pack","packed","track","confirm","issue","note","assign"] as const)("creates a private prompt for the %s menu action",async kind=>{
     await handleUpdate(testDb(),callback(42,42,"menu:action:"+kind));
-    expect(apiBody("sendMessage").reply_markup?.force_reply).toBe(true);
+    expect(apiBody("sendMessage").reply_markup?.force_reply).not.toBe(true);
     expect(stores.get("telegram_callbacks")?.some(record=>record.action==="input:"+kind)).toBe(true);
   });
 
@@ -362,6 +363,14 @@ describe("Telegram menu and private input flow",()=>{
     await handleUpdate(testDb(),msg(42,42,"/track INV-TEST-1 invalid code"));
     expect(apiBody("sendMessage").text).toContain("قالب فرمان درست نیست");
     expect(apiBody("sendMessage").text).toContain("نمونه:");
+  });
+
+  it("accepts a plain private input without trapping the user in reply mode",async()=>{
+    const db=testDb();
+    await handleUpdate(db,callback(42,42,"menu:action:order"));
+    await handleUpdate(db,msg(42,42,"INV-TEST-1"));
+    expect(mocks.invoiceFindOne).toHaveBeenCalledWith({number:"INV-TEST-1"});
+    expect(stores.get("telegram_callbacks")?.some(record=>record.action==="input:order")).toBe(false);
   });
 
   it("does not consume a prompt when the reply message id is different",async()=>{
@@ -461,7 +470,7 @@ describe("Telegram menu and private input flow",()=>{
     expect(link).toMatch(/^https:\/\/t\.me\/tebahmadi_bot\?start=p_[a-f0-9]{32}$/);
     const nonce=link.split("start=p_")[1];
     await handleUpdate(db,msg(42,42,"/start p_"+nonce));
-    expect(apiCalls().filter(call=>call[1]==="sendMessage").at(-1)?.[2]?.reply_markup?.force_reply).toBe(true);
+    expect(apiCalls().filter(call=>call[1]==="sendMessage").at(-1)?.[2]?.reply_markup?.force_reply).not.toBe(true);
     expect(apiCalls().filter(call=>call[1]==="sendMessage"&&call[2]!.chat_id==="-123")).toHaveLength(0);
   });
 
