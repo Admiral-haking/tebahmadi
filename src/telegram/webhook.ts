@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Db } from "mongodb";
 import { z } from "zod";
+import { normalizeDigits } from "@/lib/format";
 import { InvoiceModel } from "@/orders/models/Invoice";
 import ProductModel from "@/catalog/models/Product";
 import { updateInvoiceProgress } from "@/orders/services/invoiceService";
@@ -176,10 +177,12 @@ export async function handleUpdate(db:Db,input:unknown) {
             ?"شرح مشکل سفارش <code>"+orderLabel+"</code> را بنویسید."
             :prompt.text;
     const example=kind==="track"&&boundOrder?"نمونه: 0451234567":kind==="note"&&boundOrder?"نمونه: تماس با مشتری":kind==="assign"&&boundOrder?"نمونه: 496346732":kind==="issue"&&boundOrder?"نمونه: کمبود کالا":prompt.example;
-    if(!group)await db.collection("telegram_callbacks").deleteMany({chat,topicId:topic??null,operator:user,
-      action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(k=>"input:"+k)}});
+    // Plain tracking input in an authorized group belongs to the most recent
+    // tracking prompt for this operator and topic.
+    if(!group||kind==="track")await db.collection("telegram_callbacks").deleteMany({chat,topicId:topic??null,operator:user,
+      action:group?"input:track":{$in:(Object.keys(inputPrompts) as InputKind[]).map(k=>"input:"+k)}});
     await db.collection("telegram_callbacks").insertOne({_id:nonce as never,chat,topicId:topic??null,operator:user,action:"input:"+kind,...context,expiresAt:new Date(Date.now()+300000)});
-    const sent=await telegram<TelegramMessage>(token,"sendMessage",{...target,text:text+"\n"+example+"\n"+(group?"به همین پیام پاسخ دهید.":"پاسخ را همین‌جا بنویسید.")+" برای انصراف <code>/cancel</code> را بفرستید.",parse_mode:"HTML",...(group?{reply_markup:{force_reply:true,selective:true,input_field_placeholder:example.slice(0,64)}}:{})});
+    const sent=await telegram<TelegramMessage>(token,"sendMessage",{...target,text:text+"\n"+example+"\n"+(group?(kind==="track"&&boundOrder?"کد را همین‌جا بنویسید یا به این پیام پاسخ دهید.":"به همین پیام پاسخ دهید."):"پاسخ را همین‌جا بنویسید.")+" برای انصراف <code>/cancel</code> را بفرستید.",parse_mode:"HTML",...(group?{reply_markup:{force_reply:true,selective:true,input_field_placeholder:example.slice(0,64)}}:{})});
     await db.collection("telegram_callbacks").updateOne({_id:nonce as never,chat,topicId:topic??null,operator:user},{$set:{promptMessageId:sent.message_id}});
   };
   const sendOrderDetails=async(order:Order)=>{
@@ -638,14 +641,19 @@ export async function handleUpdate(db:Db,input:unknown) {
     await send("ورودی جاری لغو شد.",{reply_markup:menuKeyboard(role,"home",group)});return;
   }
   let boundOrder:InputContext|undefined;
-  if((msg.reply_to_message||plainAdminInput)&&!commandText.startsWith("/")) {
-    const replyQuery={chat,topicId:topic??null,operator:user,...(msg.reply_to_message?{promptMessageId:msg.reply_to_message.message_id}:{}),action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(kind=>"input:"+kind)},expiresAt:{$gt:new Date()}};
+  const normalizedTracking=normalizeDigits(commandText);
+  // Telegram may deliver a typed barcode without a reply reference. Only
+  // accept it for an authorized packer in an explicitly enabled group.
+  const plainGroupTracking=fullGroup&&canPack&&!msg.reply_to_message&&/^\d{4,80}$/.test(normalizedTracking);
+  if((msg.reply_to_message||plainAdminInput||plainGroupTracking)&&!commandText.startsWith("/")) {
+    const replyQuery={chat,topicId:topic??null,operator:user,...(msg.reply_to_message?{promptMessageId:msg.reply_to_message.message_id}:{}),action:plainGroupTracking?"input:track":{$in:(Object.keys(inputPrompts) as InputKind[]).map(kind=>"input:"+kind)},expiresAt:{$gt:new Date()}};
     const pending=await db.collection("telegram_callbacks").findOne(replyQuery);
     if(!pending)return;
     const kind=String(pending.action).slice("input:".length) as InputKind;
+    const input=kind==="track"?normalizedTracking:msg.text;
     const context:InputContext={orderId:pending.orderId,orderNumber:typeof pending.orderNumber==="string"?pending.orderNumber:undefined};
     const hasBoundOrder=Boolean(context.orderId||context.orderNumber);
-    if(!validInput(kind,msg.text,settings.users,hasBoundOrder)) {
+    if(!validInput(kind,input,settings.users,hasBoundOrder)) {
       const example=kind==="track"&&hasBoundOrder?"نمونه: 0451234567":kind==="assign"&&hasBoundOrder?"نمونه: 496346732":kind==="note"&&hasBoundOrder?"نمونه: تماس با مشتری":kind==="issue"&&hasBoundOrder?"نمونه: کمبود کالا":inputPrompts[kind].example;
       await send("قالب ورودی درست نیست. "+example);
       return;
@@ -658,6 +666,7 @@ export async function handleUpdate(db:Db,input:unknown) {
   }
   const [command,...args]=commandText.split(/\s+/);
   const cmd=command.split("@")[0].toLowerCase(), query=args.join(" ").slice(0,100);
+  if(cmd==="/track"&&args.length===2)args[1]=normalizeDigits(args[1]);
   if(cmd==="/start"&&/^p_[a-f0-9]{32}$/.test(args[0]??"")) {
     if(!group&&chat===user) {
       const continuation=await db.collection("telegram_callbacks").findOneAndDelete({_id:args[0].slice(2) as never,operator:user,action:{$in:(Object.keys(inputPrompts) as InputKind[]).map(kind=>"continue:"+kind)},expiresAt:{$gt:new Date()}});
@@ -718,7 +727,8 @@ export async function handleUpdate(db:Db,input:unknown) {
     if(!order){await send("سفارش یافت نشد");return;}
     const result=await updateInvoiceProgress(String(order._id),"packaged-posted",{trackingCode:args[1]});
     await writeTelegramAudit(db,{action:"tracking",orderId:order._id,user,chat,ok:result.ok,at:new Date()});
-    await send(result.ok?"رهگیری ثبت شد":"ثبت رهگیری مجاز نیست");return;
+    const reasons:Record<string,string>={packing_checklist_incomplete:"چک‌لیست بسته‌بندی کامل نشده است. ابتدا آن را تکمیل کنید.",status_not_paid:"سفارش پرداخت نشده است.",invoice_frozen:"سفارش برای بررسی مسدود است.",invalid_progress_transition:"مرحله فعلی سفارش اجازه ثبت ارسال را نمی‌دهد.",tracking_code_required:"کد رهگیری معتبر وارد کنید."};
+    await send(result.ok?"رهگیری ثبت شد":(reasons[(result as {reason?:string}).reason??""]??"ثبت رهگیری مجاز نیست؛ وضعیت سفارش را بررسی کنید."));return;
   }
   if(cmd==="/check") {
     const order=boundOrder?.orderId?await InvoiceModel.findById(boundOrder.orderId).lean():await InvoiceModel.findOne({number:args[0]}).lean();

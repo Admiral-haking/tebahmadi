@@ -280,6 +280,27 @@ describe("Telegram menu and private input flow",()=>{
     expect(apiCalls().filter(call=>call[1]==="sendMessage").at(-1)?.[2]?.text).toContain("رهگیری ثبت شد");
   });
 
+  it("accepts a plain tracking number after a group prompt for the same operator and topic",async()=>{
+    const db=testDb();
+    (mocks.config.settings.destinations as Array<{chatId:string;showCustomerDetails?:boolean}>).push({chatId:"-1006015183896",showCustomerDetails:true});
+    await handleUpdate(db,msg(-1006015183896,42,"/order INV-TEST-1",{message_thread_id:9}));
+    const track=apiBody("sendMessage").reply_markup?.inline_keyboard?.flat().find(b=>b.text?.includes("ثبت کد رهگیری"));
+    await handleUpdate(db,callback(-1006015183896,42,track!.callback_data!,15,9));
+    await handleUpdate(db,msg(-1006015183896,42,"۰۴۵۱۵۰۵۲۸۲۰۴۵۲۸۶۳۰۰۷۵۱۴۷",{message_thread_id:9}));
+    expect(mocks.progress).toHaveBeenCalledWith(mocks.order._id,"packaged-posted",{trackingCode:"045150528204528630075147"});
+    expect(apiCalls().filter(c=>c[1]==="sendMessage").at(-1)?.[2].text).toContain("رهگیری ثبت شد");
+  });
+
+  it("does not consume group tracking from another user or topic",async()=>{
+    const db=testDb();
+    (mocks.config.settings.destinations as Array<{chatId:string;showCustomerDetails?:boolean}>).push({chatId:"-1006015183896",showCustomerDetails:true});
+    stores.set("telegram_callbacks",[{_id:"a".repeat(32),chat:"-1006015183896",topicId:9,operator:"42",action:"input:track",orderId:mocks.order._id,orderNumber:"INV-TEST-1",expiresAt:new Date(Date.now()+60000)}]);
+    await handleUpdate(db,msg(-1006015183896,77,"045150528204528630075147",{message_thread_id:9}));
+    await handleUpdate(db,msg(-1006015183896,42,"045150528204528630075147",{message_thread_id:8}));
+    expect(mocks.progress).not.toHaveBeenCalled();
+    expect(stores.get("telegram_callbacks")).toHaveLength(1);
+  });
+
   it("continues a group tracking command privately with the order already selected",async()=>{
     const db=testDb();
     await handleUpdate(db,msg(-123,42,"/track INV-TEST-1"));
