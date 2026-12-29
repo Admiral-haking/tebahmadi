@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { definition } from '@/campaigns/definition';
+import { definition, scenario } from '@/campaigns/definition';
 import { campaignBriefSchema } from '@/campaigns/brief';
 import { INVOICE_PROGRESS_STATES } from '@/orders/constants/progress';
 import {
@@ -119,6 +119,7 @@ const safeOrderIdentifier = z.string().trim().min(5).max(64).refine((value) => {
 
 export const assistantMcpActionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('campaigns.list'), slug: campaignSlug.optional() }),
+  z.strictObject({ action: z.literal('campaigns.get'), slug: campaignSlug, version: z.int().positive().optional() }),
   z.strictObject({
     action: z.literal('campaigns.preview'),
     brief: campaignBriefSchema,
@@ -129,6 +130,7 @@ export const assistantMcpActionSchema = z.discriminatedUnion('action', [
     shipping: z.int().nonnegative(),
     at: z.iso.datetime(),
   }),
+  z.strictObject({ action: z.literal('campaigns.simulate'), definition, input: scenario }),
   z.strictObject({ action: z.literal('products.search'), query: boundedQuery }),
   z.strictObject({ action: z.literal('orders.search'), query: safeOrderIdentifier }),
   z.strictObject({ action: z.literal('tapin.refresh'), invoiceId: objectId }),

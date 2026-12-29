@@ -46,7 +46,7 @@ function result(data) {
 function createServer() {
   const server = new McpServer({ name: 'tab-ahmadi-assistant', version: '1.0.0' }, { capabilities: { tools: {} } });
   const register = (name, description, inputSchema, action) => {
-    const readOnly = !['plan_create', 'campaigns_save_plan'].includes(name);
+    const readOnly = !['plan_create', 'campaigns_save_plan', 'campaigns_save_definition_plan'].includes(name);
     return server.registerTool(name, {
       title: name,
       description,
@@ -63,6 +63,9 @@ function createServer() {
   register('campaigns_list', 'فهرست نسخه‌های جشنواره را بخوان؛ هیچ تغییری ایجاد نمی‌کند.',
     z.object({ slug: z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/).optional() }),
     ({ slug }) => ({ action: 'campaigns.list', ...(slug ? { slug } : {}) }));
+  register('campaigns_get', 'تعریف کامل آخرین نسخهٔ یک جشنواره یا نسخهٔ مشخص را برای بازبینی و ویرایش بخوان؛ هیچ چیزی ذخیره یا فعال نمی‌شود.',
+    z.object({ slug: z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/), version: z.number().int().positive().optional() }),
+    ({ slug, version }) => ({ action: 'campaigns.get', slug, ...(version ? { version } : {}) }));
   register('campaigns_preview', 'یک تعریف کامل جشنواره را با سبد نمونه و موجودی فعلی بررسی کن؛ پیش‌نمایش چیزی را ذخیره یا فعال نمی‌کند.',
     z.object({
       brief: z.record(z.string(), z.unknown()), version: z.number().int().nonnegative(),
@@ -71,9 +74,16 @@ function createServer() {
       at: z.iso.datetime(),
     }),
     (input) => ({ action: 'campaigns.preview', ...input }));
+  register('campaigns_simulate', 'تعریف کامل موتور جشنواره را با سناریوی دقیق داده‌شده شبیه‌سازی کن؛ هیچ چیزی ذخیره یا فعال نمی‌شود. موجودی نمونه را در input.stock بفرست.',
+    z.object({ definition: z.record(z.string(), z.unknown()), input: z.record(z.string(), z.unknown()) }),
+    ({ definition, input }) => ({ action: 'campaigns.simulate', definition, input }));
   register('campaigns_save_plan', 'تعریف جشنواره را به نسخهٔ فروشگاه تبدیل و فقط یک طرح بازبینی می‌سازد. مدیر باید پیش‌نمایش را در پنل ببیند و طرح را تأیید کند.',
     z.object({ summaryFa: z.string().trim().min(4).max(500), expected: z.number().int().nonnegative(), brief: z.record(z.string(), z.unknown()) }),
     ({ summaryFa, expected, brief }) => ({ action: 'plans.create', summaryFa, operation: { type: 'campaign.saveBrief', expected, brief } }));
+  register('campaigns_save_definition_plan', 'تعریف کامل موتور جشنواره را به نسخهٔ فروشگاه تبدیل و فقط طرح بازبینی می‌سازد؛ شامل قانون‌های پیشرفته، شاخه‌ها و سناریوها. مدیر باید طرح را در پنل مرور و تأیید کند.',
+    z.object({ summaryFa: z.string().trim().min(4).max(500), expected: z.number().int().nonnegative(), definition: z.record(z.string(), z.unknown()) }),
+    ({ summaryFa, expected, definition }) => ({ action: 'plans.create', summaryFa,
+      operation: { type: 'campaign.save', expected, data: definition } }));
   register('products_search', 'کالاها را با نام یا شناسهٔ غیرحساس جست‌وجو کن.',
     z.object({ query: z.string().trim().min(2).max(100) }),
     ({ query }) => ({ action: 'products.search', query }));

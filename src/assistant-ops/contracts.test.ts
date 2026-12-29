@@ -1,6 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import { assistantMcpActionSchema, assistantOperationSchema } from './contracts';
 
+const advancedCampaign = {
+  schema: 1,
+  slug: 'winter-campaign',
+  title: 'جشنواره زمستانی',
+  headline: 'هدیه برای خرید شما',
+  start: null,
+  end: null,
+  freight: null,
+  prices: [],
+  groups: [{
+    id: 'g1', title: 'جایزه‌ها', policy: 'cumulative', limit: 1, lock: false,
+    rules: [{
+      id: 'r1', title: 'هدیهٔ دستی', description: '', tier: 0, priority: 0, weight: 1,
+      join: 'all', branches: [{ id: 'b1', title: 'خرید', join: 'all', count: 0 }], count: 0,
+      conditions: [{ parent: 'b1', field: 'subtotal', math: 'identity', operand: 0, op: 'gte', value: 2500000 }],
+      requires: [], excludes: [], replaces: [], action: 'gift', amount: 0, cap: 0, cost: 10000,
+      giftSource: 'custom', giftQuantity: 1, giftStock: 4, giftWeightGrams: 20,
+      base: 'subtotal', sku: 'MANUAL-GIFT-winter',
+    }],
+  }],
+  scenarios: [],
+};
+
+const advancedScenario = {
+  values: { subtotal: 3000000, eligible: 3000000, quantity: 1, shipping: 179000,
+    spent: 0, budget: 1000000, orders: 0, weight: 200, participations: 0 },
+  quantities: {}, selected: [], confirmed: [], stock: { r1: 4 }, draw: 0,
+  at: '2026-12-29T08:30:00.000Z', target: { guest: true, lines: [] },
+};
+
 describe('assistant operation contracts', () => {
   it('accepts named, allow-listed draft operations only', () => {
     expect(assistantOperationSchema.safeParse({
@@ -92,6 +122,24 @@ describe('assistant operation contracts', () => {
       action: 'campaigns.preview', brief, version: 0, amount: -1, quantity: 2,
       budget: 1000000, shipping: 179000, at: '2026-12-29T08:30:00.000Z',
     }).success).toBe(false);
+  });
+
+  it('lets Codex read a saved campaign definition without reducing it to a summary', () => {
+    expect(assistantMcpActionSchema.safeParse({
+      action: 'campaigns.get', slug: 'winter-campaign', version: 3,
+    }).success).toBe(true);
+    expect(assistantMcpActionSchema.safeParse({
+      action: 'campaigns.get', slug: 'Winter Campaign', version: 0,
+    }).success).toBe(false);
+  });
+
+  it('accepts full definitions and engine scenarios for advanced Codex simulation', () => {
+    expect(assistantOperationSchema.safeParse({
+      type: 'campaign.save', expected: 3, data: advancedCampaign,
+    }).success).toBe(true);
+    expect(assistantMcpActionSchema.safeParse({
+      action: 'campaigns.simulate', definition: advancedCampaign, input: advancedScenario,
+    }).success).toBe(true);
   });
 
   it('allows only the fixed MCP read, plan, and status actions', () => {

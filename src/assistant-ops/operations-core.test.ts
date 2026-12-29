@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { assistantActionScopes, assistantActionPermissions, publicCampaignSummary, publicOrderSummary,
   tapinRecipientFromAddressSnapshot, tapinRecipientSnapshotFingerprint } from './operations-core';
+import { assistantMcpActionSchema } from './contracts';
+import { emptyScenario } from '@/campaigns/templates';
+import { yalda } from '@/campaigns/__fixtures__/yalda';
 
 describe('assistant operation boundaries', () => {
   it('requires both the scoped Codex capability and the current site permission', () => {
@@ -23,6 +26,15 @@ describe('assistant operation boundaries', () => {
       start: null, end: null, freight: null, prices: [], groups: [],
     }, version: 0, amount: 0, quantity: 0, budget: 0, shipping: 0, at: '2026-12-29T08:30:00.000Z' }))
       .toEqual(['promotions:write']);
+  });
+
+  it('keeps full-definition reads and simulations limited to campaign read scope', () => {
+    const read = assistantMcpActionSchema.parse({ action: 'campaigns.get', slug: 'winter-campaign' });
+    const simulate = assistantMcpActionSchema.parse({ action: 'campaigns.simulate', definition: yalda, input: emptyScenario() });
+    expect(assistantActionScopes(read)).toEqual(['campaigns:read']);
+    expect(assistantActionPermissions(read)).toEqual(['promotions:write']);
+    expect(assistantActionScopes(simulate)).toEqual(['campaigns:read']);
+    expect(assistantActionPermissions(simulate)).toEqual(['promotions:write']);
   });
 
   it('does not expose customer contact or address fields in an order summary', () => {

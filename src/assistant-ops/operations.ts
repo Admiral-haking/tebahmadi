@@ -14,6 +14,8 @@ import { advanceTapinInvoiceProgress } from '@/services/tapin/sync';
 import { tapinStatusLabel } from '@/services/tapin/statuses';
 import { toCampaignDefinition } from '@/campaigns/brief';
 import { previewCampaign } from '@/campaigns/preview';
+import { definition } from '@/campaigns/definition';
+import { evaluate } from '@/campaigns/evaluate';
 
 export type AssistantOperationResult = { ok: true; summaryFa: string; details?: Record<string, unknown> } | { ok: false; summaryFa: string };
 
@@ -154,6 +156,26 @@ async function invoiceByAssistantIdentifier(identifier: string) {
 export async function executeAssistantReadAction(
   action: Exclude<AssistantMcpAction, { action: 'plans.create' | 'plans.status' }>,
 ): Promise<Record<string, unknown>> {
+  if (action.action === 'campaigns.get') {
+    const revision = await readVersion(action.slug, action.version);
+    if (!revision) return { campaign: null };
+    const data = definition.parse(revision.data);
+    const createdAt = revision.created instanceof Date && Number.isFinite(revision.created.getTime())
+      ? revision.created.toISOString()
+      : undefined;
+    return { campaign: {
+      slug: revision.slug,
+      version: revision.version,
+      title: data.title,
+      operation: revision.operation,
+      live: revision.live,
+      ...(createdAt ? { createdAt } : {}),
+      data,
+    } };
+  }
+  if (action.action === 'campaigns.simulate') {
+    return { simulation: evaluate(action.definition, action.input) };
+  }
   if (action.action === 'campaigns.preview') {
     const mongo = await connectMongoose();
     const data = toCampaignDefinition(action.brief);
