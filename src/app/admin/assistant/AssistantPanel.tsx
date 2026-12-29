@@ -42,6 +42,12 @@ function previewRows(operation: AssistantOperation): Array<[string, string]> {
       ['جشنواره', operation.data.title], ['شناسه', operation.data.slug], ['قیمت‌گذاری ویژه', `${operation.data.prices.length} مورد`],
       ['گروه‌های جایزه', `${operation.data.groups.length} گروه`], ['وضعیت', 'ذخیره به‌صورت نسخه؛ هنوز منتشر یا فعال نمی‌شود'],
     ];
+    case 'campaign.saveBrief': return [
+      ['جشنواره', operation.brief.title], ['شناسه', operation.brief.slug],
+      ['قیمت‌گذاری ویژه', `${operation.brief.prices.length} مورد`],
+      ['گروه‌های جایزه', `${operation.brief.groups.length} گروه`],
+      ['وضعیت', 'ذخیره به‌صورت نسخه؛ هنوز منتشر یا فعال نمی‌شود'],
+    ];
     case 'campaign.enable': return [['جشنواره', operation.slug], ['نسخه', String(operation.version)],
       ['بودجه', money(operation.config.budget)], ['مدت', `${operation.config.minutes} دقیقه`], ['بازپرداخت', operation.config.refund]];
     case 'campaign.stop': return [['جشنواره', operation.slug], ['نسخه', String(operation.version)], ['عمل', 'توقف سبد جشنواره']];
@@ -73,6 +79,8 @@ const REVIEW_KEYS: Record<string, string> = {
   maximumOrderQuantity: 'حداکثر سفارش', mediaIds: 'تصاویر', barcode: 'بارکد', active: 'فعال', categories: 'دسته‌ها',
   showInCart: 'نمایش در سبد', status: 'وضعیت', start: 'شروع', end: 'پایان', freight: 'هزینهٔ ارسال',
   prices: 'قیمت‌های ویژه', name: 'نام کالا', groups: 'شرایط و هدایا', policy: 'روش انتخاب', limit: 'سقف انتخاب',
+  mode: 'روش اعطای جایزه', minimum: 'حداقل انتخاب', maximum: 'حداکثر انتخاب', kind: 'نوع جایزه',
+  operator: 'مقایسه', retailValue: 'ارزش هدیه',
   minSelections: 'حداقل انتخاب', lock: 'قفل گروه', rules: 'قانون‌ها', id: 'شناسه', priority: 'اولویت',
   weight: 'وزن', join: 'رابط شرط‌ها', branches: 'گروه‌های شرطی', count: 'تعداد', parent: 'وابسته به',
   tier: 'سطح', conditions: 'شرایط', field: 'موضوع شرط', math: 'نحوه محاسبه', operand: 'مقدار پایه',
@@ -97,11 +105,14 @@ const REVIEW_KEYS: Record<string, string> = {
   guestRewards: 'هدیهٔ مهمان', giftFreightCap: 'سقف ارسال هدیه', minutes: 'مدت (دقیقه)', coupons: 'کد تخفیف',
 };
 const REVIEW_VALUES: Record<string, Record<string, string>> = {
-  operation: { 'campaign.save': 'ذخیرهٔ نسخهٔ جشنواره', 'campaign.enable': 'فعال‌سازی سبد جشنواره', 'campaign.stop': 'توقف سبد جشنواره',
+  operation: { 'campaign.save': 'ذخیرهٔ نسخهٔ جشنواره', 'campaign.saveBrief': 'ذخیرهٔ نسخهٔ جشنواره', 'campaign.enable': 'فعال‌سازی سبد جشنواره', 'campaign.stop': 'توقف سبد جشنواره',
     'product.create': 'ساخت پیش‌نویس کالا', 'product.update': 'ویرایش کالا', 'order.progress': 'تغییر مرحلهٔ سفارش',
     'tapin.register': 'ثبت مرسوله در تاپین', 'tapin.edit': 'ویرایش مرسوله در تاپین', 'tapin.status': 'تغییر وضعیت تاپین' },
   status: { draft: 'پیش‌نویس', active: 'فعال', archived: 'بایگانی‌شده' },
   operationKind: { save: 'ذخیرهٔ نسخه', publish: 'انتشار', pause: 'توقف' },
+  mode: { automatic: 'اعطای خودکار', choice: 'انتخاب مشتری' },
+  kind: { catalog: 'کالای فروشگاه', custom: 'گیفت دستی', fixed: 'تخفیف مبلغی', percent: 'تخفیف درصدی', shipping: 'ارسال رایگان', message: 'پیام' },
+  operator: { gte: 'حداقل', lte: 'حداکثر', eq: 'برابر', ne: 'نابرابر', gt: 'بیشتر', lt: 'کمتر' },
   action: { fixed: 'تخفیف ثابت', percent: 'تخفیف درصدی', shipping: 'تخفیف ارسال', gift: 'هدیهٔ کالا', message: 'نمایش پیام' },
   policy: { cumulative: 'تجمیعی', exclusive: 'انحصاری', highest: 'بالاترین سطح', lowest: 'پایین‌ترین سطح', first: 'اولین', last: 'آخرین',
     priority: 'اولویت', choice: 'انتخاب مشتری', best: 'بیشترین منفعت', cheapest: 'کمترین هزینه', random: 'تصادفی', weighted: 'وزن‌دار',
@@ -119,7 +130,9 @@ const REVIEW_VALUES: Record<string, Record<string, string>> = {
 };
 
 function reviewDetails(operation: AssistantOperation): string {
-  const raw = operation.type === 'campaign.save'
+  const raw = operation.type === 'campaign.saveBrief'
+    ? { 'عملیات': 'ذخیرهٔ نسخهٔ جشنواره', brief: operation.brief, expected: operation.expected }
+    : operation.type === 'campaign.save'
     ? { 'عملیات': 'ذخیرهٔ نسخهٔ جشنواره', ...operation.data, expected: operation.expected }
     : operation.type === 'campaign.enable'
       ? { 'عملیات': 'فعال‌سازی سبد جشنواره', slug: operation.slug, version: operation.version, ...operation.config }

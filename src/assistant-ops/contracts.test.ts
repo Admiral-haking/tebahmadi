@@ -70,6 +70,30 @@ describe('assistant operation contracts', () => {
     } }).success).toBe(false);
   });
 
+  it('accepts a complete campaign brief for a reviewed Codex plan', () => {
+    const brief = {
+      schema: 1, slug: 'winter-campaign', title: 'جشنواره زمستانی', headline: 'هدیه برای خرید شما',
+      start: null, end: null, freight: null, prices: [], groups: [],
+    };
+    expect(assistantOperationSchema.safeParse({ type: 'campaign.saveBrief', expected: 0, brief }).success).toBe(true);
+    expect(assistantOperationSchema.safeParse({ type: 'campaign.saveBrief', expected: 0, brief: { ...brief, unexpected: true } }).success).toBe(false);
+  });
+
+  it('accepts a read-only campaign preview action with a full synthetic basket', () => {
+    const brief = {
+      schema: 1, slug: 'winter-campaign', title: 'جشنواره زمستانی', headline: 'هدیه برای خرید شما',
+      start: null, end: null, freight: null, prices: [], groups: [],
+    };
+    expect(assistantMcpActionSchema.safeParse({
+      action: 'campaigns.preview', brief, version: 0, amount: 2500000, quantity: 2,
+      budget: 1000000, shipping: 179000, at: '2026-12-29T08:30:00.000Z',
+    }).success).toBe(true);
+    expect(assistantMcpActionSchema.safeParse({
+      action: 'campaigns.preview', brief, version: 0, amount: -1, quantity: 2,
+      budget: 1000000, shipping: 179000, at: '2026-12-29T08:30:00.000Z',
+    }).success).toBe(false);
+  });
+
   it('allows only the fixed MCP read, plan, and status actions', () => {
     expect(assistantMcpActionSchema.safeParse({ action: 'campaigns.list' }).success).toBe(true);
     expect(assistantMcpActionSchema.safeParse({ action: 'orders.search', query: 'INV-2026' }).success).toBe(true);

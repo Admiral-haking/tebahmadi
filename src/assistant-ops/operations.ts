@@ -12,6 +12,8 @@ import { getTapinOrder } from '@/services/tapin/orders';
 import { persistTapinStatus } from '@/services/tapin/persist-status';
 import { advanceTapinInvoiceProgress } from '@/services/tapin/sync';
 import { tapinStatusLabel } from '@/services/tapin/statuses';
+import { toCampaignDefinition } from '@/campaigns/brief';
+import { previewCampaign } from '@/campaigns/preview';
 
 export type AssistantOperationResult = { ok: true; summaryFa: string; details?: Record<string, unknown> } | { ok: false; summaryFa: string };
 
@@ -64,6 +66,12 @@ export async function executeAssistantOperation(
   request: NextRequest,
   operation: AssistantOperation,
 ): Promise<AssistantOperationResult> {
+  if (operation.type === 'campaign.saveBrief') {
+    const route = await import('@/app/api/admin/campaigns/route');
+    return invoke(request, '/api/admin/campaigns', 'POST', {
+      operation: 'save', expected: operation.expected, data: toCampaignDefinition(operation.brief),
+    }, route.POST);
+  }
   if (operation.type === 'campaign.save') {
     const route = await import('@/app/api/admin/campaigns/route');
     return invoke(request, '/api/admin/campaigns', 'POST', {
@@ -146,6 +154,14 @@ async function invoiceByAssistantIdentifier(identifier: string) {
 export async function executeAssistantReadAction(
   action: Exclude<AssistantMcpAction, { action: 'plans.create' | 'plans.status' }>,
 ): Promise<Record<string, unknown>> {
+  if (action.action === 'campaigns.preview') {
+    const mongo = await connectMongoose();
+    const data = toCampaignDefinition(action.brief);
+    return { preview: await previewCampaign(mongo.connection.db!, {
+      data, version: action.version, amount: action.amount, quantity: action.quantity,
+      budget: action.budget, shipping: action.shipping, at: action.at,
+    }) };
+  }
   if (action.action === 'campaigns.list') {
     const result = await listVersions(action.slug ?? null, 0);
     const revisions = Array.isArray(result) ? result : result ? [result] : [];

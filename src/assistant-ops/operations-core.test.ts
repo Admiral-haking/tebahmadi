@@ -12,6 +12,19 @@ describe('assistant operation boundaries', () => {
     } })).toEqual(['orders:write']);
   });
 
+  it('keeps campaign previews in the read scope and campaign permission', () => {
+    expect(assistantActionScopes({ action: 'campaigns.preview', brief: {
+      schema: 1, slug: 'winter-campaign', title: 'جشنواره زمستانی', headline: 'هدیه برای خرید شما',
+      start: null, end: null, freight: null, prices: [], groups: [],
+    }, version: 0, amount: 0, quantity: 0, budget: 0, shipping: 0, at: '2026-12-29T08:30:00.000Z' }))
+      .toEqual(['campaigns:read']);
+    expect(assistantActionPermissions({ action: 'campaigns.preview', brief: {
+      schema: 1, slug: 'winter-campaign', title: 'جشنواره زمستانی', headline: 'هدیه برای خرید شما',
+      start: null, end: null, freight: null, prices: [], groups: [],
+    }, version: 0, amount: 0, quantity: 0, budget: 0, shipping: 0, at: '2026-12-29T08:30:00.000Z' }))
+      .toEqual(['promotions:write']);
+  });
+
   it('does not expose customer contact or address fields in an order summary', () => {
     const summary = publicOrderSummary({
       _id: '0123456789abcdef01234567', number: 'INV-20261224-0001', status: 'paid', grandTotal: 2600000,

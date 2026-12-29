@@ -239,3 +239,9 @@ service requires corporate banking. The adapter matches this contract and is
 covered by fixture tests; provider-side refund remains unverified because no
 merchant platform token/account or isolated refund sandbox credentials are
 available. Storefront payment remains Zibal-only; this store has no wallet.
+
+## Campaign studio and Codex authoring (2026-12-29)
+
+The guided studio at `/admin/campaigns` and Codex use one validated campaign brief. Preview evaluation is shared through `src/campaigns/preview.ts`, including current gift stock and customer-choice eligibility. Incomplete editor drafts use the existing owner-scoped autosave store. Legacy definitions with advanced fields are routed to `/admin/campaigns/advanced` rather than flattened.
+
+Focused verification for this addition passed the campaign-brief adapter, preview service and assistant contract/permission suites (29 tests). The full repository suite passed 659 tests with 80 skipped across 235 files. `npx tsc --noEmit`, ESLint, `node --check scripts/tab-ahmadi-assistant-mcp.mjs`, the production build and `git diff --check` passed. The MCP stdio handshake and `tools/list` also confirmed the three campaign tools are registered. No signed-in browser or live financial campaign was tested or activated. The production database transaction prerequisite remains unchanged.

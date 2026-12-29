@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
     if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') {
       return NextResponse.json({ error: 'درخواست نامعتبر است.' }, { status: 415 });
     }
-    const action = assistantMcpActionSchema.parse(await readAssistantJsonBody(request, 16_000));
+    const action = assistantMcpActionSchema.parse(await readAssistantJsonBody(request, 64_000));
     if (action.action === 'plans.create' || action.action === 'plans.status') {
       return NextResponse.json({ error: 'این درخواست از مسیر جست‌وجو پشتیبانی نمی‌شود.' }, { status: 400 });
     }

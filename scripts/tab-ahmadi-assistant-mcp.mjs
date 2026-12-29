@@ -45,21 +45,35 @@ function result(data) {
 
 function createServer() {
   const server = new McpServer({ name: 'tab-ahmadi-assistant', version: '1.0.0' }, { capabilities: { tools: {} } });
-  const register = (name, description, inputSchema, action) => server.registerTool(name, {
-    title: name,
-    description,
-    inputSchema,
-    annotations: { readOnlyHint: name !== 'plan_create', destructiveHint: false, idempotentHint: name !== 'plan_create' },
-  }, async (input) => {
-    try { return result(await callApi(action(input))); }
-    catch (error) {
-      return { isError: true, content: [{ type: 'text', text: error instanceof Error ? error.message : 'Assistant request failed' }] };
-    }
-  });
+  const register = (name, description, inputSchema, action) => {
+    const readOnly = !['plan_create', 'campaigns_save_plan'].includes(name);
+    return server.registerTool(name, {
+      title: name,
+      description,
+      inputSchema,
+      annotations: { readOnlyHint: readOnly, destructiveHint: false, idempotentHint: readOnly },
+    }, async (input) => {
+      try { return result(await callApi(action(input))); }
+      catch (error) {
+        return { isError: true, content: [{ type: 'text', text: error instanceof Error ? error.message : 'Assistant request failed' }] };
+      }
+    });
+  };
 
   register('campaigns_list', 'فهرست نسخه‌های جشنواره را بخوان؛ هیچ تغییری ایجاد نمی‌کند.',
     z.object({ slug: z.string().regex(/^[a-z][a-z0-9_-]{0,47}$/).optional() }),
     ({ slug }) => ({ action: 'campaigns.list', ...(slug ? { slug } : {}) }));
+  register('campaigns_preview', 'یک تعریف کامل جشنواره را با سبد نمونه و موجودی فعلی بررسی کن؛ پیش‌نمایش چیزی را ذخیره یا فعال نمی‌کند.',
+    z.object({
+      brief: z.record(z.string(), z.unknown()), version: z.number().int().nonnegative(),
+      amount: z.number().int().nonnegative(), quantity: z.number().int().nonnegative(),
+      budget: z.number().int().nonnegative(), shipping: z.number().int().nonnegative(),
+      at: z.iso.datetime(),
+    }),
+    (input) => ({ action: 'campaigns.preview', ...input }));
+  register('campaigns_save_plan', 'تعریف جشنواره را به نسخهٔ فروشگاه تبدیل و فقط یک طرح بازبینی می‌سازد. مدیر باید پیش‌نمایش را در پنل ببیند و طرح را تأیید کند.',
+    z.object({ summaryFa: z.string().trim().min(4).max(500), expected: z.number().int().nonnegative(), brief: z.record(z.string(), z.unknown()) }),
+    ({ summaryFa, expected, brief }) => ({ action: 'plans.create', summaryFa, operation: { type: 'campaign.saveBrief', expected, brief } }));
   register('products_search', 'کالاها را با نام یا شناسهٔ غیرحساس جست‌وجو کن.',
     z.object({ query: z.string().trim().min(2).max(100) }),
     ({ query }) => ({ action: 'products.search', query }));

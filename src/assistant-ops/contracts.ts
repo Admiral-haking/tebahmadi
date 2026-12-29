@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { definition } from '@/campaigns/definition';
+import { campaignBriefSchema } from '@/campaigns/brief';
 import { INVOICE_PROGRESS_STATES } from '@/orders/constants/progress';
 import {
   tapinManualInvoiceRequestSchema,
@@ -52,6 +53,11 @@ export const assistantOperationSchema = z.discriminatedUnion('type', [
     type: z.literal('campaign.save'),
     expected: z.int().nonnegative(),
     data: definition,
+  }),
+  z.strictObject({
+    type: z.literal('campaign.saveBrief'),
+    expected: z.int().nonnegative(),
+    brief: campaignBriefSchema,
   }),
   z.strictObject({
     type: z.literal('campaign.enable'),
@@ -113,6 +119,16 @@ const safeOrderIdentifier = z.string().trim().min(5).max(64).refine((value) => {
 
 export const assistantMcpActionSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('campaigns.list'), slug: campaignSlug.optional() }),
+  z.strictObject({
+    action: z.literal('campaigns.preview'),
+    brief: campaignBriefSchema,
+    version: z.int().nonnegative(),
+    amount: z.int().nonnegative(),
+    quantity: z.int().nonnegative(),
+    budget: z.int().nonnegative(),
+    shipping: z.int().nonnegative(),
+    at: z.iso.datetime(),
+  }),
   z.strictObject({ action: z.literal('products.search'), query: boundedQuery }),
   z.strictObject({ action: z.literal('orders.search'), query: safeOrderIdentifier }),
   z.strictObject({ action: z.literal('tapin.refresh'), invoiceId: objectId }),

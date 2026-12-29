@@ -20,6 +20,7 @@ export function assistantOperationPermissions(operation: AssistantOperation): Pe
 export function assistantActionScopes(action: AssistantMcpAction): AssistantScope[] {
   switch (action.action) {
     case 'campaigns.list': return ['campaigns:read'];
+    case 'campaigns.preview': return ['campaigns:read'];
     case 'products.search': return ['products:read'];
     case 'orders.search':
     case 'tapin.refresh':
@@ -31,7 +32,8 @@ export function assistantActionScopes(action: AssistantMcpAction): AssistantScop
 
 export function assistantActionPermissions(action: AssistantMcpAction): Permission[] {
   switch (action.action) {
-    case 'campaigns.list': return ['promotions:write'];
+    case 'campaigns.list':
+    case 'campaigns.preview': return ['promotions:write'];
     case 'products.search': return ['products:read'];
     case 'orders.search':
     case 'tapin.refresh':
