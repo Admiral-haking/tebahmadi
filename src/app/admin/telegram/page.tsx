@@ -55,25 +55,25 @@ export default function TelegramAdmin() {
   const change=(patch:Partial<Settings>)=>setSettings({...settings,...patch});
   function saveSettings() {
     const normalizedUsers=users.split(",").map(x=>x.trim()).filter(Boolean);
+    const errors:string[]=[];
     if(currentSettings.enabled&&!token.trim()&&!currentData.tokenConfigured) {
-      setMessage("برای فعال‌کردن ربات، توکن BotFather را در فیلد توکن وارد کنید.");
-      return;
+      errors.push("برای فعال‌کردن ربات، توکن BotFather را در فیلد توکن وارد کنید.");
     }
     if(currentSettings.enabled&&!currentSettings.destinations.length) {
-      setMessage("برای فعال‌کردن ربات، ابتدا یک مقصد اضافه کنید و Chat ID آن را وارد کنید.");
-      return;
+      errors.push("برای فعال‌کردن ربات، ابتدا یک مقصد اضافه کنید و Chat ID آن را وارد کنید.");
     }
     const invalidDestination=currentSettings.destinations.findIndex(d=>! /^-?\d+$/.test(d.chatId.trim()));
     if(invalidDestination>=0) {
-      setMessage(`Chat ID مقصد ${invalidDestination+1} خالی یا نامعتبر است؛ شناسه را وارد کنید یا این مقصد را حذف کنید.`);
-      return;
+      errors.push(`Chat ID مقصد ${invalidDestination+1} خالی یا نامعتبر است؛ شناسه را وارد کنید یا این مقصد را حذف کنید.`);
     }
     if(token.trim()&&!/^\d+:[A-Za-z0-9_-]+$/.test(token.trim())) {
-      setMessage("قالب توکن واردشده معتبر نیست.");
-      return;
+      errors.push("قالب توکن واردشده معتبر نیست.");
+    } else if(token.trim()&&currentData.tokenConfigured) {
+      errors.push("برای تعویض توکن ذخیره‌شده از گزینه چرخش امن توکن استفاده کنید.");
     }
-    if(token.trim()&&currentData.tokenConfigured){
-      setMessage("برای تعویض توکن ذخیره‌شده از گزینه چرخش امن توکن استفاده کنید.");return;
+    if(errors.length) {
+      setMessage(errors.join(" "));
+      return;
     }
     void action({action:"save",settings:{...currentSettings,users:normalizedUsers,roles:Object.fromEntries(Object.entries(currentSettings.roles??{}).filter(([id])=>normalizedUsers.includes(id)))},...(token.trim()?{token:token.trim()}:{})});
   }
