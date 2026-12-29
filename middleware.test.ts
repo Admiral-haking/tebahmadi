@@ -55,6 +55,20 @@ describe('disabled integration middleware boundary', () => {
   });
 });
 
+describe('assistant MCP authentication boundary', () => {
+  it('lets POST reach the route-level bearer-token check without a browser cookie', async () => {
+    const response = await middleware(new NextRequest('http://localhost/api/admin/assistant/mcp', { method: 'POST' }));
+
+    expect(response.status).toBe(200);
+  });
+
+  it('does not bypass browser authentication for other methods', async () => {
+    const response = await middleware(new NextRequest('http://localhost/api/admin/assistant/mcp', { method: 'GET' }));
+
+    expect(response.status).toBe(401);
+  });
+});
+
 describe('Yalda public boundary', () => {
   it.each([['fortune', 200], ['claim', 401], ['fortune/claim', 401]] as const)(
     'checks anonymous access to %s', async (path, status) => {

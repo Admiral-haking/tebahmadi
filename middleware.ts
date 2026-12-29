@@ -250,6 +250,12 @@ async function authorizeRequest(req: NextRequest): Promise<NextResponse> {
     return NextResponse.next();
   }
 
+  // Codex MCP requests authenticate with their own scoped bearer token in the route.
+  // Only POST reaches that check; the handler still verifies token, owner, role, and scopes.
+  if (pathname === '/api/admin/assistant/mcp' && method === 'POST') {
+    return NextResponse.next();
+  }
+
   // DGK webhook — external POST from Digikala servers (no auth token available)
   if (pathname === "/api/digikala/webhook" && (method === "POST" || method === "GET")) {
     return NextResponse.next();
