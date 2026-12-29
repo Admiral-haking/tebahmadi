@@ -130,7 +130,11 @@ export async function getPackingChecklistAction(invoiceId: string) {
     ok: true as const, required: true, hash, overridden,
     packageWeightGrams:state?.labelsHash===hash?Number(state?.packageWeightGrams??0):0,
     evidence:state?.labelsHash===hash?(state?.evidence??{}) as Record<string,import('@/telegram/packing-evidence').PackingEvidence>:{},
-    lines:order.lines.map(line=>({title:line.title,quantity:line.qty??line.requestedQty??1})),
+    lines:order.lines.map(line=>({
+      title:line.title,
+      quantity:line.qty??line.requestedQty??1,
+      variantSummary:line.variantSummary,
+    })),
     items: labels.map((label, index) => ({ label, done: items[String(index)]?.done === true })),
   };
 }
