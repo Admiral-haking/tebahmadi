@@ -113,6 +113,17 @@ export default function PackingChecklist({
     startTransition(async () => {
       setError('');
       try {
+        // Synchronize the stored checklist hash first. Orders with changed lines
+        // can still have an older checklist document, and evidence writes use
+        // the current hash. Preserve the existing value of the chosen row.
+        const syncIndex = isPackageWeight ? Math.max(0, data.items.length - FINAL_CHECKS) : index;
+        const synced = await setPackingChecklistItemAction(
+          invoiceId,
+          data.hash,
+          syncIndex,
+          data.items[syncIndex]?.done ?? false,
+        );
+        if (!synced.ok) { setError('چک‌لیست سفارش به‌روز نیست. صفحه را تازه‌سازی و دوباره تلاش کنید.'); return; }
         const result = await savePackingEvidenceAction(invoiceId, data.hash, index, isPackageWeight ? Number(weight) : item, isPackageWeight);
         if (!result.ok) { setError(isPackageWeight ? 'وزن بسته ثبت نشد. عددی بزرگ‌تر از صفر وارد کنید.' : 'بررسی کالا ثبت نشد.'); return; }
         if (!isPackageWeight && line) {
