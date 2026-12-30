@@ -31,11 +31,11 @@ import type { OfferDocument } from '@/orders/models/Offer';
 import { supportsMongoTransactions } from '@/lib/mongo';
 import { connectMongoose, isMongoConfigured } from '@/lib/mongoose';
 import {
-  INVOICE_PROGRESS_STATES,
   ORDER_PROGRESS_FREEZE_MS,
   type InvoiceProgressState,
   type InvoiceProgressHistoryEntry,
 } from '@/orders/constants/progress';
+import { canTransitionInvoiceProgress, isManualProgressOverrideValid } from '@/orders/progress-policy';
 import { createReviewInvitationForInvoice } from '@/reviews/services/reviewService';
 import { ReviewRequestModel } from '@/reviews/models/ReviewRequest';
 import { syncServiceStock, type SyncStockProps } from '@/sync/service-stock';
@@ -288,12 +288,6 @@ const STATUS_TRANSITIONS: Record<InvoiceStatus, InvoiceStatus[]> = {
   refunded: [],
 };
 
-const PROGRESS_TRANSITIONS: Record<InvoiceProgressState, InvoiceProgressState[]> = {
-  'in-progress': ['packaged-posted'],
-  'packaged-posted': ['order-finished'],
-  'order-finished': [],
-};
-
 type ProgressTimestampField = 'inProgressAt' | 'packagedPostedAt' | 'orderFinishedAt';
 
 const PROGRESS_TIMESTAMP_FIELD: Record<InvoiceProgressState, ProgressTimestampField> = {
@@ -331,19 +325,6 @@ function canTransition(current: InvoiceStatus, next: InvoiceStatus): boolean {
     return true;
   }
   return STATUS_TRANSITIONS[current]?.includes(next) ?? false;
-}
-
-function canTransitionProgress(
-  current: InvoiceProgressState | undefined,
-  next: InvoiceProgressState,
-): boolean {
-  if (!current) {
-    return true;
-  }
-  if (current === next) {
-    return true;
-  }
-  return PROGRESS_TRANSITIONS[current]?.includes(next) ?? false;
 }
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -1660,6 +1641,7 @@ type UpdateInvoiceProgressOptions = {
   source?: 'tapin';
   expectedVersion?: string;
   audit?: OrderOperationAudit;
+  manualOverride?: boolean;
 };
 
 export async function updateInvoiceProgress(
@@ -1687,14 +1669,20 @@ export async function updateInvoiceProgress(
   const verifiedCarrierUpdate = options?.source === 'tapin' && carrierStatus !== null &&
     (nextProgress === 'order-finished' ? tapinStatusMeansDelivered(carrierStatus) :
       tapinStatusAdvancesToShipment(carrierStatus));
+  const manualOverride = isManualProgressOverrideValid({
+    requested: options?.manualOverride === true,
+    source: options?.source,
+    actor: options?.audit?.actor,
+    reason: options?.audit?.reason,
+  });
   if (options?.source === 'tapin' && !verifiedCarrierUpdate) {
     return { ok: false as const, reason: 'invalid_progress_transition' };
   }
-  if (isInvoiceFrozen(invoice) && !verifiedCarrierUpdate) {
+  if (isInvoiceFrozen(invoice) && !verifiedCarrierUpdate && !manualOverride) {
     return { ok: false as const, reason: 'invoice_frozen' };
   }
   const currentProgress = invoice.progress?.current as InvoiceProgressState | undefined;
-  if (!canTransitionProgress(currentProgress, nextProgress)) {
+  if (!canTransitionInvoiceProgress(currentProgress, nextProgress, manualOverride)) {
     return { ok: false as const, reason: 'invalid_progress_transition' };
   }
 
@@ -1704,7 +1692,7 @@ export async function updateInvoiceProgress(
   // not returned a barcode. Never invent a tracking number for that event.
   const carrierConfirmed = verifiedCarrierUpdate &&
     (!trackingCode || sanitizeTrackingCode(shipment?.barcode) === trackingCode);
-  if (nextProgress === 'packaged-posted' && !trackingCode && !carrierConfirmed) {
+  if (nextProgress === 'packaged-posted' && !trackingCode && !carrierConfirmed && !manualOverride) {
     return { ok: false as const, reason: 'tracking_code_required' };
   }
 
@@ -1721,7 +1709,7 @@ export async function updateInvoiceProgress(
     const { packingReady } = await import('@/telegram/checklist');
     // A verified carrier event records a physical handover. Manual changes still
     // require the packing checklist, and an issued barcode alone is insufficient.
-    if (!carrierConfirmed && !await packingReady(invoice as unknown as import("@/telegram/order").Order))
+    if (!carrierConfirmed && !manualOverride && !await packingReady(invoice as unknown as import("@/telegram/order").Order))
       return { ok: false as const, reason: 'packing_checklist_incomplete' };
   }
 

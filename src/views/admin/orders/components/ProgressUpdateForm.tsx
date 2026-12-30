@@ -20,6 +20,7 @@ import {
 import { PROGRESS_LABELS, STATUS_LABELS, type InvoiceStatus } from '../constants';
 import { progressErrorMessage } from './progress-error';
 import PackingChecklist from './PackingChecklist';
+import { requiresManualProgressOverride } from '@/orders/progress-policy';
 
 const stepDateFormatter = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
   dateStyle: 'medium',
@@ -67,7 +68,7 @@ export default function ProgressUpdateForm({
     setCurrentProgress(progress?.current);
   }, [progress?.current]);
 
-  const canEdit = status === 'paid' && !isFrozen;
+  const canEdit = status === 'paid';
   const updateProgress = changeInvoiceProgressAction.bind(null, invoiceId);
   const currentIndex = currentProgress
     ? INVOICE_PROGRESS_STATES.indexOf(currentProgress)
@@ -95,40 +96,56 @@ export default function ProgressUpdateForm({
       return;
     }
 
+    if (next === currentProgress && next !== 'packaged-posted') return;
+    const manualOverride = requiresManualProgressOverride(currentProgress, next, {
+      frozen: isFrozen,
+      checklistReady,
+    });
+
     let trackingCode: string | undefined;
 
     if (next === 'packaged-posted') {
-      if (!checklistReady) {
+      if (!checklistReady && !manualOverride) {
         setError(progressErrorMessage('packing_checklist_incomplete'));
         return;
       }
       const defaultValue = progress?.packagedPostedTrackingNumber || shipmentBarcode || '';
-      const input = window.prompt('شماره پیگیری پستی را وارد کنید', defaultValue);
+      const input = window.prompt(
+        manualOverride
+          ? 'شماره پیگیری پستی را وارد کنید. اگر در دسترس نیست، خالی بگذارید و دلیل اصلاح را ثبت کنید.'
+          : 'شماره پیگیری پستی را وارد کنید.',
+        defaultValue,
+      );
       if (input === null) {
         return;
       }
       const trimmed = input.trim();
-      if (!trimmed) {
+      if (!trimmed && !manualOverride) {
         alert('لطفاً شماره پیگیری معتبر وارد کنید.');
         return;
       }
-      trackingCode = trimmed;
-    } else if (next === currentProgress) {
-      return;
+      trackingCode = trimmed || undefined;
     }
 
-    const confirm = window.confirm('از تغییر مرحله سفارش مطمئن هستید؟');
+    const confirm = window.confirm(manualOverride
+      ? 'این اصلاح از محدودیت مرحله عبور می‌کند و در سابقه سفارش ثبت می‌شود. ادامه می‌دهید؟'
+      : 'مرحله سفارش به‌روزرسانی شود؟');
     if (!confirm) {
       return;
     }
-    const reason = window.prompt('دلیل تغییر مرحله را بنویسید.');
-    if (!reason || reason.trim().length < 5 || reason.length > 250) { setError('دلیل تغییر باید بین ۵ تا ۲۵۰ نویسه باشد.'); return; }
+    const reason = manualOverride
+      ? window.prompt('دلیل اصلاح مرحله را بنویسید (۵ تا ۲۳۰ نویسه).')
+      : 'تغییر مرحله از پنل مدیریت';
+    if (manualOverride && (!reason || reason.trim().length < 5 || reason.length > 230)) {
+      setError('برای اصلاح دستی، دلیل ۵ تا ۲۳۰ نویسه‌ای لازم است.');
+      return;
+    }
 
     startTransition(async () => {
       setError(null);
       let result: Awaited<ReturnType<typeof updateProgress>>;
       try {
-        result = await updateProgress(next, trackingCode,version,reason);
+        result = await updateProgress(next, trackingCode, version, reason ?? undefined, manualOverride);
       } catch {
         setError('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.');
         return;
@@ -155,7 +172,7 @@ export default function ProgressUpdateForm({
       <Stepper activeStep={activeStep} alternativeLabel nonLinear sx={{ pb: 1 }}>
         {INVOICE_PROGRESS_STATES.map((state, index) => {
           const reached = currentIndex >= index;
-          const isClickable = canEdit && index <= currentIndex + 1;
+          const isClickable = canEdit;
           const label = PROGRESS_LABELS[state];
           const optional = formatStepDate(stepDates[state]);
           return (
@@ -163,7 +180,7 @@ export default function ProgressUpdateForm({
               <StepButton
                 color="inherit"
                 onClick={() => handleChange(state)}
-                disabled={!isClickable || isPending || (state === 'packaged-posted' && currentProgress === 'in-progress' && !checklistReady) || (reached && index < currentIndex)}
+                disabled={!isClickable || isPending || (state === currentProgress && state !== 'packaged-posted')}
               >
                 <StepLabel
                   optional={
@@ -203,15 +220,17 @@ export default function ProgressUpdateForm({
       ) : null}
       {!canEdit ? (
         <Alert severity="info">
-          {isFrozen
-            ? freezeDeadline
-              ? `این سفارش از ${freezeDeadline} قفل شده و قابل ویرایش نیست.`
-              : 'این سفارش به دلیل گذشت بیش از یک ماه از ارسال قفل شده است.'
-            : 'تنها سفارش‌های پرداخت‌شده قابل بروزرسانی هستند.'}
+          تنها سفارش‌های پرداخت‌شده قابل به‌روزرسانی مراحل ارسال هستند.
+        </Alert>
+      ) : isFrozen ? (
+        <Alert severity="warning" variant="outlined">
+          {freezeDeadline
+            ? `این سفارش از ${freezeDeadline} کامل یا قدیمی محسوب می‌شود. مدیر می‌تواند مرحله را با ثبت دلیل اصلاح کند.`
+            : 'این سفارش کامل شده است. مدیر می‌تواند مرحله را با ثبت دلیل اصلاح کند.'}
         </Alert>
       ) : (
         <Typography variant="caption" color="text.secondary">
-          برای تغییر مرحله بعدی روی آن کلیک کنید. امکان بازگشت به مراحل قبلی وجود ندارد.
+          مرحله بعدی مستقیم ثبت می‌شود. برای بازگشت، ردکردن مرحله یا ادامه بدون چک‌لیست، تأیید و دلیل مدیر لازم است.
         </Typography>
       )}
       {canEdit && currentProgress === 'in-progress' ? <PackingChecklist invoiceId={invoiceId} onReadyChange={setChecklistReady} /> : null}
