@@ -7,13 +7,52 @@ import { resolveSiteBaseUrl } from "@/seo/utils/url";
 
 export const revalidate = 3600;
 
-type LeanProduct = Partial<ProductDocument> & { slug?: string; updatedAt?: unknown };
-type LeanCategory = Partial<CategoryDocument> & { path?: unknown };
-type LeanPost = Partial<BlogPostDocument> & { slug?: string; updatedAt?: unknown };
-type LeanPage = Partial<PageDocument> & { slug?: string; updatedAt?: unknown };
+type LeanProduct = Partial<ProductDocument> & { slug?: string; updatedAt?: unknown; createdAt?: unknown };
+type LeanCategory = Partial<CategoryDocument> & { path?: unknown; updatedAt?: unknown; createdAt?: unknown };
+type LeanPost = Partial<BlogPostDocument> & { slug?: string; updatedAt?: unknown; publishedAt?: unknown; createdAt?: unknown };
+type LeanPage = Partial<PageDocument> & { slug?: string; updatedAt?: unknown; publishedAt?: unknown; createdAt?: unknown };
+type SitemapEntry = {
+  url: string;
+  lastModified?: Date;
+  changeFrequency?: "always" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "never";
+  priority?: number;
+};
+
+function safeDate(value: unknown): Date | undefined {
+  if (!value) return undefined;
+  const date = value instanceof Date ? value : new Date(value as string | number);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+function publicRouteUrl(baseUrl: string, section: string, value: string) {
+  const segments = value.split("/").map((segment) => segment.trim()).filter(Boolean);
+  return `${baseUrl}/${section}/${segments.map(encodeURIComponent).join("/")}`;
+}
+
+function deduplicate(entries: SitemapEntry[]): SitemapEntry[] {
+  const byUrl = new Map<string, SitemapEntry>();
+  for (const entry of entries) {
+    const previous = byUrl.get(entry.url);
+    if (!previous) {
+      byUrl.set(entry.url, entry);
+      continue;
+    }
+    const oldDate = previous.lastModified instanceof Date ? previous.lastModified : undefined;
+    const nextDate = entry.lastModified instanceof Date ? entry.lastModified : undefined;
+    const lastModified = oldDate && nextDate
+      ? new Date(Math.max(oldDate.getTime(), nextDate.getTime()))
+      : oldDate ?? nextDate;
+    byUrl.set(entry.url, {
+      ...previous,
+      ...(lastModified ? { lastModified } : {}),
+      priority: Math.max(previous.priority ?? 0, entry.priority ?? 0),
+    });
+  }
+  return Array.from(byUrl.values()).sort((a, b) => a.url.localeCompare(b.url));
+}
 
 export default async function sitemap() {
-  const baseUrl = ((await resolveSiteBaseUrl())?.toString() || "https://tebahmadi.ir").replace(/\/+$/, '');
+  const baseUrl = ((await resolveSiteBaseUrl())?.toString() || "https://tebahmadi.ir").replace(/\/+$/, "");
 
   const [products, categories, blogPosts, pages] = await Promise.all([
     loadActiveProducts().catch((): LeanProduct[] => []) as Promise<LeanProduct[]>,
@@ -22,47 +61,65 @@ export default async function sitemap() {
     loadPublishedPages().catch((): LeanPage[] => []) as Promise<LeanPage[]>,
   ]);
 
-  const staticRoutes = [
-    { url: baseUrl, lastModified: new Date(), changeFrequency: "daily" as const, priority: 1.0 },
-    { url: `${baseUrl}/store`, lastModified: new Date(), changeFrequency: "daily" as const, priority: 0.9 },
-    { url: `${baseUrl}/blog`, lastModified: new Date(), changeFrequency: "weekly" as const, priority: 0.7 },
+  const staticRoutes: SitemapEntry[] = [
+    { url: baseUrl, changeFrequency: "daily", priority: 1.0 },
+    { url: `${baseUrl}/store`, changeFrequency: "daily", priority: 0.9 },
+    { url: `${baseUrl}/blog`, changeFrequency: "weekly", priority: 0.7 },
+    { url: `${baseUrl}/social`, changeFrequency: "monthly", priority: 0.4 },
+    ...["about", "contact", "licenses", "privacy", "terms"].map((slug) => ({
+      url: `${baseUrl}/page/${encodeURIComponent(slug)}`,
+      changeFrequency: "yearly" as const,
+      priority: 0.4,
+    })),
   ];
 
-  const productRoutes = products
-    .filter((p) => p.slug)
-    .map((p) => ({
-      url: `${baseUrl}/product/${p.slug}`,
-      lastModified: p.updatedAt ? new Date(p.updatedAt) : new Date(),
-      changeFrequency: "weekly" as const,
-      priority: 0.8,
-    }));
+  const productRoutes: SitemapEntry[] = products
+    .filter((product) => typeof product.slug === "string" && product.slug.trim())
+    .map((product) => {
+      const lastModified = safeDate(product.updatedAt ?? product.createdAt);
+      return {
+        url: publicRouteUrl(baseUrl, "product", String(product.slug)),
+        ...(lastModified ? { lastModified } : {}),
+        changeFrequency: "weekly",
+        priority: 0.8,
+      };
+    });
 
-  const categoryRoutes = categories
-    .filter((c) => c.path && String(c.path).trim())
-    .map((c) => ({
-      url: `${baseUrl}/store/${c.path}`,
-      lastModified: new Date(),
-      changeFrequency: "weekly" as const,
-      priority: 0.7,
-    }));
+  const categoryRoutes: SitemapEntry[] = categories
+    .filter((category) => typeof category.path === "string" && category.path.trim())
+    .map((category) => {
+      const lastModified = safeDate(category.updatedAt ?? category.createdAt);
+      return {
+        url: publicRouteUrl(baseUrl, "store", String(category.path)),
+        ...(lastModified ? { lastModified } : {}),
+        changeFrequency: "weekly",
+        priority: 0.7,
+      };
+    });
 
-  const blogRoutes = blogPosts
-    .filter((p) => p.slug)
-    .map((p) => ({
-      url: `${baseUrl}/blog/${p.slug}`,
-      lastModified: p.updatedAt ? new Date(p.updatedAt) : new Date(),
-      changeFrequency: "monthly" as const,
-      priority: 0.6,
-    }));
+  const blogRoutes: SitemapEntry[] = blogPosts
+    .filter((post) => typeof post.slug === "string" && post.slug.trim() && (post.seo as { noindex?: boolean } | undefined)?.noindex !== true)
+    .map((post) => {
+      const lastModified = safeDate(post.updatedAt ?? post.publishedAt ?? post.createdAt);
+      return {
+        url: publicRouteUrl(baseUrl, "blog", String(post.slug)),
+        ...(lastModified ? { lastModified } : {}),
+        changeFrequency: "monthly",
+        priority: 0.6,
+      };
+    });
 
-  const pageRoutes = pages
-    .filter((p) => p.slug)
-    .map((p) => ({
-      url: `${baseUrl}/page/${p.slug}`,
-      lastModified: p.updatedAt ? new Date(p.updatedAt) : new Date(),
-      changeFrequency: "monthly" as const,
-      priority: 0.5,
-    }));
+  const pageRoutes: SitemapEntry[] = pages
+    .filter((page) => typeof page.slug === "string" && page.slug.trim() && (page.seo as { noindex?: boolean } | undefined)?.noindex !== true)
+    .map((page) => {
+      const lastModified = safeDate(page.updatedAt ?? page.publishedAt ?? page.createdAt);
+      return {
+        url: publicRouteUrl(baseUrl, "page", String(page.slug)),
+        ...(lastModified ? { lastModified } : {}),
+        changeFrequency: "monthly",
+        priority: 0.5,
+      };
+    });
 
-  return [...staticRoutes, ...productRoutes, ...categoryRoutes, ...blogRoutes, ...pageRoutes];
+  return deduplicate([...staticRoutes, ...productRoutes, ...categoryRoutes, ...blogRoutes, ...pageRoutes]);
 }

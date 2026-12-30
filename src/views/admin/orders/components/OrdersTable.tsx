@@ -42,6 +42,7 @@ import {
 } from "@/orders/utils/shippingText";
 import { toast } from "sonner";
 import { isAdminFeatureEnabled } from "@/config/admin-features";
+import { getOrderFlowStatusLabel, getOrderSourceLabel } from "@/orders/flow-labels";
 
 const dateFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
   dateStyle: "medium",
@@ -612,13 +613,14 @@ export default function OrdersTable({
               const progressState = invoice.progressState ?? null;
               const progressLabel = getProgressLabel(progressState);
               const progressDate = getProgressDate(invoice);
+              const flowUpdatedAt = invoice.orderFlow?.lastUpdatedAt ?? progressDate;
               const paymentStatusLabel = getPaymentStatusLabel(
                 invoice.paymentStatus,
               );
               const flow = invoice.orderFlow;
               const flowColor = getOrderFlowColor(flow?.issueLevel);
               const flowTitle = flow
-                ? `${flow.serviceLabel}: ${flow.statusLabel}`
+                ? `${getOrderSourceLabel(flow.serviceId ?? flow.serviceLabel)} · ${getOrderFlowStatusLabel(flow.statusLabel)}`
                 : progressLabel;
 
               return (
@@ -755,16 +757,40 @@ export default function OrdersTable({
                   </Stack>
 
                   <Stack
-                    spacing={0.35}
-                    sx={{ minWidth: 0, display: { xs: "none", lg: "flex" } }}
+                    spacing={0.55}
+                    sx={{
+                      minWidth: 0,
+                      gridColumn: { xs: "2 / 4", lg: "auto" },
+                      borderTop: { xs: 1, lg: 0 },
+                      borderColor: "divider",
+                      pt: { xs: 0.8, lg: 0 },
+                      mt: { xs: 0.15, lg: 0 },
+                    }}
                   >
-                    <Stack direction="row" gap={0.6} alignItems="center" flexWrap="wrap">
+                    <Stack
+                      direction="row"
+                      gap={0.6}
+                      alignItems="center"
+                      flexWrap="wrap"
+                      sx={{ minWidth: 0 }}
+                    >
                       <Chip
                         label={flowTitle}
                         size="small"
                         color={flowColor}
                         variant={flow?.issueLevel === "ok" ? "outlined" : "filled"}
-                        sx={{ maxWidth: 150 }}
+                        sx={{
+                          maxWidth: "100%",
+                          height: "auto",
+                          flexShrink: 1,
+                          "& .MuiChip-label": {
+                            display: "block",
+                            whiteSpace: "normal",
+                            overflowWrap: "anywhere",
+                            textAlign: "center",
+                            py: 0.35,
+                          },
+                        }}
                       />
                       {flow?.source === "marketplace" ? (
                         <Chip
@@ -772,28 +798,51 @@ export default function OrdersTable({
                           size="small"
                           color="info"
                           variant="outlined"
-                          sx={{ maxWidth: 92 }}
+                          sx={{ flexShrink: 0 }}
                         />
                       ) : null}
                     </Stack>
-                    <Typography
-                      variant="caption"
-                      color={flow?.issue ? "warning.main" : "text.secondary"}
-                      sx={{
-                        maxWidth: "100%",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {flow?.issue ??
-                        (flow?.trackingCode
-                          ? `رهگیری: ${flow.trackingCode}`
-                          : flow?.shippingServiceName ?? formatDateTime(progressDate))}
-                    </Typography>
-                    {flow?.lastUpdatedAt ? (
-                      <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
-                        آخرین بروزرسانی: {formatDateTime(flow.lastUpdatedAt)}
+                    {flow?.issue ? (
+                      <Typography
+                        variant="caption"
+                        color="warning.main"
+                        sx={{ overflowWrap: "anywhere" }}
+                      >
+                        {flow.issue}
+                      </Typography>
+                    ) : null}
+                    {flow?.shippingServiceName ? (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ overflowWrap: "anywhere" }}
+                      >
+                        روش ارسال: {flow.shippingServiceName}
+                      </Typography>
+                    ) : null}
+                    {flow?.trackingCode ? (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ overflowWrap: "anywhere" }}
+                      >
+                        کد رهگیری:{" "}
+                        <Box
+                          component="span"
+                          dir="ltr"
+                          sx={{ unicodeBidi: "isolate", overflowWrap: "anywhere" }}
+                        >
+                          {flow.trackingCode}
+                        </Box>
+                      </Typography>
+                    ) : null}
+                    {flowUpdatedAt ? (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ overflowWrap: "anywhere" }}
+                      >
+                        آخرین به‌روزرسانی: {formatDateTime(flowUpdatedAt)}
                       </Typography>
                     ) : null}
                   </Stack>

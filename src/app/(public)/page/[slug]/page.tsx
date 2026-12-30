@@ -87,10 +87,14 @@ export async function generateMetadata({ params }: Pick<PageRouteProps, "params"
   }
 
   if (slug === 'contact') {
-    return {
-      title: 'تماس با طب احمدی',
-      description: 'راه‌های ارتباطی و ثبت تیکت پشتیبانی فروشگاه طب احمدی.',
-    };
+    const { metadata } = await generatePageMetadata({
+      slug: "/page/contact",
+      defaults: {
+        title: "تماس با طب احمدی",
+        description: "راه‌های ارتباطی و ثبت تیکت پشتیبانی فروشگاه طب احمدی.",
+      },
+    });
+    return metadata;
   }
 
   const page = await loadPublicPage(slug);

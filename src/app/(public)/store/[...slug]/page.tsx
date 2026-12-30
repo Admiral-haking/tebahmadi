@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import StoreView, { type StoreViewSearchParams } from "@/views/store";
 import { loadStoreCategoryContext } from "@/views/store/data";
 import { generatePageMetadata } from "@/seo/services/metadataGenerator";
+import { categoryPageDescription } from "@/views/store/seo";
 
 type RouteParams = Promise<{ slug?: string[] | undefined }>;
 type SearchParams = Promise<StoreViewSearchParams>;
@@ -23,21 +24,21 @@ export async function generateMetadata({
   const path = segments.join("/");
   try {
     const context = await loadStoreCategoryContext(segments);
+    const categoryDescription = categoryPageDescription(context);
     const { metadata } = await generatePageMetadata({
       slug: `/store/${path}`,
       entitySeo: {
-        title: context.root.seoTitle,
-        description: context.root.seoDescription,
+        title: context.active.seoTitle,
+        description: context.active.seoDescription,
       },
       defaults: {
-        title: context.root.name,
-        description: context.root.seoDescription,
+        title: context.active.seoTitle?.trim() || context.active.name,
+        description: categoryDescription,
       },
     });
     return metadata;
   } catch {
-    const { metadata } = await generatePageMetadata({ slug: "/store" });
-    return metadata;
+    notFound();
   }
 }
 

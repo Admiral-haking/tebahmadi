@@ -38,13 +38,12 @@ export type StoreCategorySummary = {
     parentId: string | null;
     imageId?: string | null;
     mediaId?: string | null;
+    seoTitle?: string;
+    seoDescription?: string;
 };
 
 export type StoreCategoryContext = {
-    root: StoreCategorySummary & {
-        seoTitle?: string;
-        seoDescription?: string;
-    };
+    root: StoreCategorySummary;
     active: StoreCategorySummary;
     breadcrumbs: StoreCategorySummary[];
     children: StoreCategorySummary[];
@@ -68,6 +67,8 @@ function toCategorySummary(category: {
     parentId?: Types.ObjectId | string | null;
     imageId?: Types.ObjectId | string | null;
     mediaId?: Types.ObjectId | string | null;
+    seoTitle?: string | null;
+    seoDescription?: string | null;
 }): StoreCategorySummary {
     return {
         id: category._id.toString(),
@@ -78,6 +79,8 @@ function toCategorySummary(category: {
         parentId: toObjectIdString(category.parentId),
         imageId: toObjectIdString(category.imageId),
         mediaId: toObjectIdString(category.mediaId),
+        seoTitle: category.seoTitle ?? undefined,
+        seoDescription: category.seoDescription ?? undefined,
     };
 }
 

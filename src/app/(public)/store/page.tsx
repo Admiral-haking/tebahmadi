@@ -8,18 +8,30 @@ import { generatePageMetadata } from "@/seo/services/metadataGenerator";
 import CategoryArtwork from "@/components/category-artwork";
 import { BrandIcon } from "@/components/brand-icons";
 import { resolveBrandIconName } from "@/lib/brand-icons";
+import { BRAND } from "@/config/brand";
+import { resolveSiteBaseUrl } from "@/seo/utils/url";
+import { buildStoreIndexJsonLd, serializeStoreJsonLd } from "@/views/store/seo";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-    const { metadata } = await generatePageMetadata({ slug: "/store" });
+    const { metadata } = await generatePageMetadata({
+        slug: "/store",
+        defaults: {
+            title: "دسته‌بندی محصولات طبیعی و گیاهی",
+            description: "دسته‌بندی‌های فروشگاه طب احمدی را ببینید، محصولات را مقایسه کنید و سفارش خود را ثبت کنید.",
+        },
+    });
     return metadata;
 }
 
 export default async function Page() {
     const categories = await loadRootCategories();
+    const baseUrl = resolveSiteBaseUrl()?.toString() ?? BRAND.url;
+    const jsonLd = serializeStoreJsonLd(buildStoreIndexJsonLd(categories, baseUrl, BRAND.name));
 
     return (
+        <>
         <Container maxWidth="lg" className="teb-store-container" sx={{ py: 6 }}>
             <Box sx={{ textAlign: "center", mb: 4 }}>
                 <Typography variant="h4" gutterBottom>
@@ -81,5 +93,7 @@ export default async function Page() {
                 </Box>
             )}
         </Container>
+        {jsonLd ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} /> : null}
+        </>
     );
 }

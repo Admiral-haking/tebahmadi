@@ -23,6 +23,7 @@ export async function generateMetadata({ params }: Pick<BlogPostPageProps, "para
     const { metadata } = await generatePageMetadata({
         slug: `/blog/${slug}`,
         entitySeo: data.post.seo as any ?? undefined,
+        openGraphType: "article",
         defaults: {
             title: data.post.title,
             description: data.post.excerpt,

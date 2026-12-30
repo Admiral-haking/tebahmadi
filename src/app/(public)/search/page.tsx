@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import SearchView from "@/views/search";
-import { BRAND } from "@/config/brand";
 import type { RawSearchParams } from "@/views/store/components/search-params";
 import { loadStoreProducts } from "@/views/store/components/product-loader";
 import { normalizePersianText } from "@/lib/format";
+import { generatePageMetadata } from "@/seo/services/metadataGenerator";
 
 type SearchPageProps = {
     searchParams: Promise<RawSearchParams>;
@@ -24,12 +24,15 @@ export async function generateMetadata({ searchParams }: SearchPageProps): Promi
     const params = await searchParams;
     const query = readQuery(params.q);
 
-    return {
-        title: `${query ? `جست‌وجو برای «${query}»` : "جست‌وجوی محصولات"} | ${BRAND.name}`,
-        description: "محصولات طبیعی و گیاهی طب احمدی را جست‌وجو کنید.",
-        alternates: { canonical: `${BRAND.url}/search` },
-        robots: { index: false, follow: true },
-    };
+    const { metadata } = await generatePageMetadata({
+        slug: "/search",
+        defaults: {
+            title: query ? `جست‌وجو برای «${query}»` : "جست‌وجوی محصولات",
+            description: "محصولات طبیعی و گیاهی طب احمدی را جست‌وجو کنید.",
+            noindex: true,
+        },
+    });
+    return metadata;
 }
 
 export default async function Page({ searchParams }: SearchPageProps) {

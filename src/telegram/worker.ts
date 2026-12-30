@@ -12,6 +12,7 @@ import { documentKinds, makeDocument, makeInvoiceImages, type DocumentKind } fro
 import { boundedTelegramLines } from "./order-presentation";
 import { tapinOperationalStatus } from "@/services/tapin/operational-status";
 import { tapinStatusLabel } from "@/services/tapin/statuses";
+import { isUrgentNotification } from "./delivery-policy";
 
 type Message={message_id:number;photo?:Array<{file_id:string}>};
 async function mediaItems(o:Order, gallery:boolean, financial:boolean, campaign:boolean) {
@@ -71,7 +72,9 @@ export async function deliver(db:Db,token:string,settings:Settings,job:Document)
   const base=(process.env.STORE_PUBLIC_URL??"").replace(/\/$/,"");
   const safeBase=/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(base)?base:"";
   const previous=await InvoiceModel.countDocuments({userId:raw.userId,createdAt:{$lt:raw.createdAt},status:"paid"});
-  const summary=renderOrderSummary(o,settings,(Number(job.chatId)>0&&settings.users.includes(String(job.chatId)))||settings.destinations.some(d=>d.chatId===String(job.chatId)&&(d.topicId??null)===(job.topicId??null)&&d.showCustomerDetails===true),Number(job.chatId)<0&&!settings.destinations.some(d=>d.chatId===String(job.chatId)&&(d.topicId??null)===(job.topicId??null)&&d.showCustomerDetails===true))+(previous&&settings.fields.customer&&Number(job.chatId)>0?"\nسفارش‌های قبلی · "+new Intl.NumberFormat("fa-IR").format(previous):"");
+  const coalescedKinds=(job.coalescedKinds as EventKind[]|undefined)??[];
+  const kinds=[kind,...coalescedKinds];
+  const summary=renderOrderSummary(o,settings,(Number(job.chatId)>0&&settings.users.includes(String(job.chatId)))||settings.destinations.some(d=>d.chatId===String(job.chatId)&&(d.topicId??null)===(job.topicId??null)&&d.showCustomerDetails===true),Number(job.chatId)<0&&!settings.destinations.some(d=>d.chatId===String(job.chatId)&&(d.topicId??null)===(job.topicId??null)&&d.showCustomerDetails===true),kinds)+(previous&&settings.fields.customer&&Number(job.chatId)>0?"\nسفارش‌های قبلی · "+new Intl.NumberFormat("fa-IR").format(previous):"");
   const text=boundedTelegramLines(summary.split("\n"));
   const keyboard:Array<Array<Record<string,string>>>=[];
   if(safeBase)keyboard.push([{text:"🌐 مشاهده سفارش",url:safeBase+"/admin/orders/"+String(raw._id)}]);
@@ -108,14 +111,13 @@ export async function deliver(db:Db,token:string,settings:Settings,job:Document)
     main=sent.message_id;
   }
   await states.updateOne({_id:stateId as never},{$set:{messageId:main,updatedAt:new Date()}},{upsert:true});
-  if(kind!=="created"&&!job.replySent) {
+  if(kind!=="created"&&!job.replySent&&isUrgentNotification(kind)) {
     const incidentLabels:Record<string,string>={packing_stalled:"بسته‌بندی سفارش بیش از یک روز معطل مانده",paid_unprepared:"سفارش پرداخت‌شده بیش از یک روز آماده نشده",missing_tracking:"سفارش ارسال‌شده کد رهگیری ندارد",status_mismatch:"وضعیت سایت با وضعیت پستی متفاوت است",tapin_failure:"همگام‌سازی تاپین با خطا روبه‌رو شده",unknown_tapin_status:"وضعیت تاپین نیاز به بررسی دارد",
       invoice_amount_mismatch:"مبلغ سفارش با تراکنش متفاوت است",zibal_amount_missing:"مبلغ تأییدشده زیبال دریافت نشد",zibal_amount_mismatch:"مغایرت مبلغ زیبال",
       snapppay_amount_mismatch:"مغایرت مبلغ اسنپ‌پی",digipay_amount_mismatch:"مغایرت مبلغ دیجی‌پی",bajetpay_amount_mismatch:"مغایرت مبلغ باجت‌پی",
       payment_order_review:"پرداخت تأیید شده ولی ثبت سفارش نیازمند بررسی است",
       payment_request_unknown:"نتیجه درخواست پرداخت مشخص نیست. درگاه را پیش از تلاش مجدد بررسی کنید"};
     const postal=o.tapinShipment?tapinOperationalStatus(o.tapinShipment.status,o.tapinShipment.statusHistory??[]):null;
-    const kinds=[kind,...((job.coalescedKinds as EventKind[]|undefined)??[])];
     const labels=[...new Set(kinds.map(k=>eventLabels[k]??k))].map(escapeHtml).join(" · ");
     await sendWithReceipt<Message>(db,job._id,"reply",token,"sendMessage",{...target,...((main)?{reply_parameters:{message_id:main,allow_sending_without_reply:true}}:{}),text:labels+(typeof job.reason==="string"&&incidentLabels[job.reason]?" · "+incidentLabels[job.reason]:"")+(kind==="shipment_exception"&&postal!==null?" · "+escapeHtml(tapinStatusLabel(postal)):"")+(settings.fields.financial&&typeof job.amount==="number"?(kind==="payment_partial"?" | هزینه ارسال هنگام تحویل: ":" | ")+new Intl.NumberFormat("fa-IR").format(job.amount)+" تومان":""),parse_mode:"HTML"});
     await db.collection("telegram_outbox").updateOne({_id:job._id},{$set:{replySent:true}});

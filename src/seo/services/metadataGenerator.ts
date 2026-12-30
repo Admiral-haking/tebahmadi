@@ -4,9 +4,11 @@ import type { Types } from 'mongoose';
 
 import { loadSiteInfo } from '@/lib/cache';
 import { resolveSeoForRoute, type Seo } from './metaResolve';
-import { buildMediaUrl, resolveSiteBaseUrl, toAbsoluteUrl } from '@/seo/utils/url';
+import { buildMediaUrl, resolveSiteBaseUrl } from '@/seo/utils/url';
 import { BRAND } from '@/config/brand';
 import { normalizePersianText } from '@/lib/format';
+import { normalizeMetadataText } from './metadataText';
+export { normalizeMetadataText } from './metadataText';
 
 type MediaLike = {
   id?: Types.ObjectId | string | null;
@@ -25,7 +27,7 @@ type GenerateMetadataInput = {
     noindex?: boolean | null;
     image?: MediaLike | null;
   };
-  openGraphType?: string;
+  openGraphType?: "website" | "article" | "book" | "profile";
   other?: Record<string, string | undefined | null>;
 };
 
@@ -48,18 +50,24 @@ function coalesce<T>(...values: Array<T | null | undefined>): T | undefined {
   return undefined;
 }
 
+function coalesceText(...values: Array<string | null | undefined>) {
+  return values.find((value) => typeof value === "string" && value.trim().length > 0);
+}
+
 function normalizeCanonical(canonical: string | undefined, base?: URL): string | undefined {
-  if (!canonical) return undefined;
-  if (/^https?:\/\//i.test(canonical)) {
-    return canonical;
+  if (!canonical?.trim()) return undefined;
+  try {
+    const raw=canonical.trim();
+    const input=/^https?:\/\//i.test(raw)?raw:raw.startsWith("//")?`${base?.protocol??"https:"}${raw}`:`/${raw.replace(/^\/+/,"")}`;
+    const url=new URL(input,base);
+    if(url.protocol!=="https:"&&url.protocol!=="http:")return undefined;
+    url.search="";
+    url.hash="";
+    if(url.pathname!=="/")url.pathname=url.pathname.replace(/\/+$/,"");
+    return url.toString();
+  } catch {
+    return undefined;
   }
-  if (canonical.startsWith('//')) {
-    return canonical;
-  }
-  if (!canonical.startsWith('/')) {
-    canonical = `/${canonical}`;
-  }
-  return toAbsoluteUrl(canonical, base);
 }
 
 function normalizeOtherMeta(other?: Record<string, string | undefined | null>) {
@@ -76,6 +84,7 @@ export async function generatePageMetadata({
   entitySeo,
   categorySeo,
   defaults,
+  openGraphType,
   other,
 }: GenerateMetadataInput): Promise<GenerateMetadataResult> {
   const siteInfoPromise = loadSiteInfo();
@@ -88,9 +97,12 @@ export async function generatePageMetadata({
   const baseUrl = resolveSiteBaseUrl();
   const [siteInfo, resolvedSeo] = await timed("metadata",()=>Promise.all([siteInfoPromise, seoPromise]));
 
-  const rawTitle = normalizePersianText(coalesce(resolvedSeo.title, defaults?.title) ?? BRAND.title).trim();
-  const title = rawTitle.includes(BRAND.name) ? rawTitle : `${rawTitle} | ${BRAND.name}`;
-  const description = normalizePersianText(coalesce(resolvedSeo.description, defaults?.description) ?? BRAND.description).trim();
+  const rawTitle = normalizeMetadataText(coalesceText(resolvedSeo.title, defaults?.title, BRAND.title) ?? BRAND.title, 180);
+  const titleSuffix = ` | ${BRAND.name}`;
+  const title = rawTitle.includes(BRAND.name)
+    ? normalizeMetadataText(rawTitle, 70)
+    : `${normalizeMetadataText(rawTitle, 70-titleSuffix.length)}${titleSuffix}`;
+  const description = normalizeMetadataText(coalesceText(resolvedSeo.description, defaults?.description, BRAND.description) ?? BRAND.description, 160);
   // Every route gets its own canonical by default. Without this fallback,
   // child pages inherit the root layout canonical and look like duplicates of
   // the homepage to search engines.
@@ -129,10 +141,12 @@ export async function generatePageMetadata({
   }
 
   metadata.openGraph = {
+    type: openGraphType ?? "website",
+    locale: "fa_IR",
     title: title ?? undefined,
     description: description ?? undefined,
     url: canonical ?? baseUrl?.toString(),
-    siteName: siteInfo?.appName ?? BRAND.name,
+    siteName: normalizeMetadataText(siteInfo?.appName ?? BRAND.name, 80),
     images: resolvedImageUrl
       ? [
         {

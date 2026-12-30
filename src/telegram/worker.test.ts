@@ -38,4 +38,16 @@ describe("Telegram order delivery",()=>{
     await deliver(db,"123:test",settings,{...job,imagesOnly:true} as never);
     expect(mocks.photo.mock.calls.map(c=>c[0])).toEqual(["a"]);
   });
+  it("keeps routine status updates in the order card instead of sending a separate fragment",async()=>{
+    await deliver(db,"123:test",settings,{...job,kind:"paid"} as never);
+    const messages=mocks.api.mock.calls.filter(call=>call[1]==="sendMessage");
+    expect(messages).toHaveLength(1);
+    expect(String(messages[0]?.[2]?.text)).toContain("پرداخت موفق");
+  });
+  it("keeps urgent incidents as a separate alert",async()=>{
+    await deliver(db,"123:test",settings,{...job,kind:"payment_failed"} as never);
+    const messages=mocks.api.mock.calls.filter(call=>call[1]==="sendMessage");
+    expect(messages).toHaveLength(2);
+    expect(String(messages[1]?.[2]?.text)).toContain("پرداخت ناموفق");
+  });
 });

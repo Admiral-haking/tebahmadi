@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
 import { requirePermission, HttpError } from "@/lib/auth";
@@ -7,19 +8,23 @@ import Divan from "./Divan";
 import { publicYaldaLanding } from "@/campaigns/yalda-publication";
 import FeaturedProducts from "./FeaturedProducts";
 import type { Definition } from "@/campaigns/definition";
+import { generatePageMetadata } from "@/seo/services/metadataGenerator";
 type LandingData = Pick<Definition, "slug" | "title" | "headline" | "copy" | "appearance" | "featuredSkus" | "information">;
 export async function generateMetadata({ searchParams }: {
   searchParams: Promise<{ campaign?: string; version?: string }>;
-}) {
+}): Promise<Metadata> {
   const { campaign, version } = await searchParams;
   const live = await publicYaldaLanding();
   const publicPage = Boolean(live && !campaign && !version);
-  return {
-    title: publicPage ? live!.title : "جشنواره | طب احمدی",
-    description: publicPage ? live!.headline : undefined,
-    robots: { index: publicPage, follow: publicPage },
-    alternates: { canonical: "/yalda" },
-  };
+  const { metadata } = await generatePageMetadata({
+    slug: "/yalda",
+    defaults: {
+      title: publicPage ? live!.title : "جشنواره یلدا",
+      description: publicPage ? live!.headline : "",
+      noindex: !publicPage,
+    },
+  });
+  return metadata;
 }
 export default async function Yalda({
   searchParams,

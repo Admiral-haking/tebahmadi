@@ -8,6 +8,14 @@ export type EventKind = typeof eventKinds[number];
 export const eventLabels: Record<EventKind,string> = {
   created:"سفارش جدید",pending:"در انتظار پرداخت",paid:"پرداخت موفق",payment_failed:"پرداخت ناموفق",payment_partial:"پرداخت ناقص",confirmed:"تأیید سفارش",status_changed:"تغییر وضعیت",edited:"ویرایش سفارش",products_changed:"تغییر محصولات",preparing:"شروع آماده‌سازی",packing:"شروع بسته‌بندی",packed:"تکمیل بسته‌بندی",shipped:"ارسال سفارش",tracking:"ثبت رهگیری",delivered:"تحویل سفارش",canceled:"لغو سفارش",return_requested:"درخواست مرجوعی",return_received:"دریافت کالای مرجوعی در انبار",cancellation_requested:"درخواست لغو",refunded:"بازگشت وجه",stock_issue:"مشکل موجودی",processing_error:"خطای پردازش",shipment_exception:"نیازمند پیگیری مرسوله تاپین"
 };
+export function orderUpdateLabel(kinds: EventKind[]) {
+  const labels=[...new Set(kinds.filter(kind=>kind!=="created").map(kind=>eventLabels[kind]))];
+  if(!labels.length)return "";
+  const recent=labels.slice(-3);
+  const omitted=labels.length-recent.length;
+  const prefix=omitted>0?new Intl.NumberFormat("fa-IR").format(omitted)+" تغییر دیگر، ":"";
+  return "🔔 آخرین تغییر · "+prefix+recent.join("، ");
+}
 export function escapeHtml(value: unknown) {
   return String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
 }
@@ -100,7 +108,7 @@ export function telegramLineVariant(line: {variantSummary?:string;attributesSnap
   });
   return parts.join("، ");
 }
-export function renderOrderSummary(o:Order, options?:MessageOptions, privateDetails=false, limitedGroup=false) {
+export function renderOrderSummary(o:Order, options?:MessageOptions, privateDetails=false, limitedGroup=false, recentEvents:EventKind[] = []) {
   const e=escapeHtml;
   const short=(value:unknown,max:number)=>{
     const text=String(value??'');
@@ -122,6 +130,8 @@ export function renderOrderSummary(o:Order, options?:MessageOptions, privateDeta
   const progress:Record<string,string>={"in-progress":"در حال آماده‌سازی","packaged-posted":"ارسال‌شده","order-finished":"تحویل‌شده"};
   const lines=["🛍 <b>"+e(options?.messageTitle??"سفارش")+" <code>"+e(o.number)+"</code></b>",
     "وضعیت · "+e(statuses[o.status??""]??"نامشخص")+(progress[o.progress?.current??""]?" | "+progress[o.progress?.current??""]:"")];
+  const update=orderUpdateLabel(recentEvents);
+  if(update)lines.push(update);
   if(options?.fields.customer!==false && !limitedGroup) {
     const a=o.addressSnapshot;
     const phone=telegramMobile(a?.phone);

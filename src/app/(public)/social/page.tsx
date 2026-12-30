@@ -5,6 +5,19 @@ import { orange } from "@mui/material/colors";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { JSX } from "react";
+import type { Metadata } from "next";
+import { generatePageMetadata } from "@/seo/services/metadataGenerator";
+
+export async function generateMetadata(): Promise<Metadata> {
+    const { metadata } = await generatePageMetadata({
+        slug: "/social",
+        defaults: {
+            title: "شبکه‌های اجتماعی طب احمدی",
+            description: "راه‌های رسمی دنبال‌کردن و ارتباط با طب احمدی در شبکه‌های اجتماعی.",
+        },
+    });
+    return metadata;
+}
 
 
 const ICONS: Record<string, JSX.Element> = {

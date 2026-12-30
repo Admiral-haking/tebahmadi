@@ -8,6 +8,10 @@ import { requirePermission } from "@/lib/auth";
 import { InvoiceModel, type InvoiceDocument } from "@/orders/models/Invoice";
 import type { InvoiceProgressState } from "@/orders/constants/progress";
 import { TrackerModel } from "@/tracking";
+import {
+  getOrderFlowStatusLabel,
+  getOrderSourceLabel,
+} from "@/orders/flow-labels";
 
 const PAGE_SIZE = 20;
 const LEGACY_DEFAULT_PAYMENT_METHOD = "zibal";
@@ -176,15 +180,6 @@ function resolvePaymentMethod(invoice: InvoiceDocument): string {
   return raw.length > 0 ? raw : LEGACY_DEFAULT_PAYMENT_METHOD;
 }
 
-function getTrackerServiceLabel(serviceId?: string | null): string {
-  const normalized = serviceId?.trim().toLowerCase();
-  if (normalized === "dgk" || normalized === "digikala") return "دیجی‌کالا";
-  if (normalized === "snapp" || normalized === "snp") return "اسنپ‌شاپ";
-  if (normalized === "basalaam" || normalized === "bsl") return "باسلام";
-  if (normalized === "torob") return "ترب";
-  return serviceId || "سایت";
-}
-
 function isExpiredPendingInvoice(
   invoice: InvoiceDocument & { createdAt: Date },
 ): boolean {
@@ -262,11 +257,12 @@ function serializeInvoice(
   const shippingServiceName = tracker?.shippingServiceName ?? invoice.transportName ?? undefined;
   const lastFlowUpdate = toIsoString(tracker?.updatedAt ?? invoice.updatedAt);
   const flowSource = tracker?.serviceId ? "marketplace" : "site";
-  const flowServiceLabel = tracker?.serviceId ? getTrackerServiceLabel(tracker.serviceId) : "سایت";
-  const flowStatusLabel =
+  const flowServiceLabel = getOrderSourceLabel(tracker?.serviceId);
+  const rawFlowStatusLabel =
     readNonEmptyString(tracker?.progressState) ??
     readNonEmptyString(tracker?.orderStatus) ??
     (progressState ? progressState : effectiveStatus);
+  const flowStatusLabel = getOrderFlowStatusLabel(rawFlowStatusLabel);
   const needsTrackingCode =
     effectiveStatus === "paid" &&
     progressState === "packaged-posted" &&

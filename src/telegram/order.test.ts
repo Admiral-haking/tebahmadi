@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { maskPhone, escapeHtml, orderEvents, renderOrder } from "./order";
+import { maskPhone, escapeHtml, orderEvents, renderOrder, renderOrderSummary } from "./order";
 
 describe("Telegram order projection", () => {
   it("projects a recorded warehouse return without inventing a refund",()=>{
@@ -26,5 +26,11 @@ describe("Telegram order projection", () => {
     expect(text).toContain("&lt;Ali&gt;");
     expect(text).not.toContain("secret");
     expect(text).not.toContain("09151231234");
+  });
+  it("keeps recent routine order changes inside the structured order card", () => {
+    const text = renderOrderSummary({ _id: "abc", number: "INV-1", status: "paid" }, undefined, false, false, ["paid", "preparing"]);
+    expect(text).toContain("آخرین تغییر");
+    expect(text).toContain("پرداخت موفق");
+    expect(text).toContain("شروع آماده‌سازی");
   });
 });

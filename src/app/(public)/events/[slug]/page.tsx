@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
@@ -7,7 +8,36 @@ import { publicCampaignBySlug } from "@/campaigns/public-entries";
 import { liveVersion, readVersion } from "@/campaigns/store";
 import type { Definition } from "@/campaigns/definition";
 import { supportsMongoTransactions } from "@/lib/mongo";
+import { generatePageMetadata } from "@/seo/services/metadataGenerator";
 export const dynamic = "force-dynamic";
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ version?: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const { version } = await searchParams;
+  if (!/^[a-z][a-z0-9_-]{0,47}$/.test(slug)) notFound();
+  if (version !== undefined) {
+    const { metadata } = await generatePageMetadata({
+      slug: `/events/${slug}`,
+      defaults: { title: "پیش‌نمایش رویداد", noindex: true },
+    });
+    return metadata;
+  }
+  if (process.env.CAMPAIGN_EVENTS !== "1") notFound();
+  const data = await publicCampaignBySlug(slug) ?? await liveVersion(slug);
+  if (!data) notFound();
+  const start = Date.parse(data.start ?? ""), end = Date.parse(data.end ?? "");
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > Date.now() || Date.now() >= end) notFound();
+  const { metadata } = await generatePageMetadata({
+    slug: `/events/${slug}`,
+    defaults: { title: data.title, description: data.headline },
+  });
+  return metadata;
+}
 export default async function EventPage({
   params,
   searchParams,
