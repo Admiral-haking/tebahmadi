@@ -89,7 +89,9 @@ export default function MetaOverridesAdminView({ q }: { q?: string }) {
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
       <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 4 }}>
-        <Typography variant="h4">تنظیمات سئو - Meta Overrides</Typography>
+        <Typography variant="h4">تنظیمات سئو</Typography>
+        <Button LinkComponent={Link} href="/admin/seo/brands">سئوی برندها</Button>
+        <Button LinkComponent={Link} href="/admin/seo/audit">بررسی محتوای سئو</Button>
         <Button LinkComponent={Link} href="/admin/seo/meta-overrides/save" variant="contained">
           ثبت مرجع جدید
         </Button>

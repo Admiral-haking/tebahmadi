@@ -29,7 +29,7 @@ const objectIdRegex = /^[0-9a-fA-F]{24}$/;
 
 export type CategoryDTO = Pick<
   CategorySchema,
-  'name' | 'slug' | 'position' | 'isActive' | 'seoTitle' | 'seoDescription'
+  'name' | 'slug' | 'position' | 'isActive' | 'seoTitle' | 'seoDescription' | 'description'
 > & {
   id?: string;
   parentId?: string | null;
@@ -58,6 +58,7 @@ type CategoryFormValues = {
   isActive: boolean;
   seoTitle: string;
   seoDescription: string;
+  description: string;
   imageId?: string | null;
   mediaId: string | '' | null;
   productTypeId: string | '' | null;
@@ -89,6 +90,7 @@ const categoryFormSchema = z.object({
   isActive: z.boolean().default(true),
   seoTitle: z.string().trim().max(200, 'حداکثر ۲۰۰ کاراکتر').optional().default(''),
   seoDescription: z.string().trim().max(500, 'حداکثر ۵۰۰ کاراکتر').optional().default(''),
+  description: z.string().trim().max(12000, 'حداکثر ۱۲۰۰۰ کاراکتر').optional().default(''),
   imageId: z
     .string()
     .trim()
@@ -136,6 +138,7 @@ function buildDefaultValues(category?: Partial<CategoryDTO> | null): CategoryFor
     isActive: category?.isActive ?? true,
     seoTitle: category?.seoTitle ?? '',
     seoDescription: category?.seoDescription ?? '',
+    description: category?.description ?? '',
     imageId: category?.imageId ?? null,
     mediaId: category?.mediaId ?? '',
     productTypeId: category?.productTypeId ?? '',
@@ -223,6 +226,7 @@ export default function CategorySave({
     if (seoDescription !== undefined) {
       payload.seoDescription = seoDescription;
     }
+    payload.description = values.description.trim();
 
     if (typeof values.imageId === 'string') {
       const imageId = trimmed(values.imageId);
@@ -341,6 +345,9 @@ export default function CategorySave({
                   </Field.Select>
                 </Grid>
 
+                <Grid size={{ xs: 12 }}>
+                  <Field.Text name="description" label="معرفی دسته‌بندی برای بازدیدکننده" multiline minRows={5} fullWidth />
+                </Grid>
                 <Grid size={{ xs: 12 }}>
                   <Field.Text name="seoTitle" label="عنوان سئو" fullWidth />
                 </Grid>

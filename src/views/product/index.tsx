@@ -1,6 +1,7 @@
 import type { CatalogPrices } from "@/campaigns/catalog";
 import { formatCommerceUnit } from "@/lib/format";
-import { Box, Container } from "@mui/material";
+import { Box, Container, Typography } from "@mui/material";
+import Link from 'next/link';
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import ProductDetailView from "./components/view";
@@ -9,13 +10,14 @@ import type { ProductDetailData } from "./data";
 import { getProductDetail } from "./cached-data";
 import { publicCatalogPrices, reducedPrice } from "@/campaigns/catalog";
 import { resolveSiteBaseUrl, toAbsoluteUrl } from "@/seo/utils/url";
+import { brandSlug } from '@/seo/brands';
 
 const PRICE_CURRENCY = "IRR";
 
 function serializeJsonLd(value: unknown): string | null {
     if (!value) return null;
     try {
-        return JSON.stringify(value);
+        return JSON.stringify(value).replace(/</g, '\\u003c');
     } catch {
         return null;
     }
@@ -76,7 +78,7 @@ function buildOfferEntries(product: ProductDetailData, productUrl: string, campa
             price: priceString,
             priceCurrency: PRICE_CURRENCY,
             availability: inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-            url: productUrl,
+            url: `${productUrl}?variantId=${encodeURIComponent(variant.id)}`,
             itemCondition: "https://schema.org/NewCondition",
         };
 
@@ -159,9 +161,10 @@ export default async function ProductView({
         .filter((value): value is string => Boolean(value));
     const description = sanitizeDescription(product.description);
 
+    const hasVariants = product.variants.length > 1;
     const productJsonLd: Record<string, unknown> = {
         "@context": "https://schema.org",
-        "@type": "Product",
+        "@type": hasVariants ? "ProductGroup" : "Product",
         "@id": productUrl,
         name: product.title,
         url: productUrl,
@@ -174,8 +177,28 @@ export default async function ProductView({
         productJsonLd.image = imageUrls;
     }
     const primarySku = product.variants[0]?.sku?.trim();
-    if (primarySku) {
+    if (primarySku && !hasVariants) {
         productJsonLd.sku = primarySku;
+    }
+    if (hasVariants) {
+        productJsonLd.productGroupID = product.id;
+        if (product.variantAttributes.length) productJsonLd.variesBy = product.variantAttributes.map((attribute) => attribute.label);
+        productJsonLd.hasVariant = product.variants.map((variant) => {
+            const variantUrl = `${productUrl}?variantId=${encodeURIComponent(variant.id)}`;
+            const variantImages = variant.media.map((media) => media.fullUrl ?? media.previewUrl ?? media.url).filter((value): value is string => Boolean(value)).map((value) => toAbsoluteUrl(value, baseUrl));
+            const offer = offerEntries.find((entry) => entry.offer.url === variantUrl)?.offer;
+            return {
+                '@type': 'Product',
+                '@id': variantUrl,
+                name: variant.attributesSummary ? `${product.title} · ${variant.attributesSummary}` : product.title,
+                url: variantUrl,
+                ...(variant.sku ? { sku: variant.sku } : {}),
+                ...(variantImages.length ? { image: variantImages } : {}),
+                ...(offer ? { offers: offer } : {}),
+                ...(variant.attributeEntries.length ? { additionalProperty: variant.attributeEntries.map((attribute) => ({ '@type': 'PropertyValue', name: attribute.label, value: attribute.value })) } : {}),
+                isVariantOf: { '@id': productUrl },
+            };
+        });
     }
     const brand = product.brand?.trim();
     if (brand) {
@@ -194,7 +217,7 @@ export default async function ProductView({
             reviewCount: product.reviewStats.total,
         };
     }
-    if (offersSchema) {
+    if (offersSchema && !hasVariants) {
         productJsonLd.offers = offersSchema;
     }
 
@@ -203,6 +226,7 @@ export default async function ProductView({
     return (
         <>
             <Container maxWidth="lg" sx={{ my: 4 }}>
+                {brand && <Typography component={Link} href={`/brand/${brandSlug(brand)}`} sx={{ display: 'inline-block', mb: 2, color: 'primary.main' }}>محصولات برند {brand}</Typography>}
                 <ProductDetailView product={product} initialVariantId={initialVariantId} />
 
                 <Suspense>

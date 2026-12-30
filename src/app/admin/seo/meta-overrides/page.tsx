@@ -2,7 +2,7 @@ import { Container } from '@mui/material';
 import MetaOverridesAdminView from '@/views/admin/seo/meta-overrides';
 import { buildAdminMetadata } from '@/lib/admin-metadata';
 
-const PAGE_TITLE = 'تنظیمات سئو - Meta Overrides';
+const PAGE_TITLE = 'تنظیمات سئو';
 
 type SearchParams = Record<string, string | string[] | undefined>;
 

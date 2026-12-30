@@ -32,6 +32,7 @@ export default async function StoreView({
                     searchParams={await searchParams}
                     siteTitle={siteInfo?.appName || BRAND.name}
                 />
+                {context.active.description?.trim() && <Box sx={{ mt: 3, p: { xs: 2, md: 3 }, borderRadius: 3, bgcolor: 'background.paper', whiteSpace: 'pre-line', lineHeight: 2 }}>{context.active.description.trim()}</Box>}
 
                 <Box sx={{ my: 4 }}>
                     <Suspense fallback={<StoreProductGridSkeleton />}>

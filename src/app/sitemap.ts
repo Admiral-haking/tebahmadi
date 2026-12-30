@@ -4,6 +4,7 @@ import type { BlogPostDocument } from "@/content/models/BlogPost";
 import type { PageDocument } from "@/content/models/Page";
 import { loadActiveProducts, loadCategoryTree, loadPublishedBlogPosts, loadPublishedPages } from "@/lib/cache";
 import { resolveSiteBaseUrl } from "@/seo/utils/url";
+import { listPublicBrands } from "@/seo/services/brandPages";
 
 export const revalidate = 3600;
 
@@ -54,17 +55,19 @@ function deduplicate(entries: SitemapEntry[]): SitemapEntry[] {
 export default async function sitemap() {
   const baseUrl = ((await resolveSiteBaseUrl())?.toString() || "https://tebahmadi.ir").replace(/\/+$/, "");
 
-  const [products, categories, blogPosts, pages] = await Promise.all([
+  const [products, categories, blogPosts, pages, brands] = await Promise.all([
     loadActiveProducts().catch((): LeanProduct[] => []) as Promise<LeanProduct[]>,
     loadCategoryTree().catch((): LeanCategory[] => []) as Promise<LeanCategory[]>,
     loadPublishedBlogPosts().catch((): LeanPost[] => []) as Promise<LeanPost[]>,
     loadPublishedPages().catch((): LeanPage[] => []) as Promise<LeanPage[]>,
+    listPublicBrands().catch(() => []),
   ]);
 
   const staticRoutes: SitemapEntry[] = [
     { url: baseUrl, changeFrequency: "daily", priority: 1.0 },
     { url: `${baseUrl}/store`, changeFrequency: "daily", priority: 0.9 },
     { url: `${baseUrl}/blog`, changeFrequency: "weekly", priority: 0.7 },
+    { url: `${baseUrl}/brands`, changeFrequency: "weekly", priority: 0.6 },
     { url: `${baseUrl}/social`, changeFrequency: "monthly", priority: 0.4 },
     ...["about", "contact", "licenses", "privacy", "terms"].map((slug) => ({
       url: `${baseUrl}/page/${encodeURIComponent(slug)}`,
@@ -86,7 +89,7 @@ export default async function sitemap() {
     });
 
   const categoryRoutes: SitemapEntry[] = categories
-    .filter((category) => typeof category.path === "string" && category.path.trim())
+    .filter((category) => category.isActive === true && typeof category.path === "string" && category.path.trim())
     .map((category) => {
       const lastModified = safeDate(category.updatedAt ?? category.createdAt);
       return {
@@ -121,5 +124,11 @@ export default async function sitemap() {
       };
     });
 
-  return deduplicate([...staticRoutes, ...productRoutes, ...categoryRoutes, ...blogRoutes, ...pageRoutes]);
+  const brandRoutes: SitemapEntry[] = brands.map((brand) => ({
+    url: publicRouteUrl(baseUrl, "brand", brand.slug),
+    changeFrequency: "weekly",
+    priority: 0.6,
+  }));
+
+  return deduplicate([...staticRoutes, ...productRoutes, ...categoryRoutes, ...blogRoutes, ...pageRoutes, ...brandRoutes]);
 }

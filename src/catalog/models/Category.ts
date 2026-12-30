@@ -11,6 +11,7 @@ export interface CategorySchema {
   isActive: boolean;
   seoTitle?: string;
   seoDescription?: string;
+  description?: string;
   imageId?: Types.ObjectId;
   mediaId?: Types.ObjectId;
   productTypeId?: Types.ObjectId | null;
@@ -32,6 +33,7 @@ const categorySchema = new Schema<CategorySchema>(
     isActive: { type: Boolean, default: true },
     seoTitle: { type: String },
     seoDescription: { type: String },
+    description: { type: String },
     imageId: { type: Schema.Types.ObjectId },
     mediaId: { type: Schema.Types.ObjectId, ref: 'Media', default: undefined },
     productTypeId: { type: Schema.Types.ObjectId, ref: 'ProductType', default: undefined },

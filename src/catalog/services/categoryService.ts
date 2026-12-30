@@ -5,7 +5,7 @@ import CategoryModel, { type CategoryDocument } from '../models/Category';
 import ProductTypeModel from '../models/ProductType';
 import { objectIdString, nonEmptyString, slugSchema } from '../validation/sharedSchemas';
 
-const CATEGORY_COLLECTION_PATHS = ['/categories', '/category'];
+const CATEGORY_COLLECTION_PATHS = ['/categories', '/category', '/store'];
 
 async function revalidateCategoryCaches(paths: string[] = [], previousPaths: string[] = []): Promise<void> {
   await revalidateTag(TAGS.CATEGORY_TREE);
@@ -17,10 +17,12 @@ async function revalidateCategoryCaches(paths: string[] = [], previousPaths: str
 
   for (const path of paths) {
     await revalidatePath(`/category/${path}`);
+    await revalidatePath(`/store/${path}`);
   }
 
   for (const path of previousPaths) {
     await revalidatePath(`/category/${path}`);
+    await revalidatePath(`/store/${path}`);
   }
 }
 
@@ -32,6 +34,7 @@ const createCategorySchema = z.object({
   isActive: z.boolean().optional(),
   seoTitle: z.string().max(200).optional(),
   seoDescription: z.string().max(500).optional(),
+  description: z.string().max(12000).optional(),
   imageId: objectIdString.optional(),
   mediaId: objectIdString.optional().or(z.literal(null)).optional(),
   productTypeId: objectIdString.nullable().optional(),
@@ -104,6 +107,7 @@ export async function createCategory(payload: unknown): Promise<CategoryDocument
     isActive: parsed.isActive ?? true,
     seoTitle: parsed.seoTitle,
     seoDescription: parsed.seoDescription,
+    description: parsed.description,
     imageId: parsed.imageId ? new mongoose.Types.ObjectId(parsed.imageId) : undefined,
     mediaId:
       parsed.mediaId === null
@@ -196,6 +200,7 @@ export async function updateCategory(
   if (parsed.isActive !== undefined) updates.isActive = parsed.isActive;
   if (parsed.seoTitle !== undefined) updates.seoTitle = parsed.seoTitle;
   if (parsed.seoDescription !== undefined) updates.seoDescription = parsed.seoDescription;
+  if (parsed.description !== undefined) updates.description = parsed.description;
   if (parsed.imageId !== undefined) {
     updates.imageId = parsed.imageId ? new mongoose.Types.ObjectId(parsed.imageId) : undefined;
   }

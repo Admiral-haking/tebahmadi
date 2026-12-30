@@ -80,6 +80,7 @@ export default async function Page({
         isActive: category.isActive ?? true,
         seoTitle: category.seoTitle ?? '',
         seoDescription: category.seoDescription ?? '',
+        description: category.description ?? '',
         imageId: category.imageId ? category.imageId.toString() : undefined,
         mediaId: category.mediaId ? category.mediaId.toString() : undefined,
         productTypeId: category.productTypeId ? category.productTypeId.toString() : null,
