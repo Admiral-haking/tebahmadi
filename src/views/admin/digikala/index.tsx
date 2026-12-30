@@ -11,6 +11,7 @@ import { CheckBox, Error as ErrorIcon } from "@mui/icons-material";
 import Orderly from "@/components/orderly";
 import { SaveDigikalaKeys } from "./components/pairs-dialog";
 import Link from "next/link";
+import { useSitePrompt } from "@/components/site-prompt-dialog";
 
 type Vendor = {
     keys: boolean;
@@ -24,6 +25,7 @@ const dateFormatter = new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
 });
 
 export default function DigikalaHomeView() {
+    const prompt = useSitePrompt();
     const [vendors, setVendors] = useState<Record<string, Vendor>>({});
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -84,8 +86,14 @@ export default function DigikalaHomeView() {
             .finally(() => { if (mountedRef.current) setLoading(false); });
     }
 
-    function handleAuthToken(vendorId: string) {
-        const authorization_code = window.prompt("لطفا کد اعتبارسنجی دیجی‌کالا را وارد کنید:");
+    async function handleAuthToken(vendorId: string) {
+        const authorization_code = await prompt({
+            title: "اعتبارسنجی دیجی‌کالا",
+            message: "کد اعتبارسنجی دریافت‌شده از دیجی‌کالا را وارد کنید.",
+            required: true,
+            maxLength: 200,
+            submitLabel: "اعتبارسنجی",
+        });
         if (!authorization_code?.trim()) return;
 
         setLoading(true);

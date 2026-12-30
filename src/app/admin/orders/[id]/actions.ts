@@ -93,8 +93,6 @@ export async function changeInvoiceProgressAction(
   if (!auth) return { ok: false as const, reason: 'forbidden' };
   const requestedOverride = manualOverride === true;
   const normalizedReason = typeof reason === 'string' ? reason.trim() : '';
-  if (requestedOverride && (normalizedReason.length < 5 || normalizedReason.length > 230))
-    return { ok: false as const, reason: 'reason_required' };
   if(!await matchesVersion(invoiceId,version))return {ok:false as const,reason:'invoice_progress_conflict'};
   if (!z.enum(INVOICE_PROGRESS_STATES).safeParse(progress).success) return { ok: false as const, reason: 'invalid_progress' };
   if (!invoiceId) {
@@ -102,7 +100,9 @@ export async function changeInvoiceProgressAction(
   }
 
   const auditReason = requestedOverride
-    ? `اصلاح دستی مدیر: ${normalizedReason}`
+    ? normalizedReason.length >= 5 && normalizedReason.length <= 230
+      ? `اصلاح دستی مدیر: ${normalizedReason}`
+      : 'اصلاح دستی از پنل مدیریت'
     : normalizedReason.length >= 5 && normalizedReason.length <= 250
       ? normalizedReason
       : 'تغییر مرحله از پنل مدیریت';

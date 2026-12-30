@@ -19,6 +19,7 @@ import {
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import { toast } from 'sonner';
+import { useSitePrompt } from '@/components/site-prompt-dialog';
 
 import type { InvoiceLineView } from './InvoiceLinesTable';
 import TapinShipmentEditDialog from './TapinShipmentEditDialog';
@@ -160,6 +161,7 @@ function tapinErrorMessage(error: unknown): string {
 }
 
 function useTapinShipmentCardView({ invoice, onChanged }: Props) {
+  const prompt = useSitePrompt();
   const [editOpen, setEditOpen] = useState(false);
   const [options, setOptions] = useState<TapinOptionsResponse['data']>();
   const [loading, setLoading] = useState(false);
@@ -422,11 +424,17 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
   const syncOrStatus = async (status?: number) => {
     let reason: string | undefined;
     if (status === 80) {
-      reason = window.prompt('دلیل حذف مرسوله از تاپین را وارد کنید. سفارش سایت حذف نمی‌شود.')?.trim();
-      if (!reason || reason.length < 5 || reason.length > 250) {
-        if (reason !== undefined) toast.error('دلیل باید بین ۵ تا ۲۵۰ نویسه باشد.');
-        return;
-      }
+      const input = await prompt({
+        title: 'دلیل حذف مرسوله',
+        message: 'مرسوله از تاپین حذف می‌شود و سفارش سایت باقی می‌ماند.',
+        required: true,
+        minLength: 5,
+        maxLength: 250,
+        multiline: true,
+        submitLabel: 'ادامه',
+      });
+      if (input === null) return;
+      reason = input.trim();
       if (!window.confirm('مرسوله از تاپین حذف شود؟ سفارش سایت باقی می‌ماند.')) return;
     }
     if (status === 1 || status === 2) {
@@ -563,8 +571,16 @@ function useTapinShipmentCardView({ invoice, onChanged }: Props) {
                   <Typography>نتیجه تغییر قبلی نیازمند بررسی است. ابتدا وضعیت تاپین را تازه‌سازی کنید. اگر نتیجه مشخص نشد، مدیر پس از ۱۵ دقیقه می‌تواند قفل را با ثبت دلیل آزاد کند.</Typography>
                   <Button onClick={() => void syncOrStatus()}>دریافت وضعیت تازه</Button>
                   <Button onClick={async () => {
-                    const reason = window.prompt('پس از بررسی وضعیت تاپین، دلیل آزادسازی را در حداقل ۲۰ نویسه وارد کنید.');
-                    if (!reason || reason.trim().length < 20 || !tapinShipment.actionLock) return;
+                    const reason = await prompt({
+                      title: 'آزادسازی قفل عملیات',
+                      message: 'پس از بررسی وضعیت واقعی تاپین، دلیل آزادسازی را وارد کنید.',
+                      required: true,
+                      minLength: 20,
+                      maxLength: 250,
+                      multiline: true,
+                      submitLabel: 'آزادسازی قفل',
+                    });
+                    if (reason === null || !tapinShipment.actionLock) return;
                     try {
                       await requestTapin('/api/admin/tapin/shipments/' + invoice.id, {
                         method: 'POST', headers: { 'Content-Type': 'application/json' },

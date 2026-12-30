@@ -59,6 +59,7 @@ import { defaultFont } from '@/theme';
 import { useSiteInfo } from '../site-settings/hooks';
 import { ContentCopy } from '@mui/icons-material';
 import { toast } from 'sonner';
+import { useSitePrompt } from '@/components/site-prompt-dialog';
 import { copyShippingText } from '@/orders/utils/shippingText';
 import { buildSupportOrderSummary } from '@/orders/utils/support-summary';
 import { getReceiptAddress } from './receipt-utils';
@@ -470,6 +471,7 @@ const fetchInvoice = async (url: string): Promise<InvoiceResponse> => {
 };
 
 export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
+  const prompt = useSitePrompt();
   const { data, error, isLoading, mutate } = useSWR(`/api/invoices/${invoiceId}`, fetchInvoice);
   const {data:remoteVersion}=useSWR<{version:string}>(
     data ? `/api/admin/orders/${invoiceId}/version` : null,
@@ -820,7 +822,7 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
     setSnappPayUpdateDialogOpen(true);
   };
 
-  const handleSnappPayUpdateSubmit = (
+  const handleSnappPayUpdateSubmit = async (
     payload: SnappPayUpdatePayload,
     summary: SnappPayUpdateSummary,
   ) => {
@@ -829,8 +831,16 @@ export default function InvoiceDetailView({ invoiceId }: InvoiceDetailProps) {
     );
     if (!confirmed) return;
 
-    const reason=window.prompt('دلیل تغییر مبلغ یا اقلام را وارد کنید.');
-    if(!reason||reason.trim().length<5||reason.length>250){toast.error('دلیل معتبر بین ۵ تا ۲۵۰ نویسه لازم است.');return;}
+    const reason = await prompt({
+      title: 'دلیل ویرایش پرداخت اسنپ‌پی',
+      message: 'دلیل تغییر مبلغ یا اقلام را برای ثبت در سابقه وارد کنید.',
+      required: true,
+      minLength: 5,
+      maxLength: 250,
+      multiline: true,
+      submitLabel: 'ثبت ویرایش',
+    });
+    if (reason === null) return;
 
     startSnappPayTransition(async () => {
       const result = await updateSnappPayInvoiceAction(invoice.id, payload,reason);

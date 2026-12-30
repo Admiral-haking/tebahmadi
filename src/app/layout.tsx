@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import AppTheme from "@/theme";
 import Layout from "@/layout";
 import CartProvider from "@/components/cart/CartProvider";
+import { SitePromptProvider } from "@/components/site-prompt-dialog";
 import { AuthProvider, LoginProvider, LoginDialogProvider } from "@/auth";
 import { Toaster } from 'sonner';
 import dynamic from "next/dynamic";
@@ -129,15 +130,17 @@ export default async function RootLayout({
             <AuthProvider>
               <LoginProvider>
                 <LoginDialogProvider>
-                  <CartProvider requirePersistentIds={isMongoConfigured()}>
-                    <Layout>
-                      {children}
-                    </Layout>
-                  </CartProvider>
-                  <Toaster
-                    position="bottom-center"
-                    mobileOffset={{ bottom: "calc(76px + env(safe-area-inset-bottom))" }}
-                  />
+                  <SitePromptProvider>
+                    <CartProvider requirePersistentIds={isMongoConfigured()}>
+                      <Layout>
+                        {children}
+                      </Layout>
+                    </CartProvider>
+                    <Toaster
+                      position="bottom-center"
+                      mobileOffset={{ bottom: "calc(76px + env(safe-area-inset-bottom))" }}
+                    />
+                  </SitePromptProvider>
                 </LoginDialogProvider>
               </LoginProvider>
             </AuthProvider>

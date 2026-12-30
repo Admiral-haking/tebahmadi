@@ -21,6 +21,7 @@ import { PROGRESS_LABELS, STATUS_LABELS, type InvoiceStatus } from '../constants
 import { progressErrorMessage } from './progress-error';
 import PackingChecklist from './PackingChecklist';
 import { requiresManualProgressOverride } from '@/orders/progress-policy';
+import { useSitePrompt } from '@/components/site-prompt-dialog';
 
 const stepDateFormatter = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
   dateStyle: 'medium',
@@ -63,6 +64,7 @@ export default function ProgressUpdateForm({
   const [error, setError] = useState<string | null>(null);
   const [checklistReady, setChecklistReady] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const prompt = useSitePrompt();
 
   useEffect(() => {
     setCurrentProgress(progress?.current);
@@ -91,7 +93,7 @@ export default function ProgressUpdateForm({
     return stepDateFormatter.format(date);
   };
 
-  const handleChange = (next: InvoiceProgressState) => {
+  const handleChange = async (next: InvoiceProgressState) => {
     if (!canEdit) {
       return;
     }
@@ -110,18 +112,22 @@ export default function ProgressUpdateForm({
         return;
       }
       const defaultValue = progress?.packagedPostedTrackingNumber || shipmentBarcode || '';
-      const input = window.prompt(
-        manualOverride
-          ? 'شماره پیگیری پستی را وارد کنید. اگر در دسترس نیست، خالی بگذارید و دلیل اصلاح را ثبت کنید.'
-          : 'شماره پیگیری پستی را وارد کنید.',
+      const input = await prompt({
+        title: 'شمارهٔ پیگیری پستی',
+        message: manualOverride
+          ? 'اگر شمارهٔ پیگیری در دسترس است وارد کنید. در اصلاح دستی می‌توانید این بخش را خالی بگذارید.'
+          : 'شمارهٔ پیگیری پستی را وارد کنید.',
         defaultValue,
-      );
+        required: !manualOverride,
+        maxLength: 80,
+        submitLabel: 'ادامه',
+      });
       if (input === null) {
         return;
       }
       const trimmed = input.trim();
       if (!trimmed && !manualOverride) {
-        alert('لطفاً شماره پیگیری معتبر وارد کنید.');
+        setError('لطفاً شمارهٔ پیگیری معتبر وارد کنید.');
         return;
       }
       trackingCode = trimmed || undefined;
@@ -133,19 +139,12 @@ export default function ProgressUpdateForm({
     if (!confirm) {
       return;
     }
-    const reason = manualOverride
-      ? window.prompt('دلیل اصلاح مرحله را بنویسید (۵ تا ۲۳۰ نویسه).')
-      : 'تغییر مرحله از پنل مدیریت';
-    if (manualOverride && (!reason || reason.trim().length < 5 || reason.length > 230)) {
-      setError('برای اصلاح دستی، دلیل ۵ تا ۲۳۰ نویسه‌ای لازم است.');
-      return;
-    }
 
     startTransition(async () => {
       setError(null);
       let result: Awaited<ReturnType<typeof updateProgress>>;
       try {
-        result = await updateProgress(next, trackingCode, version, reason ?? undefined, manualOverride);
+        result = await updateProgress(next, trackingCode, version, undefined, manualOverride);
       } catch {
         setError('ارتباط با سرور برقرار نشد. دوباره تلاش کنید.');
         return;

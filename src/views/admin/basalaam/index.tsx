@@ -10,6 +10,7 @@ import Image from "next/image";
 import Orderly from "@/components/orderly";
 import Link from "next/link";
 import { SaveDigikalaVendor } from "../digikala/components/save-vendor";
+import { useSitePrompt } from "@/components/site-prompt-dialog";
 
 type Vendor = {
     status: string,
@@ -21,6 +22,7 @@ type Vendor = {
     desc: string
 }
 export default function BasalaamHomeView() {
+    const prompt = useSitePrompt();
     const [vendors, setVendors] = useState<Record<string, Vendor>>({});
 
     const [loading, setLoading] = useState(false);
@@ -38,12 +40,18 @@ export default function BasalaamHomeView() {
             .finally(() => setLoading(false));
     }
 
-    function handleAuthToken(vendorId: string) {
-        const auth_token = window.prompt("لطفا توکن باسلام را وارد کنید.");
-        if (!auth_token) return;
+    async function handleAuthToken(vendorId: string) {
+        const auth_token = await prompt({
+            title: "اتصال باسلام",
+            message: "توکن دسترسی فروشگاه باسلام را وارد کنید.",
+            type: "password",
+            required: true,
+            submitLabel: "اتصال فروشگاه",
+        });
+        if (!auth_token?.trim()) return;
 
         setLoading(true)
-        POST("/api/basalaam/auth", { vendorId, auth_token })
+        POST("/api/basalaam/auth", { vendorId, auth_token: auth_token.trim() })
             .then(() => {
                 toast.success("اعتبار سنجی انجام شد.")
                 handleLoadVendors();

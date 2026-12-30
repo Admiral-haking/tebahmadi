@@ -39,8 +39,10 @@ import { TapinDashboardAlerts } from './TapinDashboardAlerts';
 import { TapinDashboardFilters, type TapinFilterValues } from './TapinDashboardFilters';
 import { TapinDashboardDataSections } from './TapinDashboardDataSections';
 import { type TapinOverview } from './tapin-dashboard.types';
+import { useSitePrompt } from '@/components/site-prompt-dialog';
 
 function useTapinDashboardView() {
+  const prompt = useSitePrompt();
   const [data, setData] = useState<TapinOverview>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -126,11 +128,17 @@ function useTapinDashboardView() {
     if (!selected.length) return;
     let reason: string | undefined;
     if (status === 80) {
-      reason = window.prompt('دلیل حذف مرسوله‌های انتخاب‌شده از تاپین را وارد کنید. سفارش‌های سایت باقی می‌مانند.')?.trim();
-      if (!reason || reason.length < 5 || reason.length > 250) {
-        if (reason !== undefined) toast.error('دلیل باید بین ۵ تا ۲۵۰ نویسه باشد.');
-        return;
-      }
+      const input = await prompt({
+        title: 'دلیل حذف مرسوله‌ها',
+        message: 'مرسوله‌ها از تاپین حذف می‌شوند و سفارش‌های سایت باقی می‌مانند.',
+        required: true,
+        minLength: 5,
+        maxLength: 250,
+        multiline: true,
+        submitLabel: 'ادامه',
+      });
+      if (input === null) return;
+      reason = input.trim();
     }
     if (!window.confirm(`وضعیت ${selected.length.toLocaleString('fa-IR')} مرسوله تغییر کند؟`))
       return;

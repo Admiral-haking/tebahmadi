@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { Alert, Button, CircularProgress, Stack, Typography } from '@mui/material';
 
 import { changeInvoiceStatusAction } from '@/app/admin/orders/[id]/actions';
+import { useSitePrompt } from '@/components/site-prompt-dialog';
 import { INVOICE_STATUSES, STATUS_LABELS, type InvoiceStatus } from '../constants';
 
 interface StatusUpdateFormProps {
@@ -18,10 +19,11 @@ export default function StatusUpdateForm({ invoiceId, status, disabled = false, 
   const [currentStatus, setCurrentStatus] = useState<InvoiceStatus>(status);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const prompt = useSitePrompt();
 
   const updateStatus = changeInvoiceStatusAction.bind(null, invoiceId);
 
-  const handleSubmit = (nextStatus: InvoiceStatus) => {
+  const handleSubmit = async (nextStatus: InvoiceStatus) => {
     if (nextStatus === currentStatus) return;
     const confirm = window.confirm("ایا از طریق وضعیت سفارش فعلی اطمینان دارید؟");
 
@@ -30,8 +32,16 @@ export default function StatusUpdateForm({ invoiceId, status, disabled = false, 
     const confirm2 = window.confirm("در نظر داشته باشید بعد از تغییر وضعیت، دیگر قابل به بازگشت به وضعیت دیگر نخواید بود. ایا میخواید تغییر دهید؟");
 
     if (!confirm2) return;
-    const reason = window.prompt('دلیل تغییر وضعیت را بنویسید.');
-    if (!reason || reason.trim().length < 5 || reason.length > 250) { setError('دلیل تغییر باید بین ۵ تا ۲۵۰ نویسه باشد.'); return; }
+    const reason = await prompt({
+      title: 'دلیل تغییر وضعیت سفارش',
+      message: 'برای ثبت در سابقهٔ سفارش، دلیل تغییر وضعیت را وارد کنید.',
+      required: true,
+      minLength: 5,
+      maxLength: 250,
+      multiline: true,
+      submitLabel: 'ثبت تغییر',
+    });
+    if (reason === null) return;
     startTransition(async () => {
       setError(null);
       const result = await updateStatus(nextStatus,version,reason);

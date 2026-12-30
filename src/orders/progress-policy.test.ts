@@ -35,10 +35,10 @@ describe('invoice progress admin policy', () => {
     expect(requiresManualProgressOverride('packaged-posted', 'order-finished', { frozen: false, checklistReady: true })).toBe(false);
   });
 
-  it('accepts a manual override only with an operator, a reason, and no carrier source', () => {
+  it('accepts a manual override with an operator without requiring a typed reason', () => {
     expect(isManualProgressOverrideValid({ requested: true, actor: 'admin-1', reason: 'اصلاح وضعیت' })).toBe(true);
+    expect(isManualProgressOverrideValid({ requested: true, actor: 'admin-1' })).toBe(true);
     expect(isManualProgressOverrideValid({ requested: true, actor: '', reason: 'اصلاح وضعیت' })).toBe(false);
-    expect(isManualProgressOverrideValid({ requested: true, actor: 'admin-1', reason: 'نه' })).toBe(false);
-    expect(isManualProgressOverrideValid({ requested: true, source: 'tapin', actor: 'admin-1', reason: 'اصلاح وضعیت' })).toBe(false);
+    expect(isManualProgressOverrideValid({ requested: true, source: 'tapin', actor: 'admin-1' })).toBe(false);
   });
 });

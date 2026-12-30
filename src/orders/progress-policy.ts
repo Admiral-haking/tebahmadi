@@ -35,6 +35,5 @@ export function isManualProgressOverrideValid(input: {
   reason?: unknown;
 }) {
   return input.requested && input.source !== 'tapin' &&
-    typeof input.actor === 'string' && input.actor.trim().length > 0 &&
-    typeof input.reason === 'string' && input.reason.trim().length >= 5 && input.reason.trim().length <= 250;
+    typeof input.actor === 'string' && input.actor.trim().length > 0;
 }
